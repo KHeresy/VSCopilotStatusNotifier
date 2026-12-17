@@ -30,6 +30,8 @@ public sealed class CopilotStatusPackage : AsyncPackage
 
     protected override void Dispose(bool disposing)
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
         if (disposing)
         {
             _controller?.Dispose();

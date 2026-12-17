@@ -57,6 +57,12 @@ internal sealed class CopilotStatusLog
         Write($"SetOverlayIcon succeeded; state={activity}.");
     }
 
+    public void AttentionUpdated(CopilotActivity activity, uint flags, uint count)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"FlashWindowEx called; state={activity}; flags=0x{flags:X}; count={count}.");
+    }
+
     public void Error(string area, Exception exception)
     {
         ThreadHelper.ThrowIfNotOnUIThread();

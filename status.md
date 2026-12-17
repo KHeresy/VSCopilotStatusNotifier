@@ -14,14 +14,16 @@
 - 新增 `Copilot Status` Output 類別，啟動時即建立，記錄附加、事件、狀態與 Overlay 成功／錯誤診斷。
 - 修正 `ITaskbarList3` 的 IID，並修正 `SetOverlayIcon` 前的 COM vtable 宣告；`SetTabProperties` 屬於 `ITaskbarList4`，不再錯置於 `ITaskbarList3`。
 - 修正 Exp 擴充 metadata 指向已不存在的舊 DLL 資料夾所造成的套件載入錯誤；重新整理設定後，目前 Exp 可正常載入。
-- MSBuild Release 建置成功，49 項單元測試全部通過。
-- 使用者已在 Exp 中人工冒煙測試，回報工作列圖示與狀態行為感覺正常。
+- 新增工作列閃爍：背景等待回答／權限時持續閃爍至前景或等待解除，背景失敗閃爍 3 次；Busy、成功、取消及前景不閃爍。
+- 閃爍與 Overlay 使用獨立控制器；來源重設、來源不可用及卸載時會停止閃爍。
+- MSBuild Release 建置成功，61 項單元測試全部通過。
+- 使用者已在 Exp 中人工冒煙測試，回報工作列圖示與狀態行為感覺正常；閃爍功能尚未完成 Exp 實機驗證。
 
 ## 目前結論
 
-**核心開發、建置、單元測試、VSIX 安裝及 Exp 人工冒煙測試已完成；主要 Overlay 流程已驗證可用。**
+**核心開發、建置、單元測試、VSIX 安裝及 Exp 人工冒煙測試已完成；主要 Overlay 流程已驗證可用。工作列閃爍已完成程式整合與單元測試，但尚未完成 Exp 實機驗證。**
 
-目前已觀察到 `Monitor started`、Output 附加、`SendStarted`、Busy／WaitingForAnswer／Succeeded 狀態切換，以及 `SetOverlayIcon succeeded`。這代表先前的 COM `InvalidCastException` 與套件載入路徑問題已排除；但尚未把取消、失敗、權限拒絕、背景完成及多 VS 視窗等完整情境逐一驗收。
+目前已觀察到 `Monitor started`、Output 附加、`SendStarted`、Busy／WaitingForAnswer／Succeeded 狀態切換，以及 `SetOverlayIcon succeeded`。這代表先前的 COM `InvalidCastException` 與套件載入路徑問題已排除；但尚未把取消、失敗、權限拒絕、背景完成、多 VS 視窗及閃爍情境逐一驗收。
 
 ## 已完成項目
 
@@ -34,14 +36,15 @@
   - Cancelled
   - Failed
 - 前景完成顯示約 1 秒後清除；背景完成保留至 VS 重新成為前景。
-- `Copilot Status` Output pane 會記錄啟動、Output 附加、解析事件、狀態變更、取消與 Overlay 錯誤。
+- `Copilot Status` Output pane 會記錄啟動、Output 附加、解析事件、狀態變更、取消、Overlay 與閃爍請求及錯誤。
+- 新增 `TaskbarAttentionPolicy` 與 `TaskbarAttentionController`，使用 `FlashWindowEx` 控制工作列按鈕閃爍。
 - Output 監控從目前尾端開始，使用絕對字元 offset 增量讀取。
 - 每次最多讀取 128 KiB，超過 4096 字元的行會丟棄，來源截斷時重置。
 - `ask_question` 完成事件已支援真實 VS 的無 envelope 格式：
   - `[CliBackend Information] tool result: name=ask_question ...`
 - MSBuild Release 建置成功。
-- 49 項單元測試全部通過。
-- VSIX 已安裝至 `18.0_207fb082Exp`。
+- 61 項單元測試全部通過。
+- VSIX 已安裝至 `18.0_207fb082Exp`；本次閃爍版本已產生新的 VSIX，但尚未重新安裝驗證。
 - ActivityLog 曾確認 `CopilotStatusPackage` 載入成功；目前 Exp 的 `Copilot Status` pane 也能正常產生診斷記錄。
 - 修正版已實際回報 `SetOverlayIcon succeeded`，不再出現先前的 `InvalidCastException`。
 
@@ -124,6 +127,7 @@ E:\VSCopilotStatus\bin\Release\vs18_12\CopilotStatus.vsix
 ## 尚未完成
 
 - 逐一確認 WaitingForPermission、權限拒絕、取消、失敗與背景完成行為。
+- 在 Exp 實機確認背景等待會閃爍、切回前景會停止、背景失敗只閃爍 3 次，以及來源重設／卸載會停止。
 - 確認回答 `ask_question` 後等待狀態會清除，並驗證多個重疊 session。
 - 驗證多個 VS 視窗共用工作列群組時的 Overlay 歸屬。
 - 判斷 `chatMode`、`conversationMode`、`agentMode` 是否足以區分 Chat 與 Agent。
@@ -131,8 +135,8 @@ E:\VSCopilotStatus\bin\Release\vs18_12\CopilotStatus.vsix
 
 ## 下一步建議
 
-1. 以新的受控 Copilot session 測試權限核准／拒絕、`ask_question` 回答、取消與失敗，避免驗證工具本身污染 Output。
-2. 分別在 VS 前景與背景觀察終態圖示，確認前景約 1 秒清除、背景保留至切回。
+1. 重新安裝本次 VSIX，並以新的受控 Copilot session 測試權限核准／拒絕、`ask_question` 回答、取消與失敗，避免驗證工具本身污染 Output。
+2. 分別在 VS 前景與背景觀察終態圖示及閃爍，確認前景約 1 秒清除、背景保留至切回，且等待與失敗的閃爍規則正確。
 3. 若未來再次出現「有狀態記錄但畫面不變」，優先檢查 HWND 與工作列群組，不要先修改事件 Parser。
 4. 完成完整驗收後，再清理 `C:\Users\Heresy\AppData\Local\Temp` 下的工具與圖片。
 

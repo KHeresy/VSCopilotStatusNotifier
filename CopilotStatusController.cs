@@ -17,6 +17,7 @@ internal sealed class CopilotStatusController : IDisposable
     private readonly CopilotStatusLog _log;
     private readonly DispatcherTimer _timer;
     private TaskbarOverlayController _taskbar;
+    private TaskbarAttentionController _attention;
     private IntPtr _visualStudioWindow;
     private bool _wasForeground;
     private bool _foregroundForCompletion;
@@ -40,6 +41,7 @@ internal sealed class CopilotStatusController : IDisposable
 
         _visualStudioWindow = await GetVisualStudioWindowAsync(package);
         _taskbar = new TaskbarOverlayController(_visualStudioWindow, _log);
+        _attention = new TaskbarAttentionController(_visualStudioWindow, _log);
         _wasForeground = IsVisualStudioForeground();
         _log.Started(_visualStudioWindow);
 
@@ -54,6 +56,8 @@ internal sealed class CopilotStatusController : IDisposable
 
     public void Dispose()
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
         if (_disposed)
         {
             return;
@@ -69,6 +73,7 @@ internal sealed class CopilotStatusController : IDisposable
         _stateMachine.TerminalReached -= OnTerminalReached;
         _monitor.Reset();
         _stateMachine.Reset();
+        _attention?.Dispose();
         _taskbar?.Dispose();
     }
 
@@ -105,6 +110,7 @@ internal sealed class CopilotStatusController : IDisposable
         }
 
         _taskbar?.SetActivity(snapshot.Activity);
+        _attention?.SetActivity(snapshot.Activity, isForegroundNow);
         _wasForeground = isForegroundNow;
     }
 
@@ -130,6 +136,7 @@ internal sealed class CopilotStatusController : IDisposable
         ThreadHelper.ThrowIfNotOnUIThread();
 
         _stateMachine.Reset();
+        _attention?.Reset();
         _taskbar?.SetActivity(CopilotActivity.Idle);
         _log.SourceReset();
     }
@@ -139,6 +146,7 @@ internal sealed class CopilotStatusController : IDisposable
         ThreadHelper.ThrowIfNotOnUIThread();
 
         _stateMachine.Reset();
+        _attention?.Reset();
         _taskbar?.SetActivity(CopilotActivity.Idle);
         _log.SourceUnavailable();
     }
