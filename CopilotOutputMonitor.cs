@@ -1,0 +1,250 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using EnvDTE;
+using EnvDTE80;
+using Microsoft.VisualStudio.Shell;
+
+namespace CopilotStatus;
+
+internal sealed class CopilotEventsReceivedEventArgs : EventArgs
+{
+    public CopilotEventsReceivedEventArgs(IReadOnlyList<CopilotEvent> events)
+    {
+        Events = events;
+    }
+
+    public IReadOnlyList<CopilotEvent> Events { get; }
+}
+
+internal sealed class CopilotOutputMonitor
+{
+    public const string CopilotPaneName = "GitHub Copilot";
+    private const int MaxCharsPerPoll = 128 * 1024;
+    private const int MaxLineLength = 4096;
+
+    private readonly DTE2 _dte;
+    private readonly CopilotStatusLog _log;
+    private readonly CopilotEventParser _parser = new();
+    private readonly StringBuilder _lineBuffer = new();
+    private OutputWindowPane _pane;
+    private TextDocument _textDocument;
+    private int _nextOffset;
+    private bool _isAttached;
+    private bool _isDiscardingLongLine;
+    private bool _availabilityKnown;
+    private bool _isAvailable;
+
+    public CopilotOutputMonitor(DTE2 dte, CopilotStatusLog log = null)
+    {
+        _dte = dte;
+        _log = log;
+    }
+
+    public event EventHandler<CopilotEventsReceivedEventArgs> EventsReceived;
+    public event EventHandler SourceReset;
+    public event EventHandler SourceAvailable;
+    public event EventHandler SourceUnavailable;
+
+    public bool IsAttached => _isAttached;
+
+    public void Poll()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        try
+        {
+            if (!TryEnsureAttached())
+            {
+                return;
+            }
+
+            var endOffset = _textDocument.EndPoint.AbsoluteCharOffset;
+            if (endOffset < _nextOffset)
+            {
+                ResetReader();
+                SourceReset?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
+            if (endOffset == _nextOffset)
+            {
+                return;
+            }
+
+            var readEnd = Math.Min(endOffset, _nextOffset + MaxCharsPerPoll);
+            var startPoint = _textDocument.StartPoint.CreateEditPoint();
+            startPoint.MoveToAbsoluteOffset(_nextOffset);
+            var endPoint = _textDocument.StartPoint.CreateEditPoint();
+            endPoint.MoveToAbsoluteOffset(readEnd);
+
+            var text = startPoint.GetText(endPoint);
+            _nextOffset = readEnd;
+
+            var events = ParseText(text, DateTimeOffset.Now);
+            if (events.Count > 0)
+            {
+                EventsReceived?.Invoke(this, new CopilotEventsReceivedEventArgs(events));
+            }
+        }
+        catch (COMException ex)
+        {
+            HandlePollError(ex);
+        }
+        catch (InvalidCastException ex)
+        {
+            HandlePollError(ex);
+        }
+        catch (ArgumentException ex)
+        {
+            HandlePollError(ex);
+        }
+    }
+
+    private void HandlePollError(Exception exception)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_isAttached || !_availabilityKnown)
+        {
+            _log?.Error("Copilot Output polling", exception);
+        }
+
+        MarkUnavailable();
+    }
+
+    public void Reset()
+    {
+        _pane = null;
+        _textDocument = null;
+        _isAttached = false;
+        ResetReader();
+    }
+
+    private bool TryEnsureAttached()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_isAttached && _pane != null && _textDocument != null)
+        {
+            return true;
+        }
+
+        var outputWindow = _dte.ToolWindows.OutputWindow;
+        OutputWindowPane copilotPane = null;
+
+        foreach (OutputWindowPane pane in outputWindow.OutputWindowPanes)
+        {
+            if (string.Equals(pane.Name, CopilotPaneName, StringComparison.OrdinalIgnoreCase))
+            {
+                copilotPane = pane;
+                break;
+            }
+        }
+
+        if (copilotPane == null)
+        {
+            MarkUnavailable();
+            return false;
+        }
+
+        var textDocument = copilotPane.TextDocument;
+        if (textDocument == null)
+        {
+            MarkUnavailable();
+            return false;
+        }
+
+        _pane = copilotPane;
+        _textDocument = textDocument;
+        _nextOffset = textDocument.EndPoint.AbsoluteCharOffset;
+        _lineBuffer.Clear();
+        _isDiscardingLongLine = false;
+        _isAttached = true;
+
+                if (!_availabilityKnown || !_isAvailable)
+                {
+                    _availabilityKnown = true;
+                    _isAvailable = true;
+                    SourceAvailable?.Invoke(this, EventArgs.Empty);
+                }
+
+                return true;
+            }
+
+    private void MarkUnavailable()
+    {
+        var wasAvailable = _isAttached || (_availabilityKnown && _isAvailable);
+        _pane = null;
+        _textDocument = null;
+        _isAttached = false;
+        ResetReader();
+
+        if (!_availabilityKnown || wasAvailable)
+        {
+            _availabilityKnown = true;
+            _isAvailable = false;
+            SourceUnavailable?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void ResetReader()
+    {
+        _nextOffset = 0;
+        _lineBuffer.Clear();
+        _isDiscardingLongLine = false;
+    }
+
+    private List<CopilotEvent> ParseText(string text, DateTimeOffset timestamp)
+    {
+        var events = new List<CopilotEvent>();
+        var index = 0;
+
+        while (index < text.Length)
+        {
+            var current = text[index];
+            if (current == '\r' || current == '\n')
+            {
+                if (current == '\r' && index + 1 < text.Length && text[index + 1] == '\n')
+                {
+                    index++;
+                }
+
+                if (_isDiscardingLongLine)
+                {
+                    _isDiscardingLongLine = false;
+                    _lineBuffer.Clear();
+                }
+                else if (_lineBuffer.Length > 0)
+                {
+                    var line = _lineBuffer.ToString();
+                    _lineBuffer.Clear();
+                    var copilotEvent = _parser.ParseLine(line, timestamp);
+                    if (copilotEvent != null)
+                    {
+                        events.Add(copilotEvent);
+                    }
+                }
+
+                index++;
+                continue;
+            }
+
+            if (!_isDiscardingLongLine)
+            {
+                if (_lineBuffer.Length < MaxLineLength)
+                {
+                    _lineBuffer.Append(current);
+                }
+                else
+                {
+                    _lineBuffer.Clear();
+                    _isDiscardingLongLine = true;
+                }
+            }
+
+            index++;
+        }
+
+        return events;
+    }
+}

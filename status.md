@@ -1,0 +1,150 @@
+# CopilotStatus 現況整理
+
+更新時間：2026-12-17
+
+## 目標
+
+開發 Visual Studio 2026 VSIX，增量讀取 `GitHub Copilot` Output pane，推斷 Chat／Agent 活動與等待使用者輸入的狀態，並透過 Windows `ITaskbarList3.SetOverlayIcon` 更新 Visual Studio 工作列圖示。
+
+## 最新變更
+
+- 已改為 **Visual Studio 在前景時也更新工作列圖示**。
+- 原本狀態機在前景完成時會立即清除終端狀態；現在前景的成功、取消、失敗也會先顯示，約 1 秒後由 Controller 清除。
+- 背景終端狀態仍保留到切回該 VS。
+- 新增 `Copilot Status` Output 類別，啟動時即建立，記錄附加、事件、狀態與 Overlay 成功／錯誤診斷。
+- 修正 `ITaskbarList3` 的 IID，並修正 `SetOverlayIcon` 前的 COM vtable 宣告；`SetTabProperties` 屬於 `ITaskbarList4`，不再錯置於 `ITaskbarList3`。
+- 修正 Exp 擴充 metadata 指向已不存在的舊 DLL 資料夾所造成的套件載入錯誤；重新整理設定後，目前 Exp 可正常載入。
+- MSBuild Release 建置成功，49 項單元測試全部通過。
+- 使用者已在 Exp 中人工冒煙測試，回報工作列圖示與狀態行為感覺正常。
+
+## 目前結論
+
+**核心開發、建置、單元測試、VSIX 安裝及 Exp 人工冒煙測試已完成；主要 Overlay 流程已驗證可用。**
+
+目前已觀察到 `Monitor started`、Output 附加、`SendStarted`、Busy／WaitingForAnswer／Succeeded 狀態切換，以及 `SetOverlayIcon succeeded`。這代表先前的 COM `InvalidCastException` 與套件載入路徑問題已排除；但尚未把取消、失敗、權限拒絕、背景完成及多 VS 視窗等完整情境逐一驗收。
+
+## 已完成項目
+
+- 建立 VSIX 專案、manifest、package、Output 監控、事件 Parser、狀態機、工作列 Overlay 控制器與圖示工廠。
+- 支援狀態：
+  - Busy
+  - WaitingForAnswer
+  - WaitingForPermission
+  - Succeeded
+  - Cancelled
+  - Failed
+- 前景完成顯示約 1 秒後清除；背景完成保留至 VS 重新成為前景。
+- `Copilot Status` Output pane 會記錄啟動、Output 附加、解析事件、狀態變更、取消與 Overlay 錯誤。
+- Output 監控從目前尾端開始，使用絕對字元 offset 增量讀取。
+- 每次最多讀取 128 KiB，超過 4096 字元的行會丟棄，來源截斷時重置。
+- `ask_question` 完成事件已支援真實 VS 的無 envelope 格式：
+  - `[CliBackend Information] tool result: name=ask_question ...`
+- MSBuild Release 建置成功。
+- 49 項單元測試全部通過。
+- VSIX 已安裝至 `18.0_207fb082Exp`。
+- ActivityLog 曾確認 `CopilotStatusPackage` 載入成功；目前 Exp 的 `Copilot Status` pane 也能正常產生診斷記錄。
+- 修正版已實際回報 `SetOverlayIcon succeeded`，不再出現先前的 `InvalidCastException`。
+
+## 建置與測試
+
+建置：
+
+```powershell
+& 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Current\Bin\MSBuild.exe' E:\VSCopilotStatus\VSCopilotStatus.slnx /restore /p:Configuration=Release /v:minimal /nologo
+```
+
+測試：
+
+```powershell
+& 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe' E:\VSCopilotStatus\tests\CopilotStatus.Tests\bin\Release\net48\CopilotStatus.Tests.dll
+```
+
+VSIX 輸出：
+
+```text
+E:\VSCopilotStatus\bin\Release\vs18_12\CopilotStatus.vsix
+```
+
+## 目前環境
+
+- 實驗 VS 使用 `/RootSuffix Exp` 啟動；PID、HWND 與工作列按鈕位置會隨每次啟動改變，不作為固定設定。
+- 實驗 ActivityLog：`C:\Users\Heresy\AppData\Roaming\Microsoft\VisualStudio\18.0_207fb082Exp\ActivityLog.xml`
+- Exp 擴充根目錄：`C:\Users\Heresy\AppData\Local\Microsoft\VisualStudio\18.0_207fb082Exp\Extensions\`
+- Package GUID：`732836f9-9687-4a1e-aa98-b04a19a1c823`
+- 診斷 Output 類別：`Copilot Status`
+
+注意：VSIX 重裝後資料夾名稱可能改變。若 ActivityLog 出現舊 DLL 路徑或 `CreateInstance failed`，先關閉所有 Exp 實例，再執行：
+
+```powershell
+& 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\devenv.exe' /RootSuffix Exp /updateConfiguration
+```
+
+重新啟動後，先確認 `Copilot Status` pane 有啟動記錄，再進行 Copilot 操作。
+
+## 最新實機驗證
+
+已依要求建立新的 Copilot 工作階段，未繼續使用舊 session，並完成：
+
+1. 建立新 session。
+2. 信任工作區一次。
+3. 成功送出提示詞。
+4. 收到真實事件：
+   - `Send start`
+   - `AssistantTurnStart`
+   - `ToolExecutionStart name=powershell`
+   - `PermissionRequested`
+5. UI 出現「允許(A)／拒絕(D)」。
+6. 已按下「允許」，命令完成。
+
+這次流程實際進入 Agent 工具執行與權限等待，不是單純 Chat 回覆，因此不能視為純 Chat 驗證。
+
+## Overlay 驗證結果
+
+- 修正版 Exp 的 `Copilot Status` pane 已觀察到：
+  - `Monitor started`
+  - `GitHub Copilot Output attached`
+  - `Event=SendStarted`
+  - `Overlay state=Busy`
+  - `Overlay state=WaitingForAnswer`
+  - `Overlay state=Succeeded`
+  - 多次 `SetOverlayIcon succeeded`
+- 使用者已在 Exp 中人工測試，回報目前感覺正常。
+- 先前的 `InvalidCastException; HRESULT=0x80004002` 已排除；根因是 `ITaskbarList3` IID 錯誤，且 vtable 中誤插入屬於 `ITaskbarList4` 的 `SetTabProperties`。
+- 工作列按鈕沒有可可靠讀取 Overlay 的 UIA 子元素，因此後續仍以實際畫面與診斷記錄交叉確認，不只依賴 UIA 或截圖像素比較。
+- 多個 VS 視窗共用工作列群組時，仍需另外確認 Overlay 顯示在哪一個視窗／按鈕上。
+
+## 重要干擾
+
+實驗 VS 的 `GitHub Copilot` Output pane 會記錄目前 Copilot CLI Agent 自己的工具呼叫。即使建立新 session，驗證命令仍可能寫入同一個 Output 來源，造成：
+
+- Output 快速膨脹，最近約 2.2 MB。
+- 狀態機收到驗證工具本身產生的事件。
+- 難以區分 Chat、Agent 與驗證工具造成的狀態變化。
+
+## 尚未完成
+
+- 逐一確認 WaitingForPermission、權限拒絕、取消、失敗與背景完成行為。
+- 確認回答 `ask_question` 後等待狀態會清除，並驗證多個重疊 session。
+- 驗證多個 VS 視窗共用工作列群組時的 Overlay 歸屬。
+- 判斷 `chatMode`、`conversationMode`、`agentMode` 是否足以區分 Chat 與 Agent。
+- 清理暫存檢查腳本與截圖。
+
+## 下一步建議
+
+1. 以新的受控 Copilot session 測試權限核准／拒絕、`ask_question` 回答、取消與失敗，避免驗證工具本身污染 Output。
+2. 分別在 VS 前景與背景觀察終態圖示，確認前景約 1 秒清除、背景保留至切回。
+3. 若未來再次出現「有狀態記錄但畫面不變」，優先檢查 HWND 與工作列群組，不要先修改事件 Parser。
+4. 完成完整驗收後，再清理 `C:\Users\Heresy\AppData\Local\Temp` 下的工具與圖片。
+
+## 暫存工具
+
+- `copilot-output-inspect.ps1`：讀取 Output pane 與事件。
+- `copilot-chat-send.ps1`：以 UI Automation／剪貼簿送出 Copilot 提示詞。
+- `uia-inspect.ps1`：檢查 UI Automation 樹。
+- `rot-list.ps1`：列舉 ROT DTE moniker。
+- `taskbar-inspect.ps1`、`taskbar-button-dump.ps1`：檢查工作列按鈕。
+- `capture-region.ps1`：擷取工作列區域。
+- `taskbar-idle.png`、`perm.png`、`after-perm.png`：目前截圖。
+- `frames\`：先前擷取的畫面。
+
+以上暫存工具位於 `C:\Users\Heresy\AppData\Local\Temp`。

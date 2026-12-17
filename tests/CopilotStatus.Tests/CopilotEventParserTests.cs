@@ -1,0 +1,269 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace CopilotStatus.Tests;
+
+[TestClass]
+public sealed class CopilotEventParserTests
+{
+    private static readonly DateTimeOffset Timestamp = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+    private const string SessionId = "11111111-1111-1111-1111-111111111111";
+    private readonly CopilotEventParser _parser = new();
+
+    [TestMethod]
+    public void ParseLine_SendStart_ExtractsSessionId()
+    {
+        var result = _parser.ParseLine(
+            $"[CliBackend Information] Send start. session={SessionId}, chatMode=(default)",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.SendStarted, result.Kind);
+        Assert.AreEqual(SessionId, result.SessionId);
+        Assert.AreEqual(Timestamp, result.Timestamp);
+    }
+
+    [TestMethod]
+    public void ParseLine_SendComplete_ExtractsSessionId()
+    {
+        var result = _parser.ParseLine(
+            $"[CliBackend Information] Send complete. session={SessionId}, elapsedMs=123",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.SendCompleted, result.Kind);
+        Assert.AreEqual(SessionId, result.SessionId);
+    }
+
+    [TestMethod]
+    public void ParseLine_SendFailed_ExtractsSessionId()
+    {
+        var result = _parser.ParseLine(
+            $"[CliBackend Information] Send failed. session={SessionId}, reason=unknown",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.SendFailed, result.Kind);
+        Assert.AreEqual(SessionId, result.SessionId);
+    }
+
+    [TestMethod]
+    public void ParseLine_AbortingSession_ExtractsSessionId()
+    {
+        var result = _parser.ParseLine(
+            $"[CliBackend Information] Aborting session {SessionId}. Send cancellation observed.",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.SessionAborted, result.Kind);
+        Assert.AreEqual(SessionId, result.SessionId);
+    }
+
+    [TestMethod]
+    public void ParseLine_ToolStart_ExtractsToolCallAndName()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=toolu_123 name=ask_question args={\"questions\":[]}",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.ToolStarted, result.Kind);
+        Assert.AreEqual("toolu_123", result.ToolCallId);
+        Assert.AreEqual("ask_question", result.ToolName);
+    }
+
+    [TestMethod]
+    public void ParseLine_ToolComplete_ExtractsSuccess()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionComplete toolCallId=toolu_123 success=False",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.ToolCompleted, result.Kind);
+        Assert.AreEqual("toolu_123", result.ToolCallId);
+        Assert.AreEqual(false, result.Success);
+    }
+
+    [TestMethod]
+    public void ParseLine_QuestionsAsked_ExtractsSessionId()
+    {
+        var result = _parser.ParseLine(
+            $"[Conversations Information] [ask_question] Questions asked for session {SessionId}",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
+        Assert.AreEqual(SessionId, result.SessionId);
+    }
+
+    [TestMethod]
+    public void ParseLine_AskQuestionToolResult_ExtractsToolCallId()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] tool result: name=ask_question brokerCallId=toolu_123",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.AskQuestionCompleted, result.Kind);
+        Assert.AreEqual("toolu_123", result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_RealVsOutputEnvelope_MatchesToolAndIdleEvents()
+    {
+        var toolStart = _parser.ParseLine(
+            "[CliBackend Information] << [id=3472a872 parent=1d49d0c4 agent=-] ToolExecutionStart toolCallId=call_op4J4waZ3XMDnTMP7dg2PSVR name=get_projects_in_solution args=\"{}\"",
+            Timestamp);
+        var toolComplete = _parser.ParseLine(
+            "[CliBackend Information] << [id=1623cd1a parent=9c8d3800 agent=-] ToolExecutionComplete toolCallId=call_op4J4waZ3XMDnTMP7dg2PSVR success=True \"result\"",
+            Timestamp);
+        var assistantIdle = _parser.ParseLine(
+            "[CliBackend Information] << [id=d1915b8a parent=b9868f40 agent=- ephemeral] AssistantIdleEvent (type=assistant.idle)",
+            Timestamp);
+        var sessionIdle = _parser.ParseLine(
+            "[CliBackend Information] << [id=6176cb76 parent=b9868f40 agent=- ephemeral] SessionIdle",
+            Timestamp);
+
+        Assert.IsNotNull(toolStart);
+        Assert.AreEqual(CopilotEventKind.ToolStarted, toolStart.Kind);
+        Assert.AreEqual("call_op4J4waZ3XMDnTMP7dg2PSVR", toolStart.ToolCallId);
+        Assert.AreEqual("get_projects_in_solution", toolStart.ToolName);
+
+        Assert.IsNotNull(toolComplete);
+        Assert.AreEqual(CopilotEventKind.ToolCompleted, toolComplete.Kind);
+        Assert.AreEqual("call_op4J4waZ3XMDnTMP7dg2PSVR", toolComplete.ToolCallId);
+        Assert.AreEqual(true, toolComplete.Success);
+
+        Assert.IsNotNull(assistantIdle);
+        Assert.AreEqual(CopilotEventKind.AssistantIdle, assistantIdle.Kind);
+        Assert.IsNotNull(sessionIdle);
+        Assert.AreEqual(CopilotEventKind.SessionIdle, sessionIdle.Kind);
+    }
+
+    [TestMethod]
+    public void ParseLine_RealVsOutputAskQuestionToolResult_WithoutEnvelope_ExtractsToolCallId()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] tool result: name=ask_question brokerCallId=call_qU90RB6HABO8ht6ZMzXMCwh6 isError=False isRejected=False \"answer\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.AskQuestionCompleted, result.Kind);
+        Assert.AreEqual("call_qU90RB6HABO8ht6ZMzXMCwh6", result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_RealVsOutputSendStart_ExtractsSessionId()
+    {
+        var result = _parser.ParseLine(
+            $"[CliBackend Information] Send start. session={SessionId}, promptChars=64, chatMode=(default), conversationMode=interactive, agentMode=Interactive.",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.SendStarted, result.Kind);
+        Assert.AreEqual(SessionId, result.SessionId);
+    }
+
+    [TestMethod]
+    public void ParseLine_PermissionRequested_ExtractsOnlySafeFields()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] PermissionRequested requestId=req_1 kind=shell toolCallId=toolu_123 title=Remove-Item secret.txt",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionRequested, result.Kind);
+        Assert.AreEqual("req_1", result.RequestId);
+        Assert.AreEqual("shell", result.PermissionKind);
+        Assert.AreEqual("toolu_123", result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_PermissionCompleted_ExtractsResult()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] PermissionCompleted requestId=req_1 result=denied-interactively-by-user",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionCompleted, result.Kind);
+        Assert.AreEqual("req_1", result.RequestId);
+        Assert.AreEqual("denied-interactively-by-user", result.Result);
+    }
+
+    [TestMethod]
+    public void ParseLine_ExitPlanModeEvents_AreRecognized()
+    {
+        var requested = _parser.ParseLine(
+            "[CliBackend Information] << [14] ExitPlanModeRequestedEvent",
+            Timestamp);
+        var completed = _parser.ParseLine(
+            "[CliBackend Information] << [14] ExitPlanModeCompletedEvent",
+            Timestamp);
+
+        Assert.IsNotNull(requested);
+        Assert.AreEqual(CopilotEventKind.ExitPlanModeRequested, requested.Kind);
+        Assert.IsNotNull(completed);
+        Assert.AreEqual(CopilotEventKind.ExitPlanModeCompleted, completed.Kind);
+    }
+
+    [TestMethod]
+    public void ParseLine_ModelFailureAndRetry_AreRecognized()
+    {
+        var failure = _parser.ParseLine(
+            "[CliBackend Information] << [14] ModelCallFailureEvent",
+            Timestamp);
+        var retry = _parser.ParseLine(
+            "[CliBackend Information] << [14] AssistantTurnRetryEvent",
+            Timestamp);
+
+        Assert.IsNotNull(failure);
+        Assert.AreEqual(CopilotEventKind.ModelCallFailed, failure.Kind);
+        Assert.IsNotNull(retry);
+        Assert.AreEqual(CopilotEventKind.AssistantTurnRetry, retry.Kind);
+    }
+
+    [TestMethod]
+    public void ParseLine_IdleEvents_AreRecognized()
+    {
+        var sessionIdle = _parser.ParseLine(
+            "[CliBackend Information] << [14] SessionIdle",
+            Timestamp);
+        var assistantIdle = _parser.ParseLine(
+            "[CliBackend Information] << [14] AssistantIdleEvent",
+            Timestamp);
+
+        Assert.IsNotNull(sessionIdle);
+        Assert.AreEqual(CopilotEventKind.SessionIdle, sessionIdle.Kind);
+        Assert.IsNotNull(assistantIdle);
+        Assert.AreEqual(CopilotEventKind.AssistantIdle, assistantIdle.Kind);
+    }
+
+    [TestMethod]
+    public void ParseLine_NestedEventText_DoesNotMatch()
+    {
+        var result = _parser.ParseLine(
+            "tool output: [CliBackend Information] << [14] ErrorEvent",
+            Timestamp);
+
+        Assert.IsNull(result);
+    }
+
+    [TestMethod]
+    public void ParseLine_NestedSendStartText_DoesNotMatch()
+    {
+        var result = _parser.ParseLine(
+            $"tool output: [CliBackend Information] Send start. session={SessionId}",
+            Timestamp);
+
+        Assert.IsNull(result);
+    }
+
+    [TestMethod]
+    public void ParseLine_UnknownLine_ReturnsNull()
+    {
+        Assert.IsNull(_parser.ParseLine("some unrelated output", Timestamp));
+        Assert.IsNull(_parser.ParseLine(string.Empty, Timestamp));
+        Assert.IsNull(_parser.ParseLine(null, Timestamp));
+    }
+}

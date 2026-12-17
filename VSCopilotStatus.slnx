@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="VSCopilotStatus.csproj" />
+  <Project Path="tests\CopilotStatus.Tests\CopilotStatus.Tests.csproj" />
+</Solution>

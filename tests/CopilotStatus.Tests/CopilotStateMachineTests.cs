@@ -1,0 +1,490 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace CopilotStatus.Tests;
+
+[TestClass]
+public sealed class CopilotStateMachineTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+    private const string Session1 = "11111111-1111-1111-1111-111111111111";
+    private const string Session2 = "22222222-2222-2222-2222-222222222222";
+    private const string UnknownSession = "33333333-3333-3333-3333-333333333333";
+
+    [TestMethod]
+    public void SendStarted_ShowsBusy()
+    {
+        var machine = new CopilotStateMachine();
+
+        machine.Process(Start(Session1, Now), true);
+        var snapshot = machine.GetSnapshot(Now);
+
+        Assert.AreEqual(CopilotActivity.Busy, snapshot.Activity);
+        Assert.AreEqual(1, snapshot.ActiveSessionCount);
+        Assert.IsFalse(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void SendCompleted_InForeground_ShowsSuccessUntilAcknowledged()
+    {
+        var machine = new CopilotStateMachine();
+
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(Complete(Session1, Now.AddSeconds(1)), true);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(1));
+
+        Assert.AreEqual(CopilotActivity.Succeeded, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+
+        machine.AcknowledgeTerminal();
+
+        Assert.AreEqual(CopilotActivity.Idle, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+    }
+
+    [TestMethod]
+    public void SendCompleted_InBackground_RetainsSuccessUntilAcknowledged()
+    {
+        var machine = new CopilotStateMachine();
+
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(Complete(Session1, Now.AddSeconds(1)), false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(1));
+
+        Assert.AreEqual(CopilotActivity.Succeeded, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+
+        machine.AcknowledgeTerminal();
+
+        Assert.AreEqual(CopilotActivity.Idle, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+    }
+
+    [TestMethod]
+    public void NewSendStarted_ReplacesPreviousTerminal()
+    {
+        var machine = new CopilotStateMachine();
+
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(Complete(Session1, Now.AddSeconds(1)), false);
+        machine.Process(Start(Session2, Now.AddSeconds(2)), false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(2));
+
+        Assert.AreEqual(CopilotActivity.Busy, snapshot.Activity);
+        Assert.IsFalse(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void AskQuestion_WaitsForAnswerThenResumesBusy()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "toolu_1", "ask_question"), true);
+        machine.Process(CopilotEvent.ForQuestionsAsked(Now.AddSeconds(2), Session1), true);
+
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+
+        machine.Process(CopilotEvent.ForAskQuestionComplete(Now.AddSeconds(3), "toolu_1"), true);
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+
+        machine.Process(CopilotEvent.ForToolComplete(Now.AddSeconds(4), "toolu_1", true), true);
+        machine.Process(Complete(Session1, Now.AddSeconds(5)), true);
+
+        Assert.AreEqual(CopilotActivity.Succeeded, machine.GetSnapshot(Now.AddSeconds(5)).Activity);
+    }
+
+    [TestMethod]
+    public void AskQuestion_ToolCompleteAlsoClearsWait()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "toolu_1", "ask_question"), true);
+        machine.Process(CopilotEvent.ForQuestionsAsked(Now.AddSeconds(2), Session1), true);
+        machine.Process(CopilotEvent.ForToolComplete(Now.AddSeconds(3), "toolu_1", true), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+    }
+
+    [TestMethod]
+    public void PermissionRequest_ShowsWaitingOnlyAfterGracePeriod()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
+            true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(Now.AddSeconds(2), "req_1", "approved"),
+            true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+    }
+
+    [TestMethod]
+    public void PermissionDenied_DoesNotFailSession()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
+            true);
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(Now.AddSeconds(2), "req_1", "denied-interactively-by-user"),
+            true);
+        machine.Process(Complete(Session1, Now.AddSeconds(3)), true);
+
+        Assert.AreEqual(CopilotActivity.Succeeded, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+    }
+
+    [TestMethod]
+    public void ExitPlanMode_ShowsWaitingAfterGraceAndClearsOnCompleted()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.ExitPlanModeRequested, Now.AddSeconds(1)), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.ExitPlanModeCompleted, Now.AddSeconds(2)), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+    }
+
+    [TestMethod]
+    public void ToolFailure_DoesNotFailWholeSession()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "toolu_1", "shell"), true);
+        machine.Process(CopilotEvent.ForToolComplete(Now.AddSeconds(2), "toolu_1", false), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+
+        machine.Process(Complete(Session1, Now.AddSeconds(3)), true);
+
+        Assert.AreEqual(CopilotActivity.Succeeded, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+    }
+
+    [TestMethod]
+    public void ModelFailureFollowedByRetry_DoesNotFail()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.ModelCallFailed, Now.AddSeconds(1)), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.AssistantTurnRetry, Now.AddSeconds(2)), true);
+        machine.Tick(Now.AddSeconds(4), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(4)).Activity);
+
+        machine.Process(Complete(Session1, Now.AddSeconds(5)), true);
+
+        Assert.AreEqual(CopilotActivity.Succeeded, machine.GetSnapshot(Now.AddSeconds(5)).Activity);
+    }
+
+    [TestMethod]
+    public void ModelFailureThenIdle_InBackground_ShowsFailed()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.ModelCallFailed, Now.AddSeconds(1)), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), false);
+        machine.Tick(Now.AddSeconds(4), false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(4));
+
+        Assert.AreEqual(CopilotActivity.Failed, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void ModelFailureThenIdle_InForeground_ShowsFailedUntilAcknowledged()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.ModelCallFailed, Now.AddSeconds(1)), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), true);
+        machine.Tick(Now.AddSeconds(4), true);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(4));
+
+        Assert.AreEqual(CopilotActivity.Failed, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void AbortingSession_InBackground_ShowsCancelledAndRaisesTerminalOnce()
+    {
+        var machine = new CopilotStateMachine();
+        var terminalCount = 0;
+        machine.TerminalReached += (_, args) =>
+        {
+            terminalCount++;
+            Assert.AreEqual(CopilotTerminalOutcome.Cancelled, args.Outcome);
+        };
+
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(
+            CopilotEvent.ForSession(CopilotEventKind.SessionAborted, Now.AddSeconds(1), Session1),
+            false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.AbortObserved, Now.AddSeconds(2)), false);
+        machine.Tick(Now.AddSeconds(10), false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(10));
+
+        Assert.AreEqual(CopilotActivity.Cancelled, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+        Assert.AreEqual(1, terminalCount);
+    }
+
+    [TestMethod]
+    public void AbortObservedThenIdle_CancelsAfterConfirmationDelay()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.AbortObserved, Now.AddSeconds(1)), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), false);
+
+        machine.Tick(Now.AddSeconds(2), false);
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+
+        machine.Tick(Now.AddSeconds(4), false);
+        Assert.AreEqual(CopilotActivity.Cancelled, machine.GetSnapshot(Now.AddSeconds(4)).Activity);
+    }
+
+    [TestMethod]
+    public void OverlappingSessions_AllMustFinishBeforeTerminal()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(Start(Session2, Now.AddSeconds(1)), true);
+        machine.Process(Complete(Session1, Now.AddSeconds(2)), true);
+
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(2));
+        Assert.AreEqual(CopilotActivity.Busy, snapshot.Activity);
+        Assert.AreEqual(1, snapshot.ActiveSessionCount);
+
+        machine.Process(Complete(Session2, Now.AddSeconds(3)), true);
+
+        Assert.AreEqual(CopilotActivity.Succeeded, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+    }
+
+    [TestMethod]
+    public void OverlappingSessions_InBackground_ShowTerminalAfterLastCompletion()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(Start(Session2, Now.AddSeconds(1)), false);
+        machine.Process(Complete(Session1, Now.AddSeconds(2)), false);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+
+        machine.Process(Complete(Session2, Now.AddSeconds(3)), false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(3));
+
+        Assert.AreEqual(CopilotActivity.Succeeded, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void IdleWithoutSendComplete_ClearsAsUnknownWithoutTerminal()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), true);
+        machine.Tick(Now.AddSeconds(8), true);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(8));
+
+        Assert.AreEqual(CopilotActivity.Idle, snapshot.Activity);
+        Assert.IsFalse(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void WaitingQuestion_IsNotClearedByIdleTimeout()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "toolu_1", "ask_question"), true);
+        machine.Process(CopilotEvent.ForQuestionsAsked(Now.AddSeconds(2), Session1), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(3)), true);
+        machine.Tick(Now.AddSeconds(20), true);
+
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, machine.GetSnapshot(Now.AddSeconds(20)).Activity);
+    }
+
+    [TestMethod]
+    public void QuestionsAskedForUnknownSession_IsIgnored()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForQuestionsAsked(Now.AddSeconds(1), UnknownSession), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+    }
+
+    [TestMethod]
+    public void PermissionRequestWithMultipleSessionsAndNoMapping_IsIgnored()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(Start(Session2, Now.AddSeconds(1)), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(2), "req_1", "shell", "unknown_tool"),
+            true);
+
+        Assert.AreEqual(
+            CopilotActivity.Busy,
+            machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+    }
+
+    [TestMethod]
+    public void TerminalPriority_FailedWinsOverSucceeded()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(Start(Session2, Now.AddSeconds(1)), false);
+        machine.Process(Complete(Session1, Now.AddSeconds(2)), false);
+        machine.Process(
+            CopilotEvent.ForSession(CopilotEventKind.SendFailed, Now.AddSeconds(3), Session2),
+            false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(3));
+
+        Assert.AreEqual(CopilotActivity.Failed, snapshot.Activity);
+    }
+
+    [TestMethod]
+    public void ForegroundCompletion_ShowsTerminalForAllCompletedSessions()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(Start(Session2, Now.AddSeconds(1)), false);
+        machine.Process(Complete(Session1, Now.AddSeconds(2)), false);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+
+        machine.Process(Complete(Session2, Now.AddSeconds(3)), true);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(3));
+
+        Assert.AreEqual(CopilotActivity.Succeeded, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void Reset_ClearsActiveAndTerminalState()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(Complete(Session1, Now.AddSeconds(1)), false);
+        machine.Reset();
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(1));
+
+        Assert.AreEqual(CopilotActivity.Idle, snapshot.Activity);
+        Assert.IsFalse(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void SendStarted_SameSession_ResetsPreviousWaitAndMappings()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "toolu_old", "ask_question"), true);
+        machine.Process(CopilotEvent.ForQuestionsAsked(Now.AddSeconds(2), Session1), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(2), "req_old", "shell", "toolu_old"),
+            true);
+
+        machine.Process(Start(Session1, Now.AddSeconds(3)), true);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(3));
+
+        Assert.AreEqual(CopilotActivity.Busy, snapshot.Activity);
+        Assert.AreEqual(1, snapshot.ActiveSessionCount);
+
+        machine.Process(CopilotEvent.ForToolComplete(Now.AddSeconds(4), "toolu_old", true), true);
+        machine.Process(Complete(Session1, Now.AddSeconds(5)), true);
+
+        Assert.AreEqual(CopilotActivity.Succeeded, machine.GetSnapshot(Now.AddSeconds(5)).Activity);
+    }
+
+    [TestMethod]
+    public void QuestionsAskedBeforeToolStart_IsClaimedByToolStart()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForQuestionsAsked(Now.AddSeconds(1), Session1), true);
+
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(2), "toolu_1", "ask_question"), true);
+        machine.Process(CopilotEvent.ForToolComplete(Now.AddSeconds(3), "toolu_1", true), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+    }
+
+    [TestMethod]
+    public void QuestionContinuationAfterModelFailure_ClearsPendingFailure()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.ModelCallFailed, Now.AddSeconds(1)), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), true);
+        machine.Process(CopilotEvent.ForQuestionsAsked(Now.AddSeconds(2), Session1), true);
+        machine.Tick(Now.AddSeconds(5), true);
+
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, machine.GetSnapshot(Now.AddSeconds(5)).Activity);
+    }
+
+    [TestMethod]
+    public void PermissionContinuationAfterModelFailure_ClearsPendingFailure()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.ModelCallFailed, Now.AddSeconds(1)), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(2), "req_1", "shell", "toolu_1"),
+            true);
+        machine.Tick(Now.AddSeconds(5), true);
+
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(Now.AddSeconds(5)).Activity);
+    }
+
+    [TestMethod]
+    public void WaitingQuestion_IsNotRemovedByStaleSessionTimeout()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "toolu_1", "ask_question"), true);
+        machine.Process(CopilotEvent.ForQuestionsAsked(Now.AddSeconds(2), Session1), true);
+        machine.Tick(Now.AddMinutes(31), true);
+
+        Assert.AreEqual(
+            CopilotActivity.WaitingForAnswer,
+            machine.GetSnapshot(Now.AddMinutes(31)).Activity);
+    }
+
+    [TestMethod]
+    public void WaitingPermission_IsNotRemovedByStaleSessionTimeout()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
+            true);
+        machine.Tick(Now.AddMinutes(31), true);
+
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(Now.AddMinutes(31)).Activity);
+    }
+
+    private static CopilotEvent Start(string sessionId, DateTimeOffset timestamp)
+        => CopilotEvent.ForSession(CopilotEventKind.SendStarted, timestamp, sessionId);
+
+    private static CopilotEvent Complete(string sessionId, DateTimeOffset timestamp)
+        => CopilotEvent.ForSession(CopilotEventKind.SendCompleted, timestamp, sessionId);
+}
