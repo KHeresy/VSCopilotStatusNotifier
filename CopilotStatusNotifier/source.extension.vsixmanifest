@@ -5,6 +5,7 @@
     <DisplayName>Copilot Status Notifier for Visual Studio</DisplayName>
     <Description xml:space="preserve">Shows GitHub Copilot Chat and Agent activity on the Visual Studio taskbar icon.</Description>
     <License>LICENSE.txt</License>
+    <Icon>Assets\CopilotStatusNotifier.png</Icon>
     <Tags>GitHub, Copilot, status, taskbar</Tags>
   </Metadata>
   <Installation ExtensionType="VSSDK+VisualStudio.Extensibility">

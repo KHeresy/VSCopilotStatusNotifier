@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Copilot Status Notifier</title>
+  <path d="M26 31h66a9 9 0 0 1 9 9v35a9 9 0 0 1-9 9H51L32 100l3-16h-9a9 9 0 0 1-9-9V40a9 9 0 0 1 9-9Z" fill="#F4F5FF" stroke="#9A8CFF" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="43" cy="57" r="4.5" fill="#5A53A8"/>
+  <circle cx="59" cy="57" r="4.5" fill="#5A53A8"/>
+  <circle cx="75" cy="57" r="4.5" fill="#5A53A8"/>
+	<g transform="translate(-47 -16) scale(1.5)">
+	<path d="M84 39c2-2 3-5 3-10 0-6 3-10 7-11v-2a3 3 0 0 1 6 0v2c4 1 7 5 7 11 0 5 1 8 3 10l2 2H82l2-2Z" fill="#FFC857" stroke="#F08A48" stroke-width="2" stroke-linejoin="round"/>
+	<path d="M91 44a3 3 0 0 0 6 0" fill="none" stroke="#F08A48" stroke-width="3" stroke-linecap="round"/>
+	<path d="M82 23l-4-3M109 20l4-3" fill="none" stroke="#FFC857" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>
