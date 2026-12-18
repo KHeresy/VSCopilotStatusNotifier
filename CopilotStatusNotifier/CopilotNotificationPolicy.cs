@@ -140,14 +140,11 @@ internal sealed class CopilotNotificationSettings
         foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
         {
             var overlay = activity != CopilotActivity.Idle;
-            var toast = activity == CopilotActivity.WaitingForAnswer ||
-                        activity == CopilotActivity.WaitingForPermission ||
-                        activity == CopilotActivity.Failed;
-            var flash = activity == CopilotActivity.WaitingForAnswer ||
-                        activity == CopilotActivity.WaitingForPermission ||
-                        activity == CopilotActivity.Failed;
-            foreground[(int)activity] = new ChannelSettings(overlay, false, toast);
-            background[(int)activity] = new ChannelSettings(overlay, flash, toast);
+            var waitingForUser = activity == CopilotActivity.WaitingForAnswer ||
+                                 activity == CopilotActivity.WaitingForPermission;
+            var failed = activity == CopilotActivity.Failed;
+            foreground[(int)activity] = new ChannelSettings(overlay, waitingForUser, failed);
+            background[(int)activity] = new ChannelSettings(overlay, waitingForUser || failed, waitingForUser || failed);
         }
 
         return new CopilotNotificationSettings(foreground, background);

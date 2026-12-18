@@ -14,6 +14,7 @@
 
 ### 變更
 
+- Waiting for an answer 與 Waiting for permission 的前景預設通知改為啟用工作列閃爍、停用系統通知。
 - 工作列閃爍改用 `FLASHW_ALL`，同時閃爍工作列按鈕與視窗標題列。
 - 預設通知文件改為單一表格，以「前景／背景」表示，並納入系統通知。
 - 將 `status.md` 內容併入 README、TODO 與設計文件後移除 `status.md`。
@@ -21,6 +22,7 @@
 
 ### 修正
 
+- 從通知啟動 Visual Studio 時不再取消最大化或改變視窗大小；僅在視窗最小化時才還原。
 - 修正所有建置警告：CEE0027（設定字串當地語系化）、CS8632（可為 Null 的註釋）、VSTHRD010（UI 執行緒存取）、VSTHRD001（執行緒切換）、VSTHRD110（未觀察的 awaitable）與 VSSDK007（`ThreadHelper.JoinableTaskFactory.RunAsync`）。
 
 ## [0.1.5] - 2026-12-18

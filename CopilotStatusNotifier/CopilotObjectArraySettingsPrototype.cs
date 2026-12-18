@@ -35,8 +35,8 @@ internal static class CopilotObjectArraySettingDefinitions
         [
             new(new Dictionary<string, object> { ["state"] = "Idle", ["overlay"] = false, ["flash"] = false, ["toast"] = false }),
             new(new Dictionary<string, object> { ["state"] = "Working", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for an answer", ["overlay"] = true, ["flash"] = false, ["toast"] = true }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for permission", ["overlay"] = true, ["flash"] = false, ["toast"] = true }),
+            new(new Dictionary<string, object> { ["state"] = "Waiting for an answer", ["overlay"] = true, ["flash"] = true, ["toast"] = false }),
+            new(new Dictionary<string, object> { ["state"] = "Waiting for permission", ["overlay"] = true, ["flash"] = true, ["toast"] = false }),
             new(new Dictionary<string, object> { ["state"] = "Succeeded", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
             new(new Dictionary<string, object> { ["state"] = "Cancelled", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
             new(new Dictionary<string, object> { ["state"] = "Failed", ["overlay"] = true, ["flash"] = false, ["toast"] = true }),

@@ -29,6 +29,10 @@ internal static class Program
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [STAThread]
@@ -172,7 +176,13 @@ internal static class Program
 
             if (IsOwnedWindow(windowHandle, processId))
             {
-                ShowWindowAsync(windowHandle, ShowWindowRestore);
+                // Only restore when minimized; SW_RESTORE on a maximized window un-maximizes it,
+                // which would change the Visual Studio window size when activating from a notification.
+                if (IsIconic(windowHandle))
+                {
+                    ShowWindowAsync(windowHandle, ShowWindowRestore);
+                }
+
                 SetForegroundWindow(windowHandle);
             }
 

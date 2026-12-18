@@ -12,8 +12,8 @@ Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件�
 |---|---|---|---|
 | Idle | 否／否 | 否／否 | 否／否 |
 | Working | 是／是 | 否／否 | 否／否 |
-| Waiting for an answer | 是／是 | 否／是 | 是／是 |
-| Waiting for permission | 是／是 | 否／是 | 是／是 |
+| Waiting for an answer | 是／是 | 是／是 | 否／是 |
+| Waiting for permission | 是／是 | 是／是 | 否／是 |
 | Succeeded | 是／是 | 否／否 | 否／否 |
 | Cancelled | 是／是 | 否／否 | 否／否 |
 | Failed | 是／是 | 否／是 | 是／是 |

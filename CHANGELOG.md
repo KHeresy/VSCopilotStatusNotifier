@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Default foreground notifications for Waiting for an answer and Waiting for permission now enable taskbar flashing and disable system notifications.
 - Taskbar flashing now uses `FLASHW_ALL`, flashing both the taskbar button and the window title bar.
 - Default notification documentation now uses a single table with **Foreground / Background** values, including system notifications.
 - Consolidated `status.md` into README, TODO, and design documentation, and removed `status.md`.
@@ -21,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Activating Visual Studio from a notification no longer un-maximizes or resizes the window; the window is only restored when minimized.
 - Fixed all build warnings: CEE0027 (localized settings strings), CS8632 (nullable annotation), VSTHRD010 (UI-thread access), VSTHRD001 (thread switching), VSTHRD110 (unobserved awaitables), and VSSDK007 (`ThreadHelper.JoinableTaskFactory.RunAsync`).
 
 ## [0.1.5] - 2026-12-18

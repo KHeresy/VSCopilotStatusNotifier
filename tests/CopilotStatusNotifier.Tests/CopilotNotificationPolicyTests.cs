@@ -6,20 +6,25 @@ namespace CopilotStatusNotifier.Tests;
 public sealed class CopilotNotificationPolicyTests
 {
     [TestMethod]
-    public void DefaultSettings_KeepExistingNotificationsEnabled()
+    public void DefaultSettings_EnableExpectedToastNotifications()
     {
         var settings = CopilotNotificationSettings.Default;
 
-        foreach (var isForeground in new[] { true, false })
-        {
-            Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Idle, isForeground, settings));
-            Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Busy, isForeground, settings));
-            Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForAnswer, isForeground, settings));
-            Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForPermission, isForeground, settings));
-            Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Succeeded, isForeground, settings));
-            Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Cancelled, isForeground, settings));
-            Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Failed, isForeground, settings));
-        }
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Idle, isForeground: true, settings));
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Busy, isForeground: true, settings));
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForAnswer, isForeground: true, settings));
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForPermission, isForeground: true, settings));
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Succeeded, isForeground: true, settings));
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Cancelled, isForeground: true, settings));
+        Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Failed, isForeground: true, settings));
+
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Idle, isForeground: false, settings));
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Busy, isForeground: false, settings));
+        Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForAnswer, isForeground: false, settings));
+        Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForPermission, isForeground: false, settings));
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Succeeded, isForeground: false, settings));
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Cancelled, isForeground: false, settings));
+        Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Failed, isForeground: false, settings));
     }
 
     [TestMethod]
@@ -41,14 +46,17 @@ public sealed class CopilotNotificationPolicyTests
     }
 
     [TestMethod]
-    public void DefaultSettings_EnableFlashOnlyInBackgroundForAttentionStates()
+    public void DefaultSettings_EnableFlashForWaitingStatesInForegroundAndAttentionStatesInBackground()
     {
         var settings = CopilotNotificationSettings.Default;
 
-        foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
-        {
-            Assert.IsFalse(settings.IsFlashEnabled(activity, isForeground: true), $"Foreground flash should be disabled for {activity}.");
-        }
+        Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Idle, isForeground: true));
+        Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Busy, isForeground: true));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAnswer, isForeground: true));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForPermission, isForeground: true));
+        Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Succeeded, isForeground: true));
+        Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Cancelled, isForeground: true));
+        Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Failed, isForeground: true));
 
         Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Idle, isForeground: false));
         Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Busy, isForeground: false));
@@ -189,7 +197,7 @@ public sealed class CopilotNotificationPolicyTests
 
         StringAssert.Contains(description, "foreground=[");
         StringAssert.Contains(description, "background=[");
-        StringAssert.Contains(description, "WaitingForAnswer:O-T");
+        StringAssert.Contains(description, "Failed:O-T");
         StringAssert.Contains(description, "WaitingForAnswer:OFT");
     }
 

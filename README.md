@@ -12,8 +12,8 @@ The defaults match the tables in **Tools > Options > Copilot Status Notifier**. 
 |---|---|---|---|
 | Idle | No / No | No / No | No / No |
 | Working | Yes / Yes | No / No | No / No |
-| Waiting for an answer | Yes / Yes | No / Yes | Yes / Yes |
-| Waiting for permission | Yes / Yes | No / Yes | Yes / Yes |
+| Waiting for an answer | Yes / Yes | Yes / Yes | No / Yes |
+| Waiting for permission | Yes / Yes | Yes / Yes | No / Yes |
 | Succeeded | Yes / Yes | No / No | No / No |
 | Cancelled | Yes / Yes | No / No | No / No |
 | Failed | Yes / Yes | No / Yes | Yes / Yes |
