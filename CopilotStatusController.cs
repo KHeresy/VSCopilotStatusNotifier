@@ -32,7 +32,7 @@ internal sealed class CopilotStatusController : IDisposable
     {
         _dte = dte;
         _notificationSettings = CopilotNotificationSettingsStore.Current;
-        _log = new CopilotStatusLog();
+        _log = new CopilotStatusLog(dte);
         _monitor = new CopilotOutputMonitor(dte, _log);
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {

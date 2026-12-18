@@ -23,51 +23,13 @@ Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背
 - GitHub Copilot 擴充套件及其 **GitHub Copilot** Output 類別
 - 若要從原始碼建置，需安裝 Visual Studio SDK／MSBuild
 
-## 安裝
+## 運作方式
 
-使用 Visual Studio 擴充功能安裝程式安裝建置產生的 VSIX：
+1. 擴充套件增量讀取 GitHub Copilot Output 類別中新追加的文字，不會切換目前選取的 Output 類別。
+2. 辨識已觀察到的 Copilot 工作生命週期與等待事件，並追蹤工作階段及相關工具呼叫。
+3. 更新 Visual Studio 工作列 Overlay，並在適當情況下透過 Windows API 要求工作列按鈕閃爍。
 
-```text
-bin\Release\vs18_12\CopilotStatus.vsix
-```
-
-擴充套件會在 Visual Studio 中自動啟動。若要查看診斷資訊，請開啟 **檢視 > 輸出**，並選取 **Copilot Status**。
-
-### 在 Exp 測試 Unified Settings
-
-0.1.4 版使用 Unified Settings 的 `ObjectArray` 表格做為通知設定來源。
-
-1. 只關閉 **實驗執行個體（Experimental Instance）**，一般 Visual Studio 執行個體不必關閉。
-2. 在存放庫根目錄的 Developer PowerShell 建置 Release VSIX：
-
-   ```powershell
-   MSBuild.exe .\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:minimal /nologo
-   ```
-
-3. 將 VSIX 安裝到 Exp 設定檔。若 Visual Studio 安裝於不同版本或路徑，請調整 `$vsInstall`：
-
-   ```powershell
-   $vsInstall = "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise"
-   $vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatus.vsix).Path
-   & "$vsInstall\Common7\IDE\VSIXInstaller.exe" /rootSuffix:Exp $vsixPath
-   if ($LASTEXITCODE -ne 0) { throw "VSIX 安裝失敗：$LASTEXITCODE" }
-   ```
-
-4. 確認所有實驗執行個體都已關閉後，更新 Exp 設定。此命令通常不會開啟 IDE 視窗；請等候命令執行完畢：
-
-   ```powershell
-   & "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp /UpdateConfiguration
-   ```
-
-5. 在另一個 PowerShell 視窗啟動 Exp：
-
-   ```powershell
-   & "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp
-   ```
-
-6. 在 **工具 > 選項**開啟 **Copilot Status > Notifications**。確認七種固定狀態皆顯示、通知核取方塊可變更，且變更會保存並影響後續通知；列不可新增、移除或重新命名。
-
-若找不到設定類別，先到 **延伸模組 > 管理延伸模組 > 已安裝**確認版本為 0.1.4 且已啟用。Exp 診斷記錄位於 `%APPDATA%\Microsoft\VisualStudio\<Exp instance>\ActivityLog.xml`。
+Copilot Output 事件格式並非文件化且穩定的公開 API。若 Visual Studio 或 GitHub Copilot 改變輸出格式，事件解析器可能需要更新。當來源不可用或被重設時，擴充套件會清除追蹤狀態，不會因為一段時間沒有新輸出就推定工作成功。
 
 ## 建置與測試
 
@@ -85,13 +47,47 @@ vstest.console.exe .\tests\CopilotStatus.Tests\bin\Release\net48\CopilotStatus.T
 
 建置完成後，VSIX 位於 `bin\Release\vs18_12\CopilotStatus.vsix`。
 
-## 運作方式
+## 安裝
 
-1. 擴充套件增量讀取 GitHub Copilot Output 類別中新追加的文字，不會切換目前選取的 Output 類別。
-2. 辨識已觀察到的 Copilot 工作生命週期與等待事件，並追蹤工作階段及相關工具呼叫。
-3. 更新 Visual Studio 工作列 Overlay，並在適當情況下透過 Windows API 要求工作列按鈕閃爍。
+使用 Visual Studio 擴充功能安裝程式安裝建置產生的 VSIX：
 
-Copilot Output 事件格式並非文件化且穩定的公開 API。若 Visual Studio 或 GitHub Copilot 改變輸出格式，事件解析器可能需要更新。當來源不可用或被重設時，擴充套件會清除追蹤狀態，不會因為一段時間沒有新輸出就推定工作成功。
+```text
+bin\Release\vs18_12\CopilotStatus.vsix
+```
+
+擴充套件會在 Visual Studio 中自動啟動。若要查看診斷資訊，請開啟 **檢視 > 輸出**，並選取 **Copilot Status**。
+
+## 在 Visual Studio 實驗環境測試
+
+Visual Studio 可以透過 `/RootSuffix` 來建立獨立的測試環境，詳細說明請參考[官方文件](https://learn.microsoft.com/zh-tw/visualstudio/extensibility/the-experimental-instance)。
+
+### 在實驗環境安裝
+
+以下範例會將 VSIX 安裝到 `Exp` 實驗設定檔。若 Visual Studio 安裝路徑不同，請調整 `$vsInstall`。操作前先關閉所有 Exp 執行個體；一般 Visual Studio 執行個體不必關閉。
+
+```powershell
+$vsInstall = "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise"
+$vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatus.vsix).Path
+```
+
+若 Exp 中已安裝此擴充套件，請先解除安裝，再安裝新版：
+
+```powershell
+& "$vsInstall\Common7\IDE\VSIXInstaller.exe" /uninstall:Heresy.CopilotStatusNotifier /rootSuffix:Exp
+```
+
+接著安裝 VSIX：
+
+```powershell
+& "$vsInstall\Common7\IDE\VSIXInstaller.exe" /rootSuffix:Exp $vsixPath
+```
+
+### 啟動實驗環境
+
+```powershell
+& "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp /UpdateConfiguration
+& "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp
+```
 
 ## 隱私與限制
 

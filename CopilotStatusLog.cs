@@ -1,9 +1,21 @@
+using System.Runtime.InteropServices;
+using EnvDTE;
+using EnvDTE80;
 using Microsoft.VisualStudio.Shell;
 
 namespace CopilotStatus;
 
 internal sealed class CopilotStatusLog
 {
+    private const string PaneName = "Copilot Status";
+    private readonly DTE2 _dte;
+    private OutputWindowPane _pane;
+
+    public CopilotStatusLog(DTE2 dte)
+    {
+        _dte = dte;
+    }
+
     public void Started(IntPtr windowHandle)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
@@ -107,6 +119,17 @@ internal sealed class CopilotStatusLog
         ThreadHelper.ThrowIfNotOnUIThread();
 
         ActivityLog.LogInformation("Copilot Status", $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}");
+
+        try
+        {
+            var pane = GetPane();
+            pane.OutputString($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+        }
+        catch (COMException exception)
+        {
+            _pane = null;
+            ActivityLog.LogError("Copilot Status", $"Output window logging failed: {exception.GetType().Name}; HRESULT=0x{exception.HResult:X8}.");
+        }
     }
 
     private static string ShortId(string value)
@@ -117,6 +140,29 @@ internal sealed class CopilotStatusLog
         }
 
         return value.Length <= 8 ? value : value.Substring(0, 8);
+    }
+
+    private OutputWindowPane GetPane()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_pane != null)
+        {
+            return _pane;
+        }
+
+        var outputWindow = _dte.ToolWindows.OutputWindow;
+        foreach (OutputWindowPane pane in outputWindow.OutputWindowPanes)
+        {
+            if (string.Equals(pane.Name, PaneName, StringComparison.OrdinalIgnoreCase))
+            {
+                _pane = pane;
+                return _pane;
+            }
+        }
+
+        _pane = outputWindow.OutputWindowPanes.Add(PaneName);
+        return _pane;
     }
 
 }
