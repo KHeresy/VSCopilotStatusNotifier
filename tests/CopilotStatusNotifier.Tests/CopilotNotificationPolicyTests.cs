@@ -1,6 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace CopilotStatus.Tests;
+namespace CopilotStatusNotifier.Tests;
 
 [TestClass]
 public sealed class CopilotNotificationPolicyTests

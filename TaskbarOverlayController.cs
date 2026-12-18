@@ -1,18 +1,18 @@
 using System.Runtime.InteropServices;
 using Microsoft.VisualStudio.Shell;
 
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
 internal sealed class TaskbarOverlayController : IDisposable
 {
     private readonly IntPtr _windowHandle;
     private readonly OverlayIconFactory _iconFactory = new();
-    private readonly CopilotStatusLog _log;
+    private readonly CopilotStatusNotifierLog _log;
     private ITaskbarList3 _taskbar;
     private CopilotActivity? _currentActivity;
     private bool _disposed;
 
-    public TaskbarOverlayController(IntPtr windowHandle, CopilotStatusLog log = null)
+    public TaskbarOverlayController(IntPtr windowHandle, CopilotStatusNotifierLog log = null)
     {
         _windowHandle = windowHandle;
         _log = log;

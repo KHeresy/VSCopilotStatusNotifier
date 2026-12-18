@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
 internal static class NativeMethods
 {

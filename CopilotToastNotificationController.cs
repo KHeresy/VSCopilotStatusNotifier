@@ -4,14 +4,14 @@ using System.IO;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Threading;
 
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
 internal sealed class CopilotToastNotificationController : IDisposable
 {
     private readonly string _helperPath;
     private readonly string _visualStudioPath;
     private readonly IntPtr _visualStudioWindow;
-    private readonly CopilotStatusLog _log;
+    private readonly CopilotStatusNotifierLog _log;
     private bool _registrationMayExist;
     private bool _disposed;
 
@@ -19,7 +19,7 @@ internal sealed class CopilotToastNotificationController : IDisposable
         string helperPath,
         string visualStudioPath,
         IntPtr visualStudioWindow,
-        CopilotStatusLog log)
+        CopilotStatusNotifierLog log)
     {
         _helperPath = helperPath;
         _visualStudioPath = visualStudioPath;

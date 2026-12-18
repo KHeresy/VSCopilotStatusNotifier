@@ -4,9 +4,9 @@ using EnvDTE80;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
-internal sealed class CopilotStatusController : IDisposable
+internal sealed class CopilotStatusNotifierController : IDisposable
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan TerminalVisibleDuration = TimeSpan.FromSeconds(1);
@@ -14,7 +14,7 @@ internal sealed class CopilotStatusController : IDisposable
     private readonly DTE2 _dte;
     private readonly CopilotOutputMonitor _monitor;
     private readonly CopilotStateMachine _stateMachine = new();
-    private readonly CopilotStatusLog _log;
+    private readonly CopilotStatusNotifierLog _log;
     private readonly DispatcherTimer _timer;
     private TaskbarOverlayController _taskbar;
     private TaskbarAttentionController _attention;
@@ -28,11 +28,11 @@ internal sealed class CopilotStatusController : IDisposable
     private bool _hasObservedActivity;
     private bool _disposed;
 
-    public CopilotStatusController(DTE2 dte)
+    public CopilotStatusNotifierController(DTE2 dte)
     {
         _dte = dte;
         _notificationSettings = CopilotNotificationSettingsStore.Current;
-        _log = new CopilotStatusLog(dte);
+        _log = new CopilotStatusNotifierLog(dte);
         _monitor = new CopilotOutputMonitor(dte, _log);
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -48,14 +48,14 @@ internal sealed class CopilotStatusController : IDisposable
         _taskbar = new TaskbarOverlayController(_visualStudioWindow, _log);
         _attention = new TaskbarAttentionController(_visualStudioWindow, _log);
         var visualStudioPath = Process.GetCurrentProcess().MainModule?.FileName;
-        var extensionDirectory = Path.GetDirectoryName(typeof(CopilotStatusController).Assembly.Location);
+        var extensionDirectory = Path.GetDirectoryName(typeof(CopilotStatusNotifierController).Assembly.Location);
         if (string.IsNullOrEmpty(visualStudioPath) || string.IsNullOrEmpty(extensionDirectory))
         {
             _log.NotificationUnavailable("Could not resolve the Visual Studio or extension path.");
         }
         else
         {
-            var helperPath = Path.Combine(extensionDirectory, "Notifications", "CopilotStatusToastHelper.exe");
+            var helperPath = Path.Combine(extensionDirectory, "Notifications", "CopilotStatusNotifierToastHelper.exe");
             _notifications = new CopilotToastNotificationController(
                 helperPath,
                 visualStudioPath,

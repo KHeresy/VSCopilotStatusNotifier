@@ -2,5 +2,6 @@
   <Project Path="CopilotStatusNotifier.csproj">
     <Deploy />
   </Project>
-  <Project Path="tests\CopilotStatus.Tests\CopilotStatus.Tests.csproj" />
+  <Project Path="CopilotStatusNotifierToastHelper/CopilotStatusNotifierToastHelper.csproj" />
+  <Project Path="tests\CopilotStatusNotifier.Tests\CopilotStatusNotifier.Tests.csproj" />
 </Solution>

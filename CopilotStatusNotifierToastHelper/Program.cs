@@ -5,7 +5,7 @@ using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
 
-namespace CopilotStatusToastHelper;
+namespace CopilotStatusNotifierToastHelper;
 
 internal static class Program
 {

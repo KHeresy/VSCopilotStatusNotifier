@@ -4,10 +4,10 @@ using System.Diagnostics;
 
 #pragma warning disable VSEXTPREVIEW_SETTINGS
 
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
 [VisualStudioContribution]
-internal sealed class CopilotStatusExtensibility : Extension
+internal sealed class CopilotStatusNotifierExtensibility : Extension
 {
     private IDisposable _notificationsSubscription;
 

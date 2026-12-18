@@ -42,17 +42,17 @@ MSBuild.exe .\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:mi
 Run the unit tests:
 
 ```powershell
-vstest.console.exe .\tests\CopilotStatus.Tests\bin\Release\net48\CopilotStatus.Tests.dll
+vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\CopilotStatusNotifier.Tests.dll
 ```
 
-The build produces the VSIX at `bin\Release\vs18_12\CopilotStatus.vsix`.
+The build produces the VSIX at `bin\Release\vs18_12\CopilotStatusNotifier.vsix`.
 
 ## Install
 
 Install the generated VSIX with the Visual Studio Installer for extensions:
 
 ```text
-bin\Release\vs18_12\CopilotStatus.vsix
+bin\Release\vs18_12\CopilotStatusNotifier.vsix
 ```
 
 The extension starts automatically in Visual Studio. To view diagnostics, open **View > Output** and select **Copilot Status**.
@@ -67,7 +67,7 @@ The following example installs the VSIX into the `Exp` experimental profile. Adj
 
 ```powershell
 $vsInstall = "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise"
-$vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatus.vsix).Path
+$vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatusNotifier.vsix).Path
 ```
 
 If this extension is already installed in Exp, uninstall it first:
@@ -93,4 +93,4 @@ Then install the VSIX:
 
 The extension monitors local Visual Studio Output and does not intentionally store or log prompts, answers, tool arguments, or raw Output lines. Its diagnostic pane records event types, activity changes, shortened correlation identifiers, and taskbar requests or errors.
 
-Taskbar overlays and flashing are subject to Windows taskbar behavior and may be less predictable when multiple Visual Studio windows are grouped. The current implementation and unit tests cover flashing policy; the latest flashing build has not yet been confirmed in a hands-on Experimental Instance test. See [status.md](status.md) for current validation status and [CopilotStatus.md](CopilotStatus.md) for design details.
+Taskbar overlays and flashing are subject to Windows taskbar behavior and may be less predictable when multiple Visual Studio windows are grouped. The current implementation and unit tests cover flashing policy; the latest flashing build has not yet been confirmed in a hands-on Experimental Instance test. See [status.md](status.md) for current validation status and [CopilotStatusNotifier.md](CopilotStatusNotifier.md) for design details.

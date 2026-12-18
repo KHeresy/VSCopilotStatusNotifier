@@ -4,15 +4,15 @@ using EnvDTE80;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 [Guid("732836f9-9687-4a1e-aa98-b04a19a1c823")]
 [ProvideAutoLoad(UIContextGuids80.NoSolution, PackageAutoLoadFlags.BackgroundLoad)]
 [ProvideAutoLoad(UIContextGuids80.SolutionExists, PackageAutoLoadFlags.BackgroundLoad)]
-public sealed class CopilotStatusPackage : AsyncPackage
+public sealed class CopilotStatusNotifierPackage : AsyncPackage
 {
-    private CopilotStatusController _controller;
+    private CopilotStatusNotifierController _controller;
 
     protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
     {
@@ -24,7 +24,7 @@ public sealed class CopilotStatusPackage : AsyncPackage
             return;
         }
 
-        _controller = new CopilotStatusController(dte);
+        _controller = new CopilotStatusNotifierController(dte);
         await _controller.StartAsync(this, cancellationToken);
     }
 

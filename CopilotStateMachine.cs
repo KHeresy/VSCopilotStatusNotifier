@@ -1,4 +1,4 @@
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
 internal enum CopilotActivity
 {
@@ -19,9 +19,9 @@ internal enum CopilotTerminalOutcome
     Failed,
 }
 
-internal sealed class CopilotStatusSnapshot
+internal sealed class CopilotStatusNotifierSnapshot
 {
-    public CopilotStatusSnapshot(
+    public CopilotStatusNotifierSnapshot(
         CopilotActivity activity,
         int activeSessionCount,
         bool hasUnacknowledgedTerminal,
@@ -189,7 +189,7 @@ internal sealed class CopilotStateMachine
         }
     }
 
-    public CopilotStatusSnapshot GetSnapshot(DateTimeOffset now)
+    public CopilotStatusNotifierSnapshot GetSnapshot(DateTimeOffset now)
     {
         var activeSessions = _sessions.Values.Where(session => session.IsActive).ToList();
         if (activeSessions.Count > 0)
@@ -205,13 +205,13 @@ internal sealed class CopilotStateMachine
                 activity = CopilotActivity.WaitingForAnswer;
             }
 
-            return new CopilotStatusSnapshot(activity, activeSessions.Count, false, null);
+            return new CopilotStatusNotifierSnapshot(activity, activeSessions.Count, false, null);
         }
 
         var terminalSessions = _sessions.Values.Where(session => session.IsTerminal).ToList();
         if (terminalSessions.Count == 0)
         {
-            return new CopilotStatusSnapshot(CopilotActivity.Idle, 0, false, null);
+            return new CopilotStatusNotifierSnapshot(CopilotActivity.Idle, 0, false, null);
         }
 
         var terminalSince = terminalSessions.Max(session => session.TerminalSince);
@@ -230,7 +230,7 @@ internal sealed class CopilotStateMachine
             terminalActivity = CopilotActivity.Succeeded;
         }
 
-        return new CopilotStatusSnapshot(terminalActivity, 0, true, terminalSince);
+        return new CopilotStatusNotifierSnapshot(terminalActivity, 0, true, terminalSince);
     }
 
     public void AcknowledgeTerminal()

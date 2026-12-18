@@ -42,17 +42,17 @@ MSBuild.exe .\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:mi
 執行單元測試：
 
 ```powershell
-vstest.console.exe .\tests\CopilotStatus.Tests\bin\Release\net48\CopilotStatus.Tests.dll
+vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\CopilotStatusNotifier.Tests.dll
 ```
 
-建置完成後，VSIX 位於 `bin\Release\vs18_12\CopilotStatus.vsix`。
+建置完成後，VSIX 位於 `bin\Release\vs18_12\CopilotStatusNotifier.vsix`。
 
 ## 安裝
 
 使用 Visual Studio 擴充功能安裝程式安裝建置產生的 VSIX：
 
 ```text
-bin\Release\vs18_12\CopilotStatus.vsix
+bin\Release\vs18_12\CopilotStatusNotifier.vsix
 ```
 
 擴充套件會在 Visual Studio 中自動啟動。若要查看診斷資訊，請開啟 **檢視 > 輸出**，並選取 **Copilot Status**。
@@ -67,7 +67,7 @@ Visual Studio 可以透過 `/RootSuffix` 來建立獨立的測試環境，詳細
 
 ```powershell
 $vsInstall = "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise"
-$vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatus.vsix).Path
+$vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatusNotifier.vsix).Path
 ```
 
 若 Exp 中已安裝此擴充套件，請先解除安裝，再安裝新版：
@@ -93,4 +93,4 @@ $vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatus.vsix).Path
 
 擴充套件會監看本機 Visual Studio Output，不會刻意保存或記錄提示詞、回答、工具參數或原始 Output 行。診斷類別記錄事件類型、活動狀態變更、縮短的關聯識別碼，以及工作列請求或錯誤。
 
-工作列 Overlay 與閃爍效果會受 Windows 工作列行為影響；多個 Visual Studio 視窗群組在一起時，顯示位置可能較難預測。目前程式與單元測試已涵蓋閃爍政策，但最新閃爍版本尚未在 Visual Studio 實驗執行個體完成實機測試。最新驗證狀態請參閱 [status.md](status.md)，設計細節請參閱 [CopilotStatus.md](CopilotStatus.md)。
+工作列 Overlay 與閃爍效果會受 Windows 工作列行為影響；多個 Visual Studio 視窗群組在一起時，顯示位置可能較難預測。目前程式與單元測試已涵蓋閃爍政策，但最新閃爍版本尚未在 Visual Studio 實驗執行個體完成實機測試。最新驗證狀態請參閱 [status.md](status.md)，設計細節請參閱 [CopilotStatusNotifier.md](CopilotStatusNotifier.md)。

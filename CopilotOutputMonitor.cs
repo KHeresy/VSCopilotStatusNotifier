@@ -4,7 +4,7 @@ using EnvDTE;
 using EnvDTE80;
 using Microsoft.VisualStudio.Shell;
 
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
 internal sealed class CopilotEventsReceivedEventArgs : EventArgs
 {
@@ -23,7 +23,7 @@ internal sealed class CopilotOutputMonitor
     private const int MaxLineLength = 4096;
 
     private readonly DTE2 _dte;
-    private readonly CopilotStatusLog _log;
+    private readonly CopilotStatusNotifierLog _log;
     private readonly CopilotEventParser _parser = new();
     private readonly StringBuilder _lineBuffer = new();
     private OutputWindowPane _pane;
@@ -34,7 +34,7 @@ internal sealed class CopilotOutputMonitor
     private bool _availabilityKnown;
     private bool _isAvailable;
 
-    public CopilotOutputMonitor(DTE2 dte, CopilotStatusLog log = null)
+    public CopilotOutputMonitor(DTE2 dte, CopilotStatusNotifierLog log = null)
     {
         _dte = dte;
         _log = log;

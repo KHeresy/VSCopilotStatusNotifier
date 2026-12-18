@@ -1,4 +1,4 @@
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
 internal sealed class CopilotNotificationSettings
 {

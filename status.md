@@ -45,7 +45,7 @@
 - MSBuild Release 建置成功。
 - 63 項單元測試全部通過。
 - VSIX 已安裝至 `18.0_207fb082Exp`；本次閃爍版本已產生新的 VSIX，但尚未重新安裝驗證。
-- ActivityLog 曾確認 `CopilotStatusPackage` 載入成功；目前 Exp 的 `Copilot Status` pane 也能正常產生診斷記錄。
+- ActivityLog 曾確認 `CopilotStatusNotifierPackage` 載入成功；目前 Exp 的 `Copilot Status` pane 也能正常產生診斷記錄。
 - 修正版已實際回報 `SetOverlayIcon succeeded`，不再出現先前的 `InvalidCastException`。
 
 ## 系統通知
@@ -74,13 +74,13 @@
 測試：
 
 ```powershell
-& 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe' E:\VSCopilotStatus\tests\CopilotStatus.Tests\bin\Release\net48\CopilotStatus.Tests.dll
+& 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe' E:\VSCopilotStatus\tests\CopilotStatusNotifier.Tests\bin\Release\net48\CopilotStatusNotifier.Tests.dll
 ```
 
 VSIX 輸出：
 
 ```text
-E:\VSCopilotStatus\bin\Release\vs18_12\CopilotStatus.vsix
+E:\VSCopilotStatus\bin\Release\vs18_12\CopilotStatusNotifier.vsix
 ```
 
 ## 目前環境

@@ -3,15 +3,15 @@ using EnvDTE;
 using EnvDTE80;
 using Microsoft.VisualStudio.Shell;
 
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
-internal sealed class CopilotStatusLog
+internal sealed class CopilotStatusNotifierLog
 {
     private const string PaneName = "Copilot Status";
     private readonly DTE2 _dte;
     private OutputWindowPane _pane;
 
-    public CopilotStatusLog(DTE2 dte)
+    public CopilotStatusNotifierLog(DTE2 dte)
     {
         _dte = dte;
     }
@@ -19,7 +19,7 @@ internal sealed class CopilotStatusLog
     public void Started(IntPtr windowHandle)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
-        var version = typeof(CopilotStatusLog).Assembly.GetName().Version?.ToString(3)
+        var version = typeof(CopilotStatusNotifierLog).Assembly.GetName().Version?.ToString(3)
             ?? throw new InvalidOperationException("The extension informational version is not defined.");
         Write($"Monitor started; version={version}; Visual Studio HWND=0x{windowHandle.ToInt64():X}.");
     }

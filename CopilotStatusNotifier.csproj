@@ -7,14 +7,14 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <VssdkCompatibleExtension>true</VssdkCompatibleExtension>
-    <RootNamespace>CopilotStatus</RootNamespace>
-    <AssemblyName>CopilotStatus</AssemblyName>
+    <RootNamespace>CopilotStatusNotifier</RootNamespace>
+    <AssemblyName>CopilotStatusNotifier</AssemblyName>
     <GeneratePkgDefFile>true</GeneratePkgDefFile>
     <UseCodeBase>true</UseCodeBase>
     <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
     <CreateVsixContainer>true</CreateVsixContainer>
     <VsixDeployOnDebug>true</VsixDeployOnDebug>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;CopilotStatusToastHelper\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;CopilotStatusNotifierToastHelper\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -37,9 +37,9 @@
   </ItemGroup>
 
   <Target Name="PublishToastHelper" BeforeTargets="GetVsixSourceItems">
-    <MSBuild Projects="CopilotStatusToastHelper\CopilotStatusToastHelper.csproj" Targets="Restore;Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true" RemoveProperties="TargetFramework;TargetFrameworks;TargetFrameworkIdentifier;TargetFrameworkVersion" />
+    <MSBuild Projects="CopilotStatusNotifierToastHelper\CopilotStatusNotifierToastHelper.csproj" Targets="Restore;Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true" RemoveProperties="TargetFramework;TargetFrameworks;TargetFrameworkIdentifier;TargetFrameworkVersion" />
     <ItemGroup>
-      <Content Include="CopilotStatusToastHelper\bin\$(Configuration)\net8.0-windows10.0.19041.0\win-x64\publish\**\*">
+      <Content Include="CopilotStatusNotifierToastHelper\bin\$(Configuration)\net8.0-windows10.0.19041.0\win-x64\publish\**\*">
         <Link>Notifications\%(RecursiveDir)%(Filename)%(Extension)</Link>
         <IncludeInVSIX>true</IncludeInVSIX>
       </Content>

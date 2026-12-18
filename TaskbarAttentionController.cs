@@ -1,16 +1,16 @@
 using System.Runtime.InteropServices;
 using Microsoft.VisualStudio.Shell;
 
-namespace CopilotStatus;
+namespace CopilotStatusNotifier;
 
 internal sealed class TaskbarAttentionController : IDisposable
 {
     private readonly IntPtr _windowHandle;
-    private readonly CopilotStatusLog _log;
+    private readonly CopilotStatusNotifierLog _log;
     private readonly TaskbarAttentionPolicy _policy = new();
     private bool _disposed;
 
-    public TaskbarAttentionController(IntPtr windowHandle, CopilotStatusLog log = null)
+    public TaskbarAttentionController(IntPtr windowHandle, CopilotStatusNotifierLog log = null)
     {
         _windowHandle = windowHandle;
         _log = log;
