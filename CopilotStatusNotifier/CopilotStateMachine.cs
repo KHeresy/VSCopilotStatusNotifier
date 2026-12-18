@@ -137,6 +137,7 @@ internal sealed class CopilotStateMachine
                 HandleAssistantTurnRetry(copilotEvent);
                 break;
             case CopilotEventKind.ErrorObserved:
+            case CopilotEventKind.SessionError:
                 HandleErrorObserved(copilotEvent);
                 break;
             case CopilotEventKind.SessionIdle:
@@ -280,7 +281,19 @@ internal sealed class CopilotStateMachine
             return;
         }
 
-        FinalizeSession(session, CopilotTerminalOutcome.Succeeded, isForeground, copilotEvent.Timestamp);
+        // A completion can arrive in the same poll as the failure that ended the turn,
+        // before Tick has had a chance to confirm it. Pending errors and aborts win.
+        var outcome = CopilotTerminalOutcome.Succeeded;
+        if (session.ErrorPending)
+        {
+            outcome = CopilotTerminalOutcome.Failed;
+        }
+        else if (session.AbortPendingSince.HasValue)
+        {
+            outcome = CopilotTerminalOutcome.Cancelled;
+        }
+
+        FinalizeSession(session, outcome, isForeground, copilotEvent.Timestamp);
     }
 
     private void HandleSendFailed(CopilotEvent copilotEvent, bool isForeground)

@@ -8,6 +8,7 @@
     <License>LICENSE.txt</License>
     <Icon>Assets\CopilotStatusNotifier.png</Icon>
     <Tags>GitHub, Copilot, status, taskbar</Tags>
+    <Preview>true</Preview>
   </Metadata>
   <Installation ExtensionType="VSSDK+VisualStudio.Extensibility">
     <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[18.12,)" />

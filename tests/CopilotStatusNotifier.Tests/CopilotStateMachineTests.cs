@@ -241,6 +241,98 @@ public sealed class CopilotStateMachineTests
     }
 
     [TestMethod]
+    public void SessionErrorThenIdle_InBackground_ShowsFailed()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionError, Now.AddSeconds(1)), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.AssistantIdle, Now.AddSeconds(1)), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), false);
+        machine.Tick(Now.AddSeconds(4), false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(4));
+
+        Assert.AreEqual(CopilotActivity.Failed, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void SessionErrorThenSendCompleted_InForeground_ShowsFailed()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionError, Now.AddSeconds(1)), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.AssistantIdle, Now.AddSeconds(1)), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), true);
+        machine.Process(Complete(Session1, Now.AddSeconds(1)), true);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(1));
+
+        Assert.AreEqual(CopilotActivity.Failed, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+
+        machine.AcknowledgeTerminal();
+
+        Assert.AreEqual(CopilotActivity.Idle, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+    }
+
+    [TestMethod]
+    public void ModelFailureThenSendCompleted_InBackground_ShowsFailed()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.ModelCallFailed, Now.AddSeconds(1)), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.AssistantIdle, Now.AddSeconds(1)), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), false);
+        machine.Process(Complete(Session1, Now.AddSeconds(1)), false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(1));
+
+        Assert.AreEqual(CopilotActivity.Failed, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void ErrorLogSequence_EndsInFailed()
+    {
+        var parser = new CopilotEventParser();
+        var machine = new CopilotStateMachine();
+        var lines = new[]
+        {
+            $"[CliBackend Information] Send start. session={Session1}, promptChars=4, chatMode=(default), conversationMode=interactive, agentMode=Interactive.",
+            "[CliBackend Information] << [id=78265068 parent=64730462 agent=- ephemeral] ModelCallFailureEvent (type=model.call_failure)",
+            "[CliBackend Information] << [id=c863dc97 parent=05aaf1cc agent=-] SessionError query/: 400 Bad Request",
+            "[CliBackend Error] SDK SessionErrorEvent: kind=BadRequest, status=400, code=(none), providerCallId=(none), message=400 Bad Request",
+            "[CliBackend Information] << [id=4edc915b parent=c863dc97 agent=- ephemeral] AssistantIdleEvent (type=assistant.idle)",
+            "[CliBackend Information] << [id=3713d051 parent=c863dc97 agent=- ephemeral] SessionIdle",
+            $"[CliBackend Information] Send complete. session={Session1}, elapsedMs=295.",
+        };
+
+        var timestamp = Now;
+        foreach (var line in lines)
+        {
+            var copilotEvent = parser.ParseLine(line, timestamp);
+            Assert.IsNotNull(copilotEvent, line);
+            machine.Process(copilotEvent, true);
+            timestamp = timestamp.AddMilliseconds(10);
+        }
+
+        var snapshot = machine.GetSnapshot(timestamp);
+        Assert.AreEqual(CopilotActivity.Failed, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
+    public void AbortObservedThenSendCompleted_ShowsCancelled()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.AbortObserved, Now.AddSeconds(1)), false);
+        machine.Process(Complete(Session1, Now.AddSeconds(1)), false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(1));
+
+        Assert.AreEqual(CopilotActivity.Cancelled, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
     public void AbortObservedThenIdle_CancelsAfterConfirmationDelay()
     {
         var machine = new CopilotStateMachine();

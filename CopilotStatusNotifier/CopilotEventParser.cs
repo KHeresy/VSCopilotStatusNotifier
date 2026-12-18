@@ -71,6 +71,10 @@ internal sealed class CopilotEventParser
         @"^\[CliBackend Information\] << \[[^\]]*\] ErrorEvent\b",
         Options);
 
+    private static readonly Regex SessionErrorRegex = new(
+        @"^\[CliBackend (?:Information|Error)\] (?:<< \[[^\]]*\] )?(?:SDK )?SessionError(?:Event)?\b",
+        Options);
+
     private static readonly Regex SessionIdleRegex = new(
         @"^\[CliBackend Information\] << \[[^\]]*\] SessionIdle\b",
         Options);
@@ -173,6 +177,11 @@ internal sealed class CopilotEventParser
         if (ErrorObservedRegex.IsMatch(line))
         {
             return CopilotEvent.Simple(CopilotEventKind.ErrorObserved, timestamp);
+        }
+
+        if (SessionErrorRegex.IsMatch(line))
+        {
+            return CopilotEvent.Simple(CopilotEventKind.SessionError, timestamp);
         }
 
         if (SessionIdleRegex.IsMatch(line))

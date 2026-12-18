@@ -1,0 +1,20 @@
+{
+  "CopilotStatusNotifier.Settings.Category.DisplayName": "Copilot 狀態通知",
+  "CopilotStatusNotifier.Settings.NotificationsForeground.DisplayName": "前景通知",
+  "CopilotStatusNotifier.Settings.NotificationsForeground.Description": "Visual Studio 位於前景時顯示的通知。",
+  "CopilotStatusNotifier.Settings.NotificationsBackground.DisplayName": "背景通知",
+  "CopilotStatusNotifier.Settings.NotificationsBackground.Description": "Visual Studio 位於背景時顯示的通知。",
+  "CopilotStatusNotifier.Settings.DebugInformation.DisplayName": "偵錯資訊",
+  "CopilotStatusNotifier.Settings.DebugInformation.Description": "將詳細診斷記錄寫入 Copilot Status Notifier 輸出窗格。",
+  "CopilotStatusNotifier.Settings.Notifications.State": "Copilot 狀態",
+  "CopilotStatusNotifier.Settings.Notifications.Overlay": "工作列圖示",
+  "CopilotStatusNotifier.Settings.Notifications.Flash": "工作列閃爍",
+  "CopilotStatusNotifier.Settings.Notifications.Toast": "系統通知",
+  "CopilotStatusNotifier.Settings.State.Idle": "閒置",
+  "CopilotStatusNotifier.Settings.State.Working": "處理中",
+  "CopilotStatusNotifier.Settings.State.WaitingForAnswer": "等待回答",
+  "CopilotStatusNotifier.Settings.State.WaitingForPermission": "等待權限核准",
+  "CopilotStatusNotifier.Settings.State.Succeeded": "成功",
+  "CopilotStatusNotifier.Settings.State.Cancelled": "已取消",
+  "CopilotStatusNotifier.Settings.State.Failed": "失敗"
+}

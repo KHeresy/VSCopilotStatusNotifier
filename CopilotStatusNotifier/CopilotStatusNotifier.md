@@ -18,6 +18,71 @@
 - **診斷：** 啟動時建立 `Copilot Status Notifier` Output 類別。`copilotStatus.debugInformation`（位於選項頁最底下）預設為 `false`，此時僅記錄簡要狀態、通知結果與錯誤；啟用後即時加入解析事件、有效通知設定與決策、Overlay／閃爍請求、helper 啟動資訊、PID／HWND、組件內容及完整例外詳細資料。兩種模式都不記錄原始對話、工具參數或原始 Output 行。
 - **優先序與保守行為：** 已配對的核准等待高於回答等待，兩者高於忙碌；已知重疊工作須全部結束才顯示終態。事件無法配對、來源中斷或格式未知時清除提示並重新同步，不以閒置推定成功。
 
+## 狀態判定條件
+
+狀態由 `CopilotStateMachine` 依 `CopilotEventParser` 解析出的已驗證事件維護。事件行必須從行首符合已知 envelope（`[CliBackend Information]`／`[CliBackend Error]`、可選的 `<< [id=…]`）或 `[Conversations Information]`；巢狀或工具輸出內容中的相同文字不會被當成事件。
+
+### 事件與作用
+
+| 事件（日誌特徵） | 對象 | 作用 |
+| --- | --- | --- |
+| `Send start. session=<guid>` | 該 session | 先移除所有終態，再以全新 active session 取代同 ID 的既有狀態 |
+| `Send complete. session=<guid>` | 該 session | 立即結束 active session；結果見「終態判定」 |
+| `Send failed.`／`Send error. session=<guid>` | 該 session | 立即以 Failed 結束 |
+| `Aborting session <guid>. Send cancellation observed.` | 該 session | 立即以 Cancelled 結束 |
+| `AbortEvent` | 唯一 active session | 標記取消待確認（`AbortPendingSince`） |
+| `ModelCallFailureEvent`、`ErrorEvent`、`SessionError`、`SDK SessionErrorEvent` | 唯一 active session | 標記錯誤待確認（`ErrorPending`／`ErrorPendingSince`） |
+| `AssistantTurnRetryEvent` | 唯一 active session | 清除 `ErrorPending` 與閒置時間 |
+| `ToolExecutionStart`（含 `toolCallId`、`name`） | 依 `toolCallId` 對應，未知時用唯一 active session | 記錄工具呼叫與 session 對應，清除錯誤、取消待確認與閒置時間；`name=ask_question` 時附加到尚未綁定的提問或先建立項目（等待狀態仍由 `Questions asked` 設定） |
+| `ToolExecutionComplete`（含 `toolCallId`、`success`） | 同上 | 移除工具呼叫與對應的提問項目，清除錯誤、取消待確認與閒置時間；`success=False` 不代表整個 session 失敗 |
+| `[ask_question] Questions asked for session <guid>` | 該 session | 建立或標記待回答（`IsWaiting`） |
+| `tool result: name=ask_question brokerCallId=<id>` | 依 `toolCallId`（未知時唯一 active session） | 標記該提問已完成並解除等待 |
+| `PermissionRequested requestId=<id> kind=<kind> toolCallId=<id>` | 依 `toolCallId`（未知時唯一 active session） | 記錄待核准權限請求與請求時間 |
+| `PermissionCompleted requestId=<id> result=<result>` | 依 request ID（未知時唯一 active session） | 移除權限請求並解除等待；拒絕也會解除，不算失敗 |
+| `ExitPlanModeRequestedEvent`／`ExitPlanModeCompletedEvent` | 唯一 active session | 設定／清除計畫等待 |
+| `SessionIdle`／`AssistantIdleEvent` | 唯一 active session | 只記錄閒置起始時間，不清除錯誤、取消待確認或等待項目 |
+
+除 `Send start`、`Send complete`、`Send failed`、`Aborting session` 以 session ID 鎖定外，其餘事件在有多個 active session 且無法由 `toolCallId` 或 request ID 對應時會被忽略，避免誤判其他 session。
+
+### 進行中狀態（有 active session 時）
+
+| 狀態 | 條件 |
+| --- | --- |
+| Waiting for permission | 任一 active session 的權限請求或計畫等待已超過 400 ms 寬限期 |
+| Waiting for an answer | 未達上述條件，且任一 active session 有 `IsWaiting` 且未完成的提問（無寬限期） |
+| Working（Busy） | 其餘情況；包含寬限期內的權限／計畫請求與一般工具執行 |
+
+優先序為 Waiting for permission > Waiting for an answer > Working。等待解除後若其他 session 仍在處理即恢復 Working。`ToolExecutionComplete success=False` 只移除該工具呼叫，不影響 session 狀態。
+
+### 無 active session 時的終態
+
+| 狀態 | 條件 |
+| --- | --- |
+| Failed | 任一終態 session 的結果為 Failed |
+| Cancelled | 無 Failed，且任一終態 session 的結果為 Cancelled |
+| Succeeded | 其餘終態 session |
+| Idle | 沒有任何 active 或終態 session |
+
+終態優先序為 Failed > Cancelled > Succeeded；`TerminalSince` 取最後一筆終態的時間。新 `Send start` 或 `AcknowledgeTerminal()` 會移除終態 session；前景時在進入終態滿 1 秒後自動清除，背景則保留到下一個前景輪詢。
+
+#### 終態判定
+
+session 只在以下情況進入終態：
+
+1. `Send failed.` → Failed；`Aborting session` → Cancelled。
+2. `Send complete.` → 依待處理狀態決定：`ErrorPending` → Failed；否則 `AbortPendingSince` → Cancelled；否則 Succeeded。即使 `Send complete` 與錯誤事件在同一次輪詢內抵達、Tick 尚未確認，也以錯誤為準。
+3. Tick 確認錯誤：`ErrorPending` 且已有 `IdleSince`，且距 `ErrorPendingSince` 與 `IdleSince` 都滿 2 秒 → Failed。
+4. Tick 確認取消：`AbortPendingSince` 且已有 `IdleSince`，且距 `AbortPendingSince` 與 `IdleSince` 都滿 2 秒 → Cancelled。
+5. 期間若發生重試或後續活動（工具、提問／回答、權限、計畫），會清除對應的待確認旗標，之後的 `Send complete` 仍可判為 Succeeded。
+
+### 非終態清除與時間常數
+
+- 無 `Send complete` 的閒置：有 `IdleSince`、目前沒有待處理等待，且閒置滿 6 秒 → 直接移除 session，不產生終態（回到 Idle 或只剩其他 session）。
+- 過期保護：非等待中且距最後活動滿 30 分鐘 → 移除 session。
+- 等待中的 session（已過寬限期的權限／計畫等待，或待回答提問）不被上述 6 秒閒置或 30 分鐘過期清除。
+- 輪詢間隔 250 ms；權限／計畫寬限期 400 ms；錯誤與取消確認延遲各 2 秒；前景終態最短顯示 1 秒。
+- 來源重設或不可用時呼叫 `Reset()`，清除所有 session 與關聯，不推定任何結果。
+
 ## 實作與驗收計劃
 
 ### 1. 驗證事件格式

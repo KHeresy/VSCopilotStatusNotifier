@@ -5,21 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.6]
-
-### Added
-
-- Localized settings metadata via `.vsextension/string-resources.json`.
+## [0.1.6] - 2026-12-19
 
 ### Changed
 
+- Traditional Chinese (`zh-Hant`) localization for extension settings and notification state names.
 - Default foreground notifications for Waiting for an answer and Waiting for permission now enable taskbar flashing and disable system notifications.
 - Taskbar flashing now uses `FLASHW_ALL`, flashing both the taskbar button and the window title bar.
-- Default notification documentation now uses a single table with **Foreground / Background** values, including system notifications.
 
 ### Fixed
 
 - Activating Visual Studio from a notification no longer un-maximizes or resizes the window; the window is only restored when minimized.
+- Copilot errors reported via `SessionError` or `SDK SessionErrorEvent` output lines are now recognized (for example HTTP 400/429).
+- A completed turn with a pending error or cancellation now reports Failed or Cancelled instead of Succeeded, even when `Send complete` arrives in the same output poll.
 
 ## [0.1.5] - 2026-12-18
 

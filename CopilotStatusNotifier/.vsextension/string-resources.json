@@ -9,5 +9,12 @@
   "CopilotStatusNotifier.Settings.Notifications.State": "Copilot state",
   "CopilotStatusNotifier.Settings.Notifications.Overlay": "Taskbar icon",
   "CopilotStatusNotifier.Settings.Notifications.Flash": "Taskbar flash",
-  "CopilotStatusNotifier.Settings.Notifications.Toast": "System notification"
+  "CopilotStatusNotifier.Settings.Notifications.Toast": "System notification",
+  "CopilotStatusNotifier.Settings.State.Idle": "Idle",
+  "CopilotStatusNotifier.Settings.State.Working": "Working",
+  "CopilotStatusNotifier.Settings.State.WaitingForAnswer": "Waiting for an answer",
+  "CopilotStatusNotifier.Settings.State.WaitingForPermission": "Waiting for permission",
+  "CopilotStatusNotifier.Settings.State.Succeeded": "Succeeded",
+  "CopilotStatusNotifier.Settings.State.Cancelled": "Cancelled",
+  "CopilotStatusNotifier.Settings.State.Failed": "Failed"
 }

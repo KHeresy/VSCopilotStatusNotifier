@@ -21,13 +21,25 @@ internal static class CopilotObjectArraySettingDefinitions
         "copilotStatus",
         "%CopilotStatusNotifier.Settings.Category.DisplayName%");
 
+    // Stable English identifiers are stored in settings; display names are localized via string resources.
+    private static readonly EnumSettingEntry[] CopilotStateValues =
+    [
+        new("Idle", "%CopilotStatusNotifier.Settings.State.Idle%"),
+        new("Working", "%CopilotStatusNotifier.Settings.State.Working%"),
+        new("Waiting for an answer", "%CopilotStatusNotifier.Settings.State.WaitingForAnswer%"),
+        new("Waiting for permission", "%CopilotStatusNotifier.Settings.State.WaitingForPermission%"),
+        new("Succeeded", "%CopilotStatusNotifier.Settings.State.Succeeded%"),
+        new("Cancelled", "%CopilotStatusNotifier.Settings.State.Cancelled%"),
+        new("Failed", "%CopilotStatusNotifier.Settings.State.Failed%"),
+    ];
+
     [VisualStudioContribution]
     internal static Setting.ObjectArray NotificationsForeground { get; } = new(
         "notificationsForeground",
         "%CopilotStatusNotifier.Settings.NotificationsForeground.DisplayName%",
         Category,
         [
-            new ArraySettingItemProperty.String("state", "%CopilotStatusNotifier.Settings.Notifications.State%", "") { IsEditable = false },
+            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, "Idle") { IsEditable = false },
             new ArraySettingItemProperty.Boolean("overlay", "%CopilotStatusNotifier.Settings.Notifications.Overlay%", false),
             new ArraySettingItemProperty.Boolean("flash", "%CopilotStatusNotifier.Settings.Notifications.Flash%", false),
             new ArraySettingItemProperty.Boolean("toast", "%CopilotStatusNotifier.Settings.Notifications.Toast%", false),
@@ -54,7 +66,7 @@ internal static class CopilotObjectArraySettingDefinitions
         "%CopilotStatusNotifier.Settings.NotificationsBackground.DisplayName%",
         Category,
         [
-            new ArraySettingItemProperty.String("state", "%CopilotStatusNotifier.Settings.Notifications.State%", "") { IsEditable = false },
+            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, "Idle") { IsEditable = false },
             new ArraySettingItemProperty.Boolean("overlay", "%CopilotStatusNotifier.Settings.Notifications.Overlay%", false),
             new ArraySettingItemProperty.Boolean("flash", "%CopilotStatusNotifier.Settings.Notifications.Flash%", false),
             new ArraySettingItemProperty.Boolean("toast", "%CopilotStatusNotifier.Settings.Notifications.Toast%", false),

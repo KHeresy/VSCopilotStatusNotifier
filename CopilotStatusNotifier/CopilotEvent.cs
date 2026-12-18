@@ -18,6 +18,7 @@ internal enum CopilotEventKind
     ModelCallFailed,
     AssistantTurnRetry,
     ErrorObserved,
+    SessionError,
     SessionIdle,
     AssistantIdle,
 }

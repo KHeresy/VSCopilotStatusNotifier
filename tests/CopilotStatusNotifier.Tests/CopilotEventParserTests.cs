@@ -224,6 +224,27 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
+    public void ParseLine_SessionError_IsRecognized()
+    {
+        var infoLine = _parser.ParseLine(
+            "[CliBackend Information] << [id=c863dc97 parent=05aaf1cc agent=-] SessionError query/: 400 Bad Request",
+            Timestamp);
+        var sdkLine = _parser.ParseLine(
+            "[CliBackend Error] SDK SessionErrorEvent: kind=BadRequest, status=400, code=(none), providerCallId=(none), message=400 Bad Request",
+            Timestamp);
+        var rateLimitLine = _parser.ParseLine(
+            "[CliBackend Information] << [id=7d6185b1 parent=7e0a6396 agent=-] SessionError rate_limit/: 429 Rate limit reached",
+            Timestamp);
+
+        Assert.IsNotNull(infoLine);
+        Assert.AreEqual(CopilotEventKind.SessionError, infoLine.Kind);
+        Assert.IsNotNull(sdkLine);
+        Assert.AreEqual(CopilotEventKind.SessionError, sdkLine.Kind);
+        Assert.IsNotNull(rateLimitLine);
+        Assert.AreEqual(CopilotEventKind.SessionError, rateLimitLine.Kind);
+    }
+
+    [TestMethod]
     public void ParseLine_IdleEvents_AreRecognized()
     {
         var sessionIdle = _parser.ParseLine(

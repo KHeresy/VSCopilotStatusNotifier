@@ -5,26 +5,19 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
-## [Unreleased]
-
-### 新增
-
-- 在 VSIX manifest 加入專案連結（`MoreInfo`）：https://github.com/KHeresy/VSCopilotStatusNotifier
-- 透過 `.vsextension/string-resources.json` 將設定中繼資料當地語系化。
+## [0.1.6] - 2026-12-19
 
 ### 變更
 
+- 新增擴充設定與通知狀態名稱的繁體中文（`zh-Hant`）當地語系化。
 - Waiting for an answer 與 Waiting for permission 的前景預設通知改為啟用工作列閃爍、停用系統通知。
 - 工作列閃爍改用 `FLASHW_ALL`，同時閃爍工作列按鈕與視窗標題列。
-- 預設通知文件改為單一表格，以「前景／背景」表示，並納入系統通知。
-- 將 `status.md` 內容併入 README、TODO 與設計文件後移除 `status.md`。
-- 在 README 加入實驗執行個體的疑難排解說明。
-- README 的實驗執行個體安裝步驟改用 `vswhere` 自動偵測 Visual Studio 安裝路徑。
 
 ### 修正
 
 - 從通知啟動 Visual Studio 時不再取消最大化或改變視窗大小；僅在視窗最小化時才還原。
-- 修正所有建置警告：CEE0027（設定字串當地語系化）、CS8632（可為 Null 的註釋）、VSTHRD010（UI 執行緒存取）、VSTHRD001（執行緒切換）、VSTHRD110（未觀察的 awaitable）與 VSSDK007（`ThreadHelper.JoinableTaskFactory.RunAsync`）。
+- 辨識 `SessionError` 與 `SDK SessionErrorEvent` 輸出中的 Copilot 錯誤（例如 HTTP 400／429）。
+- 回合結束時若有待確認的錯誤或取消，即使 `Send complete` 在同一次輪詢內抵達，也會回報 Failed 或 Cancelled，而非 Succeeded。
 
 ## [0.1.5] - 2026-12-18
 
