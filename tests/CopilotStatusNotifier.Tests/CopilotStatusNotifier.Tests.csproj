@@ -13,10 +13,10 @@
   </ItemGroup>
 
   <ItemGroup>
-	<Compile Include="..\..\CopilotEvent.cs" Link="CopilotEvent.cs" />
-	<Compile Include="..\..\CopilotEventParser.cs" Link="CopilotEventParser.cs" />
-	<Compile Include="..\..\CopilotStateMachine.cs" Link="CopilotStateMachine.cs" />
-	<Compile Include="..\..\TaskbarAttentionPolicy.cs" Link="TaskbarAttentionPolicy.cs" />
-	<Compile Include="..\..\CopilotNotificationPolicy.cs" Link="CopilotNotificationPolicy.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\CopilotEvent.cs" Link="CopilotEvent.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\CopilotEventParser.cs" Link="CopilotEventParser.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\CopilotStateMachine.cs" Link="CopilotStateMachine.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\TaskbarAttentionPolicy.cs" Link="TaskbarAttentionPolicy.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\CopilotNotificationPolicy.cs" Link="CopilotNotificationPolicy.cs" />
 </ItemGroup>
 </Project>

@@ -1,5 +1,5 @@
 <Solution>
-  <Project Path="CopilotStatusNotifier.csproj">
+  <Project Path="CopilotStatusNotifier/CopilotStatusNotifier.csproj">
     <Deploy />
   </Project>
   <Project Path="CopilotStatusNotifierToastHelper/CopilotStatusNotifierToastHelper.csproj" />

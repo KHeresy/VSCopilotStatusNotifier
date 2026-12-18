@@ -14,7 +14,7 @@ Copilot Status Notifier for Visual Studio is a Visual Studio extension (VSIX) th
 | Idle | Cleared | None |
 
 Foreground terminal states are shown briefly (about one second); background terminal states remain until Visual Studio returns to the foreground.
-The extension also adds a **Copilot Status** pane to Visual Studio's Output window for diagnostics.
+The extension also adds a **Copilot Status Notifier** pane to Visual Studio's Output window for diagnostics.
 
 ## Requirements
 
@@ -45,17 +45,17 @@ Run the unit tests:
 vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\CopilotStatusNotifier.Tests.dll
 ```
 
-The build produces the VSIX at `bin\Release\vs18_12\CopilotStatusNotifier.vsix`.
+The build produces the VSIX at `CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix`.
 
 ## Install
 
 Install the generated VSIX with the Visual Studio Installer for extensions:
 
 ```text
-bin\Release\vs18_12\CopilotStatusNotifier.vsix
+CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix
 ```
 
-The extension starts automatically in Visual Studio. To view diagnostics, open **View > Output** and select **Copilot Status**.
+The extension starts automatically in Visual Studio. To view diagnostics, open **View > Output** and select **Copilot Status Notifier**.
 
 ## Test in a Visual Studio Experimental Instance
 
@@ -67,7 +67,7 @@ The following example installs the VSIX into the `Exp` experimental profile. Adj
 
 ```powershell
 $vsInstall = "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise"
-$vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatusNotifier.vsix).Path
+$vsixPath = (Resolve-Path .\CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix).Path
 ```
 
 If this extension is already installed in Exp, uninstall it first:
@@ -93,4 +93,4 @@ Then install the VSIX:
 
 The extension monitors local Visual Studio Output and does not intentionally store or log prompts, answers, tool arguments, or raw Output lines. Its diagnostic pane records event types, activity changes, shortened correlation identifiers, and taskbar requests or errors.
 
-Taskbar overlays and flashing are subject to Windows taskbar behavior and may be less predictable when multiple Visual Studio windows are grouped. The current implementation and unit tests cover flashing policy; the latest flashing build has not yet been confirmed in a hands-on Experimental Instance test. See [status.md](status.md) for current validation status and [CopilotStatusNotifier.md](CopilotStatusNotifier.md) for design details.
+Taskbar overlays and flashing are subject to Windows taskbar behavior and may be less predictable when multiple Visual Studio windows are grouped. The current implementation and unit tests cover flashing policy; the latest flashing build has not yet been confirmed in a hands-on Experimental Instance test. See [status.md](status.md) for current validation status and [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md) for design details.

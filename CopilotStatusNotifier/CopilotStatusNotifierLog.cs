@@ -7,7 +7,7 @@ namespace CopilotStatusNotifier;
 
 internal sealed class CopilotStatusNotifierLog
 {
-    private const string PaneName = "Copilot Status";
+    private const string PaneName = "Copilot Status Notifier";
     private readonly DTE2 _dte;
     private OutputWindowPane _pane;
 
@@ -118,7 +118,7 @@ internal sealed class CopilotStatusNotifierLog
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
-        ActivityLog.LogInformation("Copilot Status", $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}");
+        ActivityLog.LogInformation(PaneName, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}");
 
         try
         {
@@ -128,7 +128,7 @@ internal sealed class CopilotStatusNotifierLog
         catch (COMException exception)
         {
             _pane = null;
-            ActivityLog.LogError("Copilot Status", $"Output window logging failed: {exception.GetType().Name}; HRESULT=0x{exception.HResult:X8}.");
+            ActivityLog.LogError(PaneName, $"Output window logging failed: {exception.GetType().Name}; HRESULT=0x{exception.HResult:X8}.");
         }
     }
 

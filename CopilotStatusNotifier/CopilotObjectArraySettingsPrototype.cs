@@ -60,7 +60,7 @@ internal static class CopilotObjectArraySettingDefinitions
     [VisualStudioContribution]
     internal static SettingCategory Category { get; } = new(
         "copilotStatus",
-        "Copilot Status");
+        "Copilot Status Notifier");
 
     [VisualStudioContribution]
     internal static Setting.ObjectArray Notifications { get; } = new(

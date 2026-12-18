@@ -14,7 +14,6 @@
     <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
     <CreateVsixContainer>true</CreateVsixContainer>
     <VsixDeployOnDebug>true</VsixDeployOnDebug>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;CopilotStatusNotifierToastHelper\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,15 +30,16 @@
 
   <ItemGroup>
     <None Include="source.extension.vsixmanifest" />
-    <Content Include="LICENSE.txt">
+    <Content Include="..\LICENSE.txt">
+      <Link>LICENSE.txt</Link>
       <IncludeInVSIX>true</IncludeInVSIX>
     </Content>
   </ItemGroup>
 
   <Target Name="PublishToastHelper" BeforeTargets="GetVsixSourceItems">
-    <MSBuild Projects="CopilotStatusNotifierToastHelper\CopilotStatusNotifierToastHelper.csproj" Targets="Restore;Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true" RemoveProperties="TargetFramework;TargetFrameworks;TargetFrameworkIdentifier;TargetFrameworkVersion" />
+    <MSBuild Projects="..\CopilotStatusNotifierToastHelper\CopilotStatusNotifierToastHelper.csproj" Targets="Restore;Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true" RemoveProperties="TargetFramework;TargetFrameworks;TargetFrameworkIdentifier;TargetFrameworkVersion" />
     <ItemGroup>
-      <Content Include="CopilotStatusNotifierToastHelper\bin\$(Configuration)\net8.0-windows10.0.19041.0\win-x64\publish\**\*">
+      <Content Include="..\CopilotStatusNotifierToastHelper\bin\$(Configuration)\net8.0-windows10.0.19041.0\win-x64\publish\**\*">
         <Link>Notifications\%(RecursiveDir)%(Filename)%(Extension)</Link>
         <IncludeInVSIX>true</IncludeInVSIX>
       </Content>
