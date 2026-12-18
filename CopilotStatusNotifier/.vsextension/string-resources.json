@@ -1,0 +1,13 @@
+{
+  "CopilotStatusNotifier.Settings.Category.DisplayName": "Copilot Status Notifier",
+  "CopilotStatusNotifier.Settings.NotificationsForeground.DisplayName": "Foreground notifications",
+  "CopilotStatusNotifier.Settings.NotificationsForeground.Description": "Notifications shown while Visual Studio is in the foreground.",
+  "CopilotStatusNotifier.Settings.NotificationsBackground.DisplayName": "Background notifications",
+  "CopilotStatusNotifier.Settings.NotificationsBackground.Description": "Notifications shown while Visual Studio is in the background.",
+  "CopilotStatusNotifier.Settings.DebugInformation.DisplayName": "Debug information",
+  "CopilotStatusNotifier.Settings.DebugInformation.Description": "Write detailed diagnostic logs to the Copilot Status Notifier Output pane.",
+  "CopilotStatusNotifier.Settings.Notifications.State": "Copilot state",
+  "CopilotStatusNotifier.Settings.Notifications.Overlay": "Taskbar icon",
+  "CopilotStatusNotifier.Settings.Notifications.Flash": "Taskbar flash",
+  "CopilotStatusNotifier.Settings.Notifications.Toast": "System notification"
+}

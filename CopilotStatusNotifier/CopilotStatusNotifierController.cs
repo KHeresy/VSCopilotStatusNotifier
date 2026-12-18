@@ -4,6 +4,7 @@ using EnvDTE80;
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
+using Microsoft.VisualStudio.Threading;
 
 #pragma warning disable VSEXTPREVIEW_SETTINGS
 
@@ -20,6 +21,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private readonly CopilotStatusNotifierLog _log;
     private readonly DispatcherTimer _timer;
     private readonly object _notificationSettingsLock = new();
+    private JoinableTaskFactory _jtf;
     private TaskbarOverlayController _taskbar;
     private TaskbarAttentionController _attention;
     private CopilotToastNotificationController _notifications;
@@ -52,6 +54,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
     public async Task StartAsync(AsyncPackage package, CancellationToken cancellationToken)
     {
+        _jtf = package.JoinableTaskFactory;
         await package.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
 
         var shell = await package.GetServiceAsync(typeof(SVsUIShell)) as IVsUIShell;
@@ -71,9 +74,9 @@ internal sealed class CopilotStatusNotifierController : IDisposable
                 helperPath,
                 visualStudioPath,
                 _windowProvider.GetHandle,
-                _log);
+                _log,
+                _jtf);
         }
-        _wasForeground = IsVisualStudioForeground();
 
         VisualStudioExtensibility extensibility = null;
         try
@@ -88,6 +91,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         await package.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
 
+        _wasForeground = IsVisualStudioForeground();
         CopilotDebugSettingsStore.Changed += OnDebugInformationChanged;
         CopilotNotificationSettingsStore.Changed += OnNotificationSettingsChanged;
         ApplyDebugInformation(CopilotDebugSettingsStore.Current);
@@ -278,13 +282,22 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
     private void OnSettingsReadFailed(string setting, string error)
     {
-        _timer.Dispatcher.BeginInvoke(new Action(() =>
+        var joinableTaskFactory = _jtf;
+        if (joinableTaskFactory == null)
         {
-            if (!_disposed)
-            {
-                _log.SettingsReadFailed(setting, error ?? "Unknown error.");
-            }
-        }));
+            return;
+        }
+
+        joinableTaskFactory.RunAsync(() => LogSettingsReadFailedAsync(joinableTaskFactory, setting, error)).Task.Forget();
+    }
+
+    private async Task LogSettingsReadFailedAsync(JoinableTaskFactory joinableTaskFactory, string setting, string error)
+    {
+        await joinableTaskFactory.SwitchToMainThreadAsync();
+        if (!_disposed)
+        {
+            _log.SettingsReadFailed(setting, error ?? "Unknown error.");
+        }
     }
 
     private void OnTimerTick(object sender, EventArgs e)
@@ -402,12 +415,32 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
     private void OnNotificationSettingsChanged(CopilotNotificationSettings settings)
     {
-        _timer.Dispatcher.BeginInvoke(new Action(() => ApplyNotificationSettings(settings)));
+        var joinableTaskFactory = _jtf;
+        if (joinableTaskFactory == null)
+        {
+            return;
+        }
+
+        joinableTaskFactory.RunAsync(async () =>
+        {
+            await joinableTaskFactory.SwitchToMainThreadAsync();
+            ApplyNotificationSettings(settings);
+        }).Task.Forget();
     }
 
     private void OnDebugInformationChanged(bool enabled)
     {
-        _timer.Dispatcher.BeginInvoke(new Action(() => ApplyDebugInformation(enabled)));
+        var joinableTaskFactory = _jtf;
+        if (joinableTaskFactory == null)
+        {
+            return;
+        }
+
+        joinableTaskFactory.RunAsync(async () =>
+        {
+            await joinableTaskFactory.SwitchToMainThreadAsync();
+            ApplyDebugInformation(enabled);
+        }).Task.Forget();
     }
 
     private void ApplyDebugInformation(bool enabled)
@@ -457,6 +490,8 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
     private bool IsVisualStudioForeground()
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
         var window = _windowProvider?.GetHandle() ?? IntPtr.Zero;
         return window != IntPtr.Zero && NativeMethods.GetForegroundWindow() == window;
     }

@@ -4,14 +4,23 @@ Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件�
 
 ## 功能
 
-| Copilot 狀態 | 工作列 Overlay | 工作列閃爍 |
-|---|---|---|
-| 處理中 | 忙碌圖示 | 無 |
-| 等待回答 | 問號圖示 | Visual Studio 在背景時持續閃爍；回到前景或等待結束時停止 |
-| 等待權限核准 | 核准圖示 | Visual Studio 在背景時持續閃爍；回到前景或等待結束時停止 |
-| 成功／取消 | 完成圖示 | 無 |
-| 失敗 | 警告圖示 | Visual Studio 在背景時閃爍三次 |
-| 閒置 | 清除 Overlay | 無 |
+### 預設通知
+
+預設值與 **工具 > 選項 > Copilot Status Notifier** 中的表格相同。表格中的值以「前景／背景」表示。
+
+| Copilot 狀態 | Taskbar icon | Taskbar flash | System notification |
+|---|---|---|---|
+| Idle | 否／否 | 否／否 | 否／否 |
+| Working | 是／是 | 否／否 | 否／否 |
+| Waiting for an answer | 是／是 | 否／是 | 是／是 |
+| Waiting for permission | 是／是 | 否／是 | 是／是 |
+| Succeeded | 是／是 | 否／否 | 否／否 |
+| Cancelled | 是／是 | 否／否 | 否／否 |
+| Failed | 是／是 | 否／是 | 是／是 |
+
+說明：
+- 工作列圖示：Working 顯示忙碌圖示、Waiting for an answer 顯示問號圖示、Waiting for permission 顯示核准圖示、Succeeded／Cancelled 顯示完成圖示、Failed 顯示警告圖示；Idle 清除 Overlay。
+- 工作列閃爍：等待回答或權限時持續閃爍，其他啟用的狀態閃爍三次。
 
 Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背景時則保留，直到 Visual Studio 回到前景。
 擴充套件也會在 Visual Studio 的 Output 視窗新增 **Copilot Status Notifier** 類別，供查看診斷資訊。
@@ -28,10 +37,10 @@ Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背
 | 欄位 | 效果 |
 |---|---|
 | Taskbar icon | 在 Visual Studio 工作列按鈕顯示該狀態的 Overlay 圖示 |
-| Taskbar flash | 閃爍工作列按鈕：等待回答或權限時持續閃爍，其他啟用的狀態閃爍三次 |
+| Taskbar flash | 閃爍工作列按鈕與視窗標題列：等待回答或權限時持續閃爍，其他啟用的狀態閃爍三次 |
 | System notification | 顯示 Windows 系統通知 |
 
-列不可新增、移除或重新命名。變更後不需重新啟動 Visual Studio 即可生效。預設值與上方[功能](#功能)表格相同：除了 Idle 以外皆啟用工作列圖示；等待回答、等待權限及失敗啟用系統通知；工作列閃爍僅在背景對這三種狀態啟用。
+列不可新增、移除或重新命名。變更後不需重新啟動 Visual Studio 即可生效。預設值與上方[預設通知](#預設通知)表格相同。
 
 ### 診斷日誌
 
@@ -51,7 +60,7 @@ Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背
 
 1. 擴充套件增量讀取 GitHub Copilot Output 類別中新追加的文字，不會切換目前選取的 Output 類別。
 2. 辨識已觀察到的 Copilot 工作生命週期與等待事件，並追蹤工作階段及相關工具呼叫。
-3. 更新 Visual Studio 工作列 Overlay，並在適當情況下透過 Windows API 要求工作列按鈕閃爍。
+3. 更新 Visual Studio 工作列 Overlay，並在適當情況下透過 Windows API 要求工作列按鈕與標題列閃爍。
 
 Copilot Output 事件格式並非文件化且穩定的公開 API。若 Visual Studio 或 GitHub Copilot 改變輸出格式，事件解析器可能需要更新。當來源不可用或被重設時，擴充套件會清除追蹤狀態，不會因為一段時間沒有新輸出就推定工作成功。
 
@@ -113,8 +122,10 @@ $vsixPath = (Resolve-Path .\CopilotStatusNotifier\bin\Release\vs18_12\CopilotSta
 & "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp
 ```
 
+若重新安裝 VSIX 後 ActivityLog 出現舊 DLL 路徑或 `CreateInstance failed`，請先關閉所有 Exp 執行個體，執行 `devenv.exe /RootSuffix Exp /UpdateConfiguration` 後再啟動 Exp。Exp 的 ActivityLog 位於 `%APPDATA%\Microsoft\VisualStudio\18.0_<build>Exp\ActivityLog.xml`，已安裝的擴充套件位於 `%LOCALAPPDATA%\Microsoft\VisualStudio\18.0_<build>Exp\Extensions\`。
+
 ## 隱私與限制
 
 擴充套件會監看本機 Visual Studio Output；即使啟用 **Debug information**，也不會刻意保存或記錄提示詞、回答、工具參數或原始 Output 行。詳細診斷會記錄事件類型、縮短的關聯識別碼、設定與通知決策、工作列請求、處理程序／視窗識別碼及錯誤。
 
-工作列 Overlay 與閃爍效果會受 Windows 工作列行為影響；多個 Visual Studio 視窗群組在一起時，顯示位置可能較難預測。目前程式與單元測試已涵蓋閃爍政策，但最新閃爍版本尚未在 Visual Studio 實驗執行個體完成實機測試。最新驗證狀態請參閱 [status.md](status.md)，設計細節請參閱 [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md)。
+工作列 Overlay 與閃爍效果會受 Windows 工作列行為影響；多個 Visual Studio 視窗群組在一起時，顯示位置可能較難預測。目前程式與單元測試已涵蓋閃爍政策，但最新閃爍版本尚未在 Visual Studio 實驗執行個體完成實機測試。設計細節與驗證狀態請參閱 [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md)，尚未完成的驗證項目請參閱 [TODO.md](TODO.md)。

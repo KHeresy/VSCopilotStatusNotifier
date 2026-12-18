@@ -27,7 +27,7 @@ public sealed class TaskbarAttentionPolicyTests
         var request = policy.Update(CopilotActivity.WaitingForAnswer, true);
 
         Assert.IsTrue(request.HasValue);
-        Assert.AreEqual(0x0000000Eu, request.Value.Flags);
+        Assert.AreEqual(0x0000000Fu, request.Value.Flags);
         Assert.AreEqual(0u, request.Value.Count);
         Assert.IsNull(policy.Update(CopilotActivity.WaitingForAnswer, true));
     }
@@ -40,7 +40,7 @@ public sealed class TaskbarAttentionPolicyTests
         var request = policy.Update(CopilotActivity.WaitingForPermission, true);
 
         Assert.IsTrue(request.HasValue);
-        Assert.AreEqual(0x0000000Eu, request.Value.Flags);
+        Assert.AreEqual(0x0000000Fu, request.Value.Flags);
         Assert.AreEqual(0u, request.Value.Count);
     }
 
@@ -88,7 +88,7 @@ public sealed class TaskbarAttentionPolicyTests
         var request = policy.Update(CopilotActivity.Failed, true);
 
         Assert.IsTrue(request.HasValue);
-        Assert.AreEqual(0x00000002u, request.Value.Flags);
+        Assert.AreEqual(0x00000003u, request.Value.Flags);
         Assert.AreEqual(3u, request.Value.Count);
         Assert.IsNull(policy.Update(CopilotActivity.Failed, true));
     }
@@ -103,7 +103,7 @@ public sealed class TaskbarAttentionPolicyTests
             var request = policy.Update(activity, true);
 
             Assert.IsTrue(request.HasValue, $"{activity} should flash when enabled.");
-            Assert.AreEqual(0x00000002u, request.Value.Flags);
+            Assert.AreEqual(0x00000003u, request.Value.Flags);
             Assert.AreEqual(3u, request.Value.Count);
             Assert.IsNull(policy.Update(activity, true), $"{activity} should not flash again.");
         }

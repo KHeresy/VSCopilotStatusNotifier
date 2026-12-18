@@ -12,6 +12,7 @@ internal sealed class CopilotToastNotificationController : IDisposable
     private readonly string _visualStudioPath;
     private readonly Func<IntPtr> _visualStudioWindowProvider;
     private readonly CopilotStatusNotifierLog _log;
+    private readonly JoinableTaskFactory _joinableTaskFactory;
     private bool _registrationMayExist;
     private bool _disposed;
 
@@ -19,12 +20,14 @@ internal sealed class CopilotToastNotificationController : IDisposable
         string helperPath,
         string visualStudioPath,
         Func<IntPtr> visualStudioWindowProvider,
-        CopilotStatusNotifierLog log)
+        CopilotStatusNotifierLog log,
+        JoinableTaskFactory joinableTaskFactory)
     {
         _helperPath = helperPath;
         _visualStudioPath = visualStudioPath;
         _visualStudioWindowProvider = visualStudioWindowProvider;
         _log = log;
+        _joinableTaskFactory = joinableTaskFactory;
     }
 
     public void Notify(CopilotActivity activity, string visualStudioTitle)
@@ -137,9 +140,9 @@ internal sealed class CopilotToastNotificationController : IDisposable
         {
             var exitCode = process.ExitCode;
             process.Dispose();
-            ThreadHelper.JoinableTaskFactory.RunAsync(async delegate
+            _joinableTaskFactory.RunAsync(async delegate
             {
-                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                await _joinableTaskFactory.SwitchToMainThreadAsync();
                 if (exitCode == 0)
                 {
                     _log.NotificationShown(activity);

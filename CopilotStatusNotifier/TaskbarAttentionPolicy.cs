@@ -12,8 +12,8 @@ internal readonly struct TaskbarFlashRequest
     public uint Count { get; }
 
     public static TaskbarFlashRequest Stop => new(0x00000000, 0);
-    public static TaskbarFlashRequest UntilForeground => new(0x00000002 | 0x0000000C, 0);
-    public static TaskbarFlashRequest Limited => new(0x00000002, 3);
+    public static TaskbarFlashRequest UntilForeground => new(0x00000003 | 0x0000000C, 0);
+    public static TaskbarFlashRequest Limited => new(0x00000003, 3);
 }
 
 internal sealed class TaskbarAttentionPolicy

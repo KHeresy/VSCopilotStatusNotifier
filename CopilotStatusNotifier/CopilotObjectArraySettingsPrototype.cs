@@ -8,7 +8,7 @@ namespace CopilotStatusNotifier;
 [VisualStudioContribution]
 internal sealed class CopilotStatusNotifierExtensibility : Extension
 {
-    public override ExtensionConfiguration? ExtensionConfiguration => new()
+    public override ExtensionConfiguration ExtensionConfiguration => new()
     {
         RequiresInProcessHosting = true,
     };
@@ -19,18 +19,18 @@ internal static class CopilotObjectArraySettingDefinitions
     [VisualStudioContribution]
     internal static SettingCategory Category { get; } = new(
         "copilotStatus",
-        "Copilot Status Notifier");
+        "%CopilotStatusNotifier.Settings.Category.DisplayName%");
 
     [VisualStudioContribution]
     internal static Setting.ObjectArray NotificationsForeground { get; } = new(
         "notificationsForeground",
-        "Foreground notifications",
+        "%CopilotStatusNotifier.Settings.NotificationsForeground.DisplayName%",
         Category,
         [
-            new ArraySettingItemProperty.String("state", "Copilot state", "") { IsEditable = false },
-            new ArraySettingItemProperty.Boolean("overlay", "Taskbar icon", false),
-            new ArraySettingItemProperty.Boolean("flash", "Taskbar flash", false),
-            new ArraySettingItemProperty.Boolean("toast", "System notification", false),
+            new ArraySettingItemProperty.String("state", "%CopilotStatusNotifier.Settings.Notifications.State%", "") { IsEditable = false },
+            new ArraySettingItemProperty.Boolean("overlay", "%CopilotStatusNotifier.Settings.Notifications.Overlay%", false),
+            new ArraySettingItemProperty.Boolean("flash", "%CopilotStatusNotifier.Settings.Notifications.Flash%", false),
+            new ArraySettingItemProperty.Boolean("toast", "%CopilotStatusNotifier.Settings.Notifications.Toast%", false),
         ],
         [
             new(new Dictionary<string, object> { ["state"] = "Idle", ["overlay"] = false, ["flash"] = false, ["toast"] = false }),
@@ -42,7 +42,7 @@ internal static class CopilotObjectArraySettingDefinitions
             new(new Dictionary<string, object> { ["state"] = "Failed", ["overlay"] = true, ["flash"] = false, ["toast"] = true }),
         ])
     {
-        Description = "Notifications shown while Visual Studio is in the foreground.",
+        Description = "%CopilotStatusNotifier.Settings.NotificationsForeground.Description%",
         AllowAdditionsAndRemovals = false,
         AllowItemEditing = true,
         Order = 1,
@@ -51,13 +51,13 @@ internal static class CopilotObjectArraySettingDefinitions
     [VisualStudioContribution]
     internal static Setting.ObjectArray NotificationsBackground { get; } = new(
         "notificationsBackground",
-        "Background notifications",
+        "%CopilotStatusNotifier.Settings.NotificationsBackground.DisplayName%",
         Category,
         [
-            new ArraySettingItemProperty.String("state", "Copilot state", "") { IsEditable = false },
-            new ArraySettingItemProperty.Boolean("overlay", "Taskbar icon", false),
-            new ArraySettingItemProperty.Boolean("flash", "Taskbar flash", false),
-            new ArraySettingItemProperty.Boolean("toast", "System notification", false),
+            new ArraySettingItemProperty.String("state", "%CopilotStatusNotifier.Settings.Notifications.State%", "") { IsEditable = false },
+            new ArraySettingItemProperty.Boolean("overlay", "%CopilotStatusNotifier.Settings.Notifications.Overlay%", false),
+            new ArraySettingItemProperty.Boolean("flash", "%CopilotStatusNotifier.Settings.Notifications.Flash%", false),
+            new ArraySettingItemProperty.Boolean("toast", "%CopilotStatusNotifier.Settings.Notifications.Toast%", false),
         ],
         [
             new(new Dictionary<string, object> { ["state"] = "Idle", ["overlay"] = false, ["flash"] = false, ["toast"] = false }),
@@ -69,7 +69,7 @@ internal static class CopilotObjectArraySettingDefinitions
             new(new Dictionary<string, object> { ["state"] = "Failed", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),
         ])
     {
-        Description = "Notifications shown while Visual Studio is in the background.",
+        Description = "%CopilotStatusNotifier.Settings.NotificationsBackground.Description%",
         AllowAdditionsAndRemovals = false,
         AllowItemEditing = true,
         Order = 2,
@@ -78,11 +78,11 @@ internal static class CopilotObjectArraySettingDefinitions
     [VisualStudioContribution]
     internal static Setting.Boolean DebugInformation { get; } = new(
         "debugInformation",
-        "Debug information",
+        "%CopilotStatusNotifier.Settings.DebugInformation.DisplayName%",
         Category,
         defaultValue: false)
     {
-        Description = "Write detailed diagnostic logs to the Copilot Status Notifier Output pane.",
+        Description = "%CopilotStatusNotifier.Settings.DebugInformation.Description%",
         Order = 3,
     };
 }

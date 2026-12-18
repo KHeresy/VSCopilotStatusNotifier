@@ -14,7 +14,7 @@
 - **成功／取消：** 顯示勾號；背景保留直到切回該 VS，前景短暫顯示約 1 秒後清除。取消另記一筆至外掛專用 Output。
 - **失敗：** 顯示警告；背景保留到切回，前景短暫顯示約 1 秒後清除。
 - **通知設定：** 使用 Unified Settings 的兩張 ObjectArray 表格：**Foreground notifications**（`copilotStatus.notificationsForeground`）與 **Background notifications**（`copilotStatus.notificationsBackground`）。每張表針對七種狀態（Idle、Working、Waiting for an answer、Waiting for permission、Succeeded、Cancelled、Failed）提供 **Taskbar icon**、**Taskbar flash**、**System notification** 三個開關；列不可新增、移除或重新命名。工作列圖示、閃爍與系統通知各自依目前前景／背景與狀態套用；停用工作列圖示時清除 Overlay。**Debug information** 位於選項頁最底下。
-- **工作列閃爍：** 使用 `FlashWindowEx`，與 Overlay 分開處理。是否閃爍由通知設定決定：等待回答或權限時使用 `FLASHW_TRAY | FLASHW_TIMERNOFG` 持續閃爍，直到停用、等待解除或回到前景；其他啟用的狀態（例如失敗）使用 `FLASHW_TRAY` 且 `uCount = 3`，同一狀態期間只閃一次。來源重設、來源不可用及套件卸載時停止閃爍。
+- **工作列閃爍：** 使用 `FlashWindowEx`，與 Overlay 分開處理。是否閃爍由通知設定決定：等待回答或權限時使用 `FLASHW_ALL | FLASHW_TIMERNOFG` 持續閃爍，直到停用、等待解除或回到前景；其他啟用的狀態（例如失敗）使用 `FLASHW_ALL` 且 `uCount = 3`，同一狀態期間只閃一次。來源重設、來源不可用及套件卸載時停止閃爍。
 - **診斷：** 啟動時建立 `Copilot Status Notifier` Output 類別。`copilotStatus.debugInformation`（位於選項頁最底下）預設為 `false`，此時僅記錄簡要狀態、通知結果與錯誤；啟用後即時加入解析事件、有效通知設定與決策、Overlay／閃爍請求、helper 啟動資訊、PID／HWND、組件內容及完整例外詳細資料。兩種模式都不記錄原始對話、工具參數或原始 Output 行。
 - **優先序與保守行為：** 已配對的核准等待高於回答等待，兩者高於忙碌；已知重疊工作須全部結束才顯示終態。事件無法配對、來源中斷或格式未知時清除提示並重新同步，不以閒置推定成功。
 
@@ -40,7 +40,7 @@ COM 宣告必須使用 Windows SDK 的 `ITaskbarList3` IID `EA1AFB91-9E28-4B86-9
 
 目標 HWND 不可在套件啟動時只解析一次：擴充套件以背景自動載入啟動時，Visual Studio 主視窗可能尚未建立，`IVsUIShell.GetDialogOwnerHwnd` 會回傳稍後即銷毀的過渡視窗，之後的 `SetOverlayIcon`／`FlashWindowEx` 仍回傳成功但不會顯示。因此每次需要時才解析，並以 `IsWindow`、`IsWindowVisible`、`GetAncestor(GA_ROOT)` 驗證快取；失效時重新解析，HWND 變更後要重新套用目前的 Overlay。
 
-閃爍使用 `FLASHWINFO` 與 `FlashWindowEx`：等待狀態使用 `FLASHW_TRAY | FLASHW_TIMERNOFG`，失敗使用 `FLASHW_TRAY` 且 `uCount = 3`，停止使用 `FLASHW_STOP`。`FlashWindowEx` 的回傳值代表呼叫前視窗是否為 active，不是成功碼，因此診斷只記錄已發出的請求，不把回傳值當作成功或失敗。
+閃爍使用 `FLASHWINFO` 與 `FlashWindowEx`：等待狀態使用 `FLASHW_ALL | FLASHW_TIMERNOFG`，失敗使用 `FLASHW_ALL` 且 `uCount = 3`，停止使用 `FLASHW_STOP`。`FlashWindowEx` 的回傳值代表呼叫前視窗是否為 active，不是成功碼，因此診斷只記錄已發出的請求，不把回傳值當作成功或失敗。
 
 ### 5. 整合驗收
 
@@ -49,3 +49,10 @@ COM 宣告必須使用 Windows SDK 的 `ITaskbarList3` IID `EA1AFB91-9E28-4B86-9
 ## 依賴與主要風險
 
 實作順序：事件格式驗證 → Output 讀取 → 狀態解析 → 工作列呈現 → 整合驗收。若指定 Output 不提供足以區分 Agent 等待狀態的穩定訊號，先回報可支援範圍；未知或格式變更時預設不提示。Copilot Output 的日誌格式可能不是公開穩定介面，因此事件格式驗證是開始實作前的關鍵關卡。
+
+## 驗證狀態
+
+- 工作列 Overlay 已在 Visual Studio 2026 實驗執行個體完成人工冒煙測試：觀察到 `Monitor started`、Output 附加、`SendStarted`、Busy／WaitingForAnswer／Succeeded 狀態切換與 `SetOverlayIcon succeeded`。
+- 工作列閃爍已完成程式整合與單元測試，尚未在實驗執行個體完成實機驗證。
+- 多個 Visual Studio 視窗共用工作列群組時的 Overlay 歸屬尚未驗證。
+- 尚未逐一驗收權限拒絕、取消、失敗、背景完成、`ask_question` 回答後清除等待狀態及多個重疊 session；待辦清單見 [TODO.md](../TODO.md)。

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
 namespace CopilotStatusNotifier;
@@ -17,6 +18,8 @@ internal sealed class VisualStudioWindowProvider
 
     public IntPtr GetHandle()
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
         if (IsUsable(_handle))
         {
             return _handle;
@@ -34,6 +37,8 @@ internal sealed class VisualStudioWindowProvider
 
     private IntPtr Resolve()
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
         var handle = GetProcessMainWindow();
         if (IsUsable(handle))
         {

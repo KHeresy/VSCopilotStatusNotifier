@@ -4,15 +4,22 @@ Copilot Status Notifier for Visual Studio is a Visual Studio extension (VSIX) th
 
 ## Features
 
-| Copilot state | Taskbar overlay | Taskbar flashing |
-|---|---|---|
-| Working | Busy icon | None |
-| Waiting for an answer | Question icon | Continuous while Visual Studio is in the background; stops when it returns to the foreground or the wait ends |
-| Waiting for permission | Approval icon | Continuous while Visual Studio is in the background; stops when it returns to the foreground or the wait ends |
-| Succeeded / Cancelled | Completion icon | None |
-| Failed | Warning icon | Three flashes when Visual Studio is in the background |
-| Idle | Cleared | None |
+### Default notifications
 
+The defaults match the tables in **Tools > Options > Copilot Status Notifier**. Values in the table are shown as **Foreground / Background**.
+
+| Copilot state | Taskbar icon | Taskbar flash | System notification |
+|---|---|---|---|
+| Idle | No / No | No / No | No / No |
+| Working | Yes / Yes | No / No | No / No |
+| Waiting for an answer | Yes / Yes | No / Yes | Yes / Yes |
+| Waiting for permission | Yes / Yes | No / Yes | Yes / Yes |
+| Succeeded | Yes / Yes | No / No | No / No |
+| Cancelled | Yes / Yes | No / No | No / No |
+| Failed | Yes / Yes | No / Yes | Yes / Yes |
+
+Taskbar icons: Working shows a busy icon, Waiting for an answer a question icon, Waiting for permission an approval icon, Succeeded and Cancelled a completion icon, and Failed a warning icon; Idle clears the overlay.
+Taskbar flash: continuous while waiting for an answer or permission, three flashes for other enabled states.
 Foreground terminal states are shown briefly (about one second); background terminal states remain until Visual Studio returns to the foreground.
 The extension also adds a **Copilot Status Notifier** pane to Visual Studio's Output window for diagnostics.
 
@@ -28,10 +35,10 @@ Each table has one row per Copilot state (Idle, Working, Waiting for an answer, 
 | Column | Effect |
 |---|---|
 | Taskbar icon | Shows the state's overlay icon on the Visual Studio taskbar button |
-| Taskbar flash | Flashes the taskbar button: continuous while waiting for an answer or permission, three flashes for other enabled states |
+| Taskbar flash | Flashes the taskbar button and window title bar: continuous while waiting for an answer or permission, three flashes for other enabled states |
 | System notification | Shows a Windows toast notification |
 
-Rows cannot be added, removed, or renamed. Changes take effect without restarting Visual Studio. The defaults match the table in [Features](#features): taskbar icons are enabled for every state except Idle, system notifications are enabled for Waiting for an answer, Waiting for permission, and Failed, and taskbar flashing is enabled only in the background for those same three states.
+Rows cannot be added, removed, or renamed. Changes take effect without restarting Visual Studio. The defaults match the table in [Default notifications](#default-notifications).
 
 ### Diagnostic logging
 
@@ -51,7 +58,7 @@ Open **Tools > Options > Copilot Status Notifier** and toggle **Debug informatio
 
 1. The extension incrementally reads newly appended text from the GitHub Copilot Output pane without changing the currently selected Output pane.
 2. It recognizes observed Copilot lifecycle and wait events and tracks sessions and related tool calls.
-3. It updates the Visual Studio taskbar overlay and, when appropriate, requests taskbar-button flashing through the Windows API.
+3. It updates the Visual Studio taskbar overlay and, when appropriate, requests taskbar-button and title-bar flashing through the Windows API.
 
 The Copilot Output event format is not a documented, stable public API. Event parsing may need to be updated if Visual Studio or GitHub Copilot changes the format. When the source is unavailable or reset, the extension clears its tracked state rather than inferring success from silence.
 
@@ -113,8 +120,10 @@ Then install the VSIX:
 & "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp
 ```
 
+If the ActivityLog shows an old DLL path or `CreateInstance failed` after reinstalling the VSIX, close all Exp instances and run `devenv.exe /RootSuffix Exp /UpdateConfiguration` before starting Exp again. The Exp ActivityLog is at `%APPDATA%\Microsoft\VisualStudio\18.0_<build>Exp\ActivityLog.xml` and installed extensions are under `%LOCALAPPDATA%\Microsoft\VisualStudio\18.0_<build>Exp\Extensions\`.
+
 ## Privacy and limitations
 
 The extension monitors local Visual Studio Output and does not intentionally store or log prompts, answers, tool arguments, or raw Output lines, including when **Debug information** is enabled. Detailed diagnostics record event types, shortened correlation identifiers, settings and notification decisions, taskbar requests, process/window identifiers, and errors.
 
-Taskbar overlays and flashing are subject to Windows taskbar behavior and may be less predictable when multiple Visual Studio windows are grouped. The current implementation and unit tests cover flashing policy; the latest flashing build has not yet been confirmed in a hands-on Experimental Instance test. See [status.md](status.md) for current validation status and [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md) for design details.
+Taskbar overlays and flashing are subject to Windows taskbar behavior and may be less predictable when multiple Visual Studio windows are grouped. The current implementation and unit tests cover flashing policy; the latest flashing build has not yet been confirmed in a hands-on Experimental Instance test. See [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md) for design details and validation status, and [TODO.md](TODO.md) for outstanding verification items.
