@@ -16,7 +16,7 @@ internal sealed class TaskbarAttentionController : IDisposable
         _log = log;
     }
 
-    public void SetActivity(CopilotActivity activity, bool isForeground)
+    public void SetActivity(CopilotActivity activity, bool flashEnabled)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
@@ -25,7 +25,7 @@ internal sealed class TaskbarAttentionController : IDisposable
             return;
         }
 
-        Apply(_policy.Update(activity, isForeground), activity);
+        Apply(_policy.Update(activity, flashEnabled), activity);
     }
 
     public void Reset()

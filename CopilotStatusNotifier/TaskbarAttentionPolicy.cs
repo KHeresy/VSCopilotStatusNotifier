@@ -20,34 +20,21 @@ internal sealed class TaskbarAttentionPolicy
 {
     private bool _attentionActive;
     private bool _continuous;
-    private bool _failureNotified;
+    private CopilotActivity? _limitedActivity;
 
-    public TaskbarFlashRequest? Update(CopilotActivity activity, bool isForeground)
+    public TaskbarFlashRequest? Update(CopilotActivity activity, bool flashEnabled)
     {
-        if (activity == CopilotActivity.Failed)
+        if (_limitedActivity != activity)
         {
-            if (isForeground)
-            {
-                return Stop();
-            }
-
-            if (_failureNotified)
-            {
-                return null;
-            }
-
-            _failureNotified = true;
-            _attentionActive = true;
-            _continuous = false;
-            return TaskbarFlashRequest.Limited;
+            _limitedActivity = null;
         }
 
-        _failureNotified = false;
+        if (!flashEnabled)
+        {
+            return Stop();
+        }
 
-        var shouldFlash = !isForeground &&
-                          (activity == CopilotActivity.WaitingForAnswer ||
-                           activity == CopilotActivity.WaitingForPermission);
-        if (shouldFlash)
+        if (activity == CopilotActivity.WaitingForAnswer || activity == CopilotActivity.WaitingForPermission)
         {
             if (_attentionActive && _continuous)
             {
@@ -59,12 +46,20 @@ internal sealed class TaskbarAttentionPolicy
             return TaskbarFlashRequest.UntilForeground;
         }
 
-        return Stop();
+        if (_limitedActivity == activity)
+        {
+            return null;
+        }
+
+        _limitedActivity = activity;
+        _attentionActive = true;
+        _continuous = false;
+        return TaskbarFlashRequest.Limited;
     }
 
     public TaskbarFlashRequest? Reset()
     {
-        _failureNotified = false;
+        _limitedActivity = null;
         return Stop();
     }
 

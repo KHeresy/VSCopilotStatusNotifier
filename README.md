@@ -1,6 +1,6 @@
 # Copilot Status Notifier for Visual Studio
 
-Copilot Status Notifier for Visual Studio is a Visual Studio extension (VSIX) that monitors output from **GitHub Copilot** and displays recognized Copilot activity on the Visual Studio taskbar button. Activity is shown through a taskbar overlay; when Copilot is waiting for user input in the background or has failed, the extension also uses taskbar flashing and Windows notifications.
+Copilot Status Notifier for Visual Studio is a Visual Studio extension (VSIX) that monitors output from **GitHub Copilot** and displays recognized Copilot activity on the Visual Studio taskbar button. Activity is shown through a taskbar overlay; when Copilot is waiting for user input in the background or has failed, the extension also uses taskbar flashing and Windows notifications. Each notification channel can be enabled or disabled per Copilot state for foreground and background in the extension options.
 
 ## Features
 
@@ -16,9 +16,26 @@ Copilot Status Notifier for Visual Studio is a Visual Studio extension (VSIX) th
 Foreground terminal states are shown briefly (about one second); background terminal states remain until Visual Studio returns to the foreground.
 The extension also adds a **Copilot Status Notifier** pane to Visual Studio's Output window for diagnostics.
 
+### Notification settings
+
+Open **Tools > Options > Copilot Status Notifier** to configure notifications. Two tables control what happens while Visual Studio is in the foreground and in the background:
+
+- **Foreground notifications**
+- **Background notifications**
+
+Each table has one row per Copilot state (Idle, Working, Waiting for an answer, Waiting for permission, Succeeded, Cancelled, Failed) with three channels:
+
+| Column | Effect |
+|---|---|
+| Taskbar icon | Shows the state's overlay icon on the Visual Studio taskbar button |
+| Taskbar flash | Flashes the taskbar button: continuous while waiting for an answer or permission, three flashes for other enabled states |
+| System notification | Shows a Windows toast notification |
+
+Rows cannot be added, removed, or renamed. Changes take effect without restarting Visual Studio. The defaults match the table in [Features](#features): taskbar icons are enabled for every state except Idle, system notifications are enabled for Waiting for an answer, Waiting for permission, and Failed, and taskbar flashing is enabled only in the background for those same three states.
+
 ### Diagnostic logging
 
-Open **Tools > Options > Copilot Status Notifier** and toggle **Debug information**. The setting is off by default and takes effect without restarting Visual Studio.
+Open **Tools > Options > Copilot Status Notifier** and toggle **Debug information** (at the bottom of the page). The setting is off by default and takes effect without restarting Visual Studio.
 
 - **Off:** records concise monitor/source status, activity changes, notification results, and errors.
 - **On:** also records parsed event types, effective notification settings and decisions, taskbar API requests, toast-helper launch details, target PID/HWND, assembly context, and full exception details.

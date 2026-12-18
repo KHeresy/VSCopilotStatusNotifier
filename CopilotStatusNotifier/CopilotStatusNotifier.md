@@ -13,8 +13,9 @@
 - **等待權限核准：** 顯示獨立核准圖示；確認核准／拒絕後恢復處理或結束。
 - **成功／取消：** 顯示勾號；背景保留直到切回該 VS，前景短暫顯示約 1 秒後清除。取消另記一筆至外掛專用 Output。
 - **失敗：** 顯示警告；背景保留到切回，前景短暫顯示約 1 秒後清除。
-- **工作列閃爍：** 使用 `FlashWindowEx`，與 Overlay 分開處理。Busy 不閃爍；背景等待回答或權限時只閃爍工作列按鈕，直到 Visual Studio 回到前景或等待解除；背景失敗閃爍 3 次；成功、取消及前景狀態不閃爍。來源重設、來源不可用及套件卸載時停止閃爍。
-- **診斷：** 啟動時建立 `Copilot Status Notifier` Output 類別。`copilotStatus.debugInformation` 預設為 `false`，此時僅記錄簡要狀態、通知結果與錯誤；啟用後即時加入解析事件、有效通知設定與決策、Overlay／閃爍請求、helper 啟動資訊、PID／HWND、組件內容及完整例外詳細資料。兩種模式都不記錄原始對話、工具參數或原始 Output 行。
+- **通知設定：** 使用 Unified Settings 的兩張 ObjectArray 表格：**Foreground notifications**（`copilotStatus.notificationsForeground`）與 **Background notifications**（`copilotStatus.notificationsBackground`）。每張表針對七種狀態（Idle、Working、Waiting for an answer、Waiting for permission、Succeeded、Cancelled、Failed）提供 **Taskbar icon**、**Taskbar flash**、**System notification** 三個開關；列不可新增、移除或重新命名。工作列圖示、閃爍與系統通知各自依目前前景／背景與狀態套用；停用工作列圖示時清除 Overlay。**Debug information** 位於選項頁最底下。
+- **工作列閃爍：** 使用 `FlashWindowEx`，與 Overlay 分開處理。是否閃爍由通知設定決定：等待回答或權限時使用 `FLASHW_TRAY | FLASHW_TIMERNOFG` 持續閃爍，直到停用、等待解除或回到前景；其他啟用的狀態（例如失敗）使用 `FLASHW_TRAY` 且 `uCount = 3`，同一狀態期間只閃一次。來源重設、來源不可用及套件卸載時停止閃爍。
+- **診斷：** 啟動時建立 `Copilot Status Notifier` Output 類別。`copilotStatus.debugInformation`（位於選項頁最底下）預設為 `false`，此時僅記錄簡要狀態、通知結果與錯誤；啟用後即時加入解析事件、有效通知設定與決策、Overlay／閃爍請求、helper 啟動資訊、PID／HWND、組件內容及完整例外詳細資料。兩種模式都不記錄原始對話、工具參數或原始 Output 行。
 - **優先序與保守行為：** 已配對的核准等待高於回答等待，兩者高於忙碌；已知重疊工作須全部結束才顯示終態。事件無法配對、來源中斷或格式未知時清除提示並重新同步，不以閒置推定成功。
 
 ## 實作與驗收計劃

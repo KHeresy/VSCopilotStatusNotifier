@@ -8,6 +8,9 @@
 
 ## 最新變更
 
+- 通知設定改為兩張 Unified Settings ObjectArray 表格：**Foreground notifications**（`copilotStatus.notificationsForeground`）與 **Background notifications**（`copilotStatus.notificationsBackground`），各自針對七種 Copilot 狀態提供 **Taskbar icon**、**Taskbar flash**、**System notification** 三個開關；**Debug information** 移至選項頁最底下（`Order = 3`）。
+- 工作列圖示、閃爍與系統通知改為依目前前景／背景與狀態分別套用設定；停用工作列圖示時清除 Overlay。閃爍政策改為接受 `flashEnabled`：等待回答／權限持續閃爍，其他啟用狀態閃爍 3 次且同一狀態期間只閃一次。
+- 最新 VSIX 建置成功，69 項單元測試全部通過。
 - 修正工作列 Overlay／閃爍完全失效：擴充套件在 VS 啟動初期（背景自動載入）就呼叫 `IVsUIShell.GetDialogOwnerHwnd` 取得 HWND，當時主視窗尚未建立，取得的是稍後即被銷毀的過渡視窗（例如啟動畫面）。後續 `SetOverlayIcon`／`FlashWindowEx` 都對已不存在的 HWND 呼叫，COM 仍回傳成功，因此日誌顯示 `succeeded` 但畫面沒有反應；`IsVisualStudioForeground()` 也永遠為 false。
 - 新增 `VisualStudioWindowProvider`：每次需要時才解析 HWND，並以 `IsWindow`／`IsWindowVisible`／`GetAncestor(GA_ROOT)` 驗證快取是否仍可用；失效時重新解析（`Process.MainWindowHandle` → `IVsUIShell.GetDialogOwnerHwnd`）。
 - `TaskbarOverlayController`、`TaskbarAttentionController`、`CopilotToastNotificationController` 改為接受 `Func<IntPtr>`，不再快取單一 HWND；Overlay 在 HWND 變更時會自動重新套用。
@@ -21,7 +24,7 @@
 - 修正 Exp 擴充 metadata 指向已不存在的舊 DLL 資料夾所造成的套件載入錯誤；重新整理設定後，目前 Exp 可正常載入。
 - 新增工作列閃爍：背景等待回答／權限時持續閃爍至前景或等待解除，背景失敗閃爍 3 次；Busy、成功、取消及前景不閃爍。
 - 閃爍與 Overlay 使用獨立控制器；來源重設、來源不可用及卸載時會停止閃爍。
-- 最新 VSIX 建置成功，65 項單元測試全部通過；VSIX 封裝已確認包含通知 helper、Windows App SDK 相依檔及預設為 `false` 的 Debug information 設定註冊。
+- VSIX 封裝已確認包含通知 helper、Windows App SDK 相依檔及預設為 `false` 的 Debug information 設定註冊。
 - 使用者已在 Exp 中人工冒煙測試，回報工作列圖示與狀態行為感覺正常；閃爍功能尚未完成 Exp 實機驗證。
 
 ## 目前結論
@@ -48,7 +51,7 @@
 - `ask_question` 完成事件已支援真實 VS 的無 envelope 格式：
   - `[CliBackend Information] tool result: name=ask_question ...`
 - MSBuild Release 建置成功。
-- 63 項單元測試全部通過。
+- 69 項單元測試全部通過。
 - VSIX 已安裝至 `18.0_207fb082Exp`；本次閃爍版本已產生新的 VSIX，但尚未重新安裝驗證。
 - ActivityLog 曾確認 `CopilotStatusNotifierPackage` 載入成功；目前 Exp 的 `Copilot Status Notifier` pane 也能正常產生診斷記錄。
 - 修正版已實際回報 `SetOverlayIcon succeeded`，不再出現先前的 `InvalidCastException`。
@@ -56,9 +59,10 @@
 ## 系統通知
 
 - 已加入隨 VSIX 封裝的 self-contained Windows App SDK helper，以 Windows 系統通知提醒使用者選取的 Copilot 狀態。
-- 通知設定已改用 Unified Settings 的 **Copilot Status Notifier > Notifications** ObjectArray 表格做為唯一來源；七種狀態可逐一切換，且列不可新增、移除或重新命名。
-- 設定變更會由 Visual Studio 保存並即時套用；舊式 Options 頁已移除，舊頁既有值不會自動遷移，新表格使用既定預設值（等待回答、等待權限及失敗啟用）。
-- 通知現在不受 Visual Studio 前景／背景限制，且會顯示當下的 Visual Studio 視窗標題以辨識來源。
+- 通知設定使用 Unified Settings 的兩張 ObjectArray 表格做為唯一來源：**Foreground notifications**（`copilotStatus.notificationsForeground`）與 **Background notifications**（`copilotStatus.notificationsBackground`）。每張表有七列（Idle、Working、Waiting for an answer、Waiting for permission、Succeeded、Cancelled、Failed），每列可分別啟用 **Taskbar icon**、**Taskbar flash**、**System notification**；列不可新增、移除或重新命名。
+- 設定變更會由 Visual Studio 保存並即時套用；舊式 Options 頁已移除，舊頁既有值不會自動遷移，新表格使用既定預設值（除了 Idle 以外皆啟用工作列圖示；等待回答、等待權限及失敗啟用系統通知；工作列閃爍僅在背景對這三種狀態啟用）。
+- 工作列圖示、閃爍與系統通知皆依目前 Visual Studio 在前景或背景，套用對應表格中該狀態的設定；停用工作列圖示時會清除 Overlay。
+- 系統通知會顯示當下的 Visual Studio 視窗標題以辨識來源。
 - 通知不包含 Copilot 對話內容；點選通知會嘗試喚回發出通知的 Visual Studio 執行個體，若該執行個體已關閉才會啟動新的 Visual Studio。
 - 擴充套件卸載時會要求 helper 清除系統通知註冊。
 - 建置與封裝檢查已通過；VSIX 內含 self-contained helper 執行檔及相依檔。

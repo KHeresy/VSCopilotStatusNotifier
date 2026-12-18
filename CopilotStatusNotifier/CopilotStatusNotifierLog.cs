@@ -147,16 +147,13 @@ internal sealed class CopilotStatusNotifierLog
     public void NotificationSettingsApplied(CopilotNotificationSettings settings)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
-        WriteDebug(
-            $"Notification settings applied; Idle={settings.NotifyWhenIdle}; Working={settings.NotifyWhenBusy}; " +
-            $"WaitingForAnswer={settings.NotifyWhenWaitingForAnswer}; WaitingForPermission={settings.NotifyWhenWaitingForPermission}; " +
-            $"Succeeded={settings.NotifyWhenSucceeded}; Cancelled={settings.NotifyWhenCancelled}; Failed={settings.NotifyWhenFailed}.");
+        WriteDebug($"Notification settings applied; {settings.Describe()}.");
     }
 
-    public void NotificationDecision(CopilotActivity activity, string decision)
+    public void NotificationDecision(CopilotActivity activity, bool isForeground, string decision)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
-        WriteDebug($"Notification decision; state={activity}; decision={decision}.");
+        WriteDebug($"Notification decision; state={activity}; foreground={isForeground}; decision={decision}.");
     }
 
     public void NotificationLaunch(CopilotActivity activity, string helperPath, int processId, IntPtr windowHandle)

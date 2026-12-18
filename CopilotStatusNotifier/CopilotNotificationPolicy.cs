@@ -1,114 +1,181 @@
 namespace CopilotStatusNotifier;
 
-internal sealed class CopilotNotificationSettings
+internal readonly struct CopilotNotificationRow
 {
-    public static CopilotNotificationSettings Default { get; } = new(
-        notifyWhenIdle: false,
-        notifyWhenBusy: false,
-        notifyWhenWaitingForAnswer: true,
-        notifyWhenWaitingForPermission: true,
-        notifyWhenSucceeded: false,
-        notifyWhenCancelled: false,
-        notifyWhenFailed: true);
-
-    public CopilotNotificationSettings(
-        bool notifyWhenIdle,
-        bool notifyWhenBusy,
-        bool notifyWhenWaitingForAnswer,
-        bool notifyWhenWaitingForPermission,
-        bool notifyWhenSucceeded,
-        bool notifyWhenCancelled,
-        bool notifyWhenFailed)
+    public CopilotNotificationRow(string state, bool overlay, bool flash, bool toast)
     {
-        NotifyWhenIdle = notifyWhenIdle;
-        NotifyWhenBusy = notifyWhenBusy;
-        NotifyWhenWaitingForAnswer = notifyWhenWaitingForAnswer;
-        NotifyWhenWaitingForPermission = notifyWhenWaitingForPermission;
-        NotifyWhenSucceeded = notifyWhenSucceeded;
-        NotifyWhenCancelled = notifyWhenCancelled;
-        NotifyWhenFailed = notifyWhenFailed;
+        State = state;
+        Overlay = overlay;
+        Flash = flash;
+        Toast = toast;
     }
 
-    public bool NotifyWhenIdle { get; }
-    public bool NotifyWhenBusy { get; }
-    public bool NotifyWhenWaitingForAnswer { get; }
-    public bool NotifyWhenWaitingForPermission { get; }
-    public bool NotifyWhenSucceeded { get; }
-    public bool NotifyWhenCancelled { get; }
-    public bool NotifyWhenFailed { get; }
+    public string State { get; }
+    public bool Overlay { get; }
+    public bool Flash { get; }
+    public bool Toast { get; }
+}
+
+internal sealed class CopilotNotificationSettings
+{
+    private const int StateCount = 7;
+
+    private readonly ChannelSettings[] _foreground;
+    private readonly ChannelSettings[] _background;
+
+    private CopilotNotificationSettings(ChannelSettings[] foreground, ChannelSettings[] background)
+    {
+        _foreground = foreground;
+        _background = background;
+    }
+
+    public static CopilotNotificationSettings Default { get; } = CreateDefault();
 
     public static bool TryCreate(
-        IEnumerable<KeyValuePair<string, bool>> rows,
+        IEnumerable<CopilotNotificationRow> foregroundRows,
+        IEnumerable<CopilotNotificationRow> backgroundRows,
         out CopilotNotificationSettings settings,
         out string error)
     {
-        var values = new Dictionary<CopilotActivity, bool>();
-        foreach (var row in rows)
-        {
-            var activity = row.Key switch
-            {
-                "Idle" => CopilotActivity.Idle,
-                "Working" => CopilotActivity.Busy,
-                "Waiting for an answer" => CopilotActivity.WaitingForAnswer,
-                "Waiting for permission" => CopilotActivity.WaitingForPermission,
-                "Succeeded" => CopilotActivity.Succeeded,
-                "Cancelled" => CopilotActivity.Cancelled,
-                "Failed" => CopilotActivity.Failed,
-                _ => (CopilotActivity?)null,
-            };
-
-            if (!activity.HasValue)
-            {
-                settings = null;
-                error = $"Unrecognized Copilot state '{row.Key}'.";
-                return false;
-            }
-
-            if (values.ContainsKey(activity.Value))
-            {
-                settings = null;
-                error = $"Copilot state '{row.Key}' appears more than once.";
-                return false;
-            }
-
-            values.Add(activity.Value, row.Value);
-        }
-
-        if (values.Count != 7)
+        if (!TryReadTable(foregroundRows, "foreground", out var foreground, out error) ||
+            !TryReadTable(backgroundRows, "background", out var background, out error))
         {
             settings = null;
-            error = $"Expected settings for 7 Copilot states, but received {values.Count}.";
             return false;
         }
 
-        settings = new CopilotNotificationSettings(
-            values[CopilotActivity.Idle],
-            values[CopilotActivity.Busy],
-            values[CopilotActivity.WaitingForAnswer],
-            values[CopilotActivity.WaitingForPermission],
-            values[CopilotActivity.Succeeded],
-            values[CopilotActivity.Cancelled],
-            values[CopilotActivity.Failed]);
+        settings = new CopilotNotificationSettings(foreground, background);
         error = null;
         return true;
     }
 
-    public bool IsEnabled(CopilotActivity activity)
-        => activity switch
+    public bool IsOverlayEnabled(CopilotActivity activity, bool isForeground)
+        => Get(activity, isForeground).Overlay;
+
+    public bool IsFlashEnabled(CopilotActivity activity, bool isForeground)
+        => Get(activity, isForeground).Flash;
+
+    public bool IsToastEnabled(CopilotActivity activity, bool isForeground)
+        => Get(activity, isForeground).Toast;
+
+    public string Describe()
+        => $"foreground=[{Describe(_foreground)}]; background=[{Describe(_background)}]";
+
+    private ChannelSettings Get(CopilotActivity activity, bool isForeground)
+    {
+        var index = (int)activity;
+        var table = isForeground ? _foreground : _background;
+        return index >= 0 && index < table.Length ? table[index] : default;
+    }
+
+    private static bool TryReadTable(
+        IEnumerable<CopilotNotificationRow> rows,
+        string tableName,
+        out ChannelSettings[] table,
+        out string error)
+    {
+        table = new ChannelSettings[StateCount];
+        var seen = new bool[StateCount];
+        var count = 0;
+
+        foreach (var row in rows)
         {
-            CopilotActivity.Idle => NotifyWhenIdle,
-            CopilotActivity.Busy => NotifyWhenBusy,
-            CopilotActivity.WaitingForAnswer => NotifyWhenWaitingForAnswer,
-            CopilotActivity.WaitingForPermission => NotifyWhenWaitingForPermission,
-            CopilotActivity.Succeeded => NotifyWhenSucceeded,
-            CopilotActivity.Cancelled => NotifyWhenCancelled,
-            CopilotActivity.Failed => NotifyWhenFailed,
-            _ => false,
+            var activity = ParseState(row.State);
+            if (!activity.HasValue)
+            {
+                error = $"Unrecognized Copilot state '{row.State}' in the {tableName} notification settings.";
+                return false;
+            }
+
+            var index = (int)activity.Value;
+            if (seen[index])
+            {
+                error = $"Copilot state '{row.State}' appears more than once in the {tableName} notification settings.";
+                return false;
+            }
+
+            seen[index] = true;
+            table[index] = new ChannelSettings(row.Overlay, row.Flash, row.Toast);
+            count++;
+        }
+
+        if (count != StateCount)
+        {
+            error = $"Expected settings for {StateCount} Copilot states in the {tableName} notification settings, but received {count}.";
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    private static CopilotActivity? ParseState(string state)
+        => state switch
+        {
+            "Idle" => CopilotActivity.Idle,
+            "Working" => CopilotActivity.Busy,
+            "Waiting for an answer" => CopilotActivity.WaitingForAnswer,
+            "Waiting for permission" => CopilotActivity.WaitingForPermission,
+            "Succeeded" => CopilotActivity.Succeeded,
+            "Cancelled" => CopilotActivity.Cancelled,
+            "Failed" => CopilotActivity.Failed,
+            _ => null,
         };
+
+    private static string Describe(ChannelSettings[] table)
+    {
+        var parts = new List<string>(StateCount);
+        foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
+        {
+            parts.Add($"{activity}:{table[(int)activity].Describe()}");
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    private static CopilotNotificationSettings CreateDefault()
+    {
+        var foreground = new ChannelSettings[StateCount];
+        var background = new ChannelSettings[StateCount];
+        foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
+        {
+            var overlay = activity != CopilotActivity.Idle;
+            var toast = activity == CopilotActivity.WaitingForAnswer ||
+                        activity == CopilotActivity.WaitingForPermission ||
+                        activity == CopilotActivity.Failed;
+            var flash = activity == CopilotActivity.WaitingForAnswer ||
+                        activity == CopilotActivity.WaitingForPermission ||
+                        activity == CopilotActivity.Failed;
+            foreground[(int)activity] = new ChannelSettings(overlay, false, toast);
+            background[(int)activity] = new ChannelSettings(overlay, flash, toast);
+        }
+
+        return new CopilotNotificationSettings(foreground, background);
+    }
+
+    private readonly struct ChannelSettings
+    {
+        public ChannelSettings(bool overlay, bool flash, bool toast)
+        {
+            Overlay = overlay;
+            Flash = flash;
+            Toast = toast;
+        }
+
+        public bool Overlay { get; }
+        public bool Flash { get; }
+        public bool Toast { get; }
+
+        public string Describe()
+            => $"{(Overlay ? "O" : "-")}{(Flash ? "F" : "-")}{(Toast ? "T" : "-")}";
+    }
 }
 
 internal static class CopilotNotificationPolicy
 {
-    public static bool ShouldNotify(CopilotActivity activity, CopilotNotificationSettings settings)
-        => settings.IsEnabled(activity);
+    public static bool ShouldNotify(
+        CopilotActivity activity,
+        bool isForeground,
+        CopilotNotificationSettings settings)
+        => settings.IsToastEnabled(activity, isForeground);
 }

@@ -19,11 +19,15 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private readonly CopilotStateMachine _stateMachine = new();
     private readonly CopilotStatusNotifierLog _log;
     private readonly DispatcherTimer _timer;
+    private readonly object _notificationSettingsLock = new();
     private TaskbarOverlayController _taskbar;
     private TaskbarAttentionController _attention;
     private CopilotToastNotificationController _notifications;
-    private IDisposable _notificationsSubscription;
+    private IDisposable _foregroundNotificationsSubscription;
+    private IDisposable _backgroundNotificationsSubscription;
     private IDisposable _debugInformationSubscription;
+    private IReadOnlyList<CopilotNotificationSettingItem> _foregroundNotificationItems;
+    private IReadOnlyList<CopilotNotificationSettingItem> _backgroundNotificationItems;
     private VisualStudioWindowProvider _windowProvider;
     private bool? _appliedDebugInformation;
     private bool _wasForeground;
@@ -126,7 +130,8 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _monitor.SourceUnavailable -= OnSourceUnavailable;
         CopilotNotificationSettingsStore.Changed -= OnNotificationSettingsChanged;
         CopilotDebugSettingsStore.Changed -= OnDebugInformationChanged;
-        _notificationsSubscription?.Dispose();
+        _foregroundNotificationsSubscription?.Dispose();
+        _backgroundNotificationsSubscription?.Dispose();
         _debugInformationSubscription?.Dispose();
         _stateMachine.TerminalReached -= OnTerminalReached;
         _monitor.Reset();
@@ -159,17 +164,31 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             OnSettingsReadFailed("copilotStatus.debugInformation", debugResult.Error?.Message);
         }
 
-        var notificationResult = await settings.ReadEffectiveValueAsync<CopilotNotificationSettingItem>(
-            CopilotObjectArraySettingDefinitions.Notifications,
+        var foregroundResult = await settings.ReadEffectiveValueAsync<CopilotNotificationSettingItem>(
+            CopilotObjectArraySettingDefinitions.NotificationsForeground,
             cancellationToken);
-        if (notificationResult.Succeeded)
+        if (foregroundResult.Succeeded)
         {
-            UpdateNotificationSettings(notificationResult.Value);
+            _foregroundNotificationItems = foregroundResult.Value;
         }
         else
         {
-            OnSettingsReadFailed("copilotStatus.notifications", notificationResult.Error?.Message);
+            OnSettingsReadFailed("copilotStatus.notificationsForeground", foregroundResult.Error?.Message);
         }
+
+        var backgroundResult = await settings.ReadEffectiveValueAsync<CopilotNotificationSettingItem>(
+            CopilotObjectArraySettingDefinitions.NotificationsBackground,
+            cancellationToken);
+        if (backgroundResult.Succeeded)
+        {
+            _backgroundNotificationItems = backgroundResult.Value;
+        }
+        else
+        {
+            OnSettingsReadFailed("copilotStatus.notificationsBackground", backgroundResult.Error?.Message);
+        }
+
+        TryApplyNotificationSettings();
     }
 
     private async Task SubscribeToSettingsAsync(
@@ -196,28 +215,62 @@ internal sealed class CopilotStatusNotifierController : IDisposable
                 CopilotDebugSettingsStore.Update(result.Value);
             });
 
-        _notificationsSubscription = await settings.SubscribeAsync<CopilotNotificationSettingItem>(
-            CopilotObjectArraySettingDefinitions.Notifications,
+        _foregroundNotificationsSubscription = await settings.SubscribeAsync<CopilotNotificationSettingItem>(
+            CopilotObjectArraySettingDefinitions.NotificationsForeground,
             cancellationToken,
             result =>
             {
                 if (!result.Succeeded)
                 {
-                    OnSettingsReadFailed("copilotStatus.notifications", result.Error?.Message);
+                    OnSettingsReadFailed("copilotStatus.notificationsForeground", result.Error?.Message);
                     return;
                 }
 
-                UpdateNotificationSettings(result.Value);
+                lock (_notificationSettingsLock)
+                {
+                    _foregroundNotificationItems = result.Value;
+                }
+
+                TryApplyNotificationSettings();
+            });
+
+        _backgroundNotificationsSubscription = await settings.SubscribeAsync<CopilotNotificationSettingItem>(
+            CopilotObjectArraySettingDefinitions.NotificationsBackground,
+            cancellationToken,
+            result =>
+            {
+                if (!result.Succeeded)
+                {
+                    OnSettingsReadFailed("copilotStatus.notificationsBackground", result.Error?.Message);
+                    return;
+                }
+
+                lock (_notificationSettingsLock)
+                {
+                    _backgroundNotificationItems = result.Value;
+                }
+
+                TryApplyNotificationSettings();
             });
     }
 
-    private void UpdateNotificationSettings(IEnumerable<CopilotNotificationSettingItem> items)
+    private void TryApplyNotificationSettings()
     {
-        var rows = items.Select(item => new KeyValuePair<string, bool>(item.State, item.Enabled));
-        if (!CopilotNotificationSettings.TryCreate(rows, out var settings, out var error))
+        CopilotNotificationSettings settings;
+        lock (_notificationSettingsLock)
         {
-            OnSettingsReadFailed("copilotStatus.notifications", error);
-            return;
+            if (_foregroundNotificationItems == null || _backgroundNotificationItems == null)
+            {
+                return;
+            }
+
+            var foregroundRows = _foregroundNotificationItems.Select(item => item.ToRow());
+            var backgroundRows = _backgroundNotificationItems.Select(item => item.ToRow());
+            if (!CopilotNotificationSettings.TryCreate(foregroundRows, backgroundRows, out settings, out var error))
+            {
+                OnSettingsReadFailed("copilotStatus.notifications", error);
+                return;
+            }
         }
 
         CopilotNotificationSettingsStore.Update(settings);
@@ -267,8 +320,10 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             _lastLoggedActivity = snapshot.Activity;
         }
 
-        _taskbar?.SetActivity(snapshot.Activity);
-        _attention?.SetActivity(snapshot.Activity, isForegroundNow);
+        var overlayEnabled = _notificationSettings.IsOverlayEnabled(snapshot.Activity, isForegroundNow);
+        _taskbar?.SetActivity(overlayEnabled ? snapshot.Activity : CopilotActivity.Idle);
+        var flashEnabled = _notificationSettings.IsFlashEnabled(snapshot.Activity, isForegroundNow);
+        _attention?.SetActivity(snapshot.Activity, flashEnabled);
         if (!_hasObservedActivity)
         {
             _hasObservedActivity = true;
@@ -278,26 +333,27 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             }
         }
 
-        if (!CopilotNotificationPolicy.ShouldNotify(snapshot.Activity, _notificationSettings))
+        if (!CopilotNotificationPolicy.ShouldNotify(snapshot.Activity, isForegroundNow, _notificationSettings))
         {
             if (activityChanged)
             {
-                _log.NotificationDecision(snapshot.Activity, "disabled by settings");
+                _log.NotificationDecision(snapshot.Activity, isForegroundNow, "disabled by settings");
             }
 
-            _lastNotifiedActivity = null;
+            _lastNotifiedActivity = snapshot.Activity;
         }
         else if (_lastNotifiedActivity != snapshot.Activity)
         {
             _log.NotificationDecision(
                 snapshot.Activity,
+                isForegroundNow,
                 _notifications == null ? "notification helper unavailable" : "submitting notification");
             _notifications?.Notify(snapshot.Activity, _dte.MainWindow.Caption);
             _lastNotifiedActivity = snapshot.Activity;
         }
         else if (activityChanged)
         {
-            _log.NotificationDecision(snapshot.Activity, "already notified or suppressed by settings application");
+            _log.NotificationDecision(snapshot.Activity, isForegroundNow, "already notified or suppressed by settings application");
         }
 
         _wasForeground = isForegroundNow;
@@ -385,7 +441,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _lastNotifiedActivity = currentActivity;
         _hasObservedActivity = true;
         _log.NotificationSettingsApplied(settings);
-        _log.NotificationDecision(currentActivity, "suppressed because notification settings were applied");
+        _log.NotificationDecision(currentActivity, IsVisualStudioForeground(), "suppressed because notification settings were applied");
     }
 
     private void OnTerminalReached(object sender, CopilotTerminalEventArgs e)

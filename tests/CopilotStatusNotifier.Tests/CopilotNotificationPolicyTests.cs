@@ -10,58 +10,132 @@ public sealed class CopilotNotificationPolicyTests
     {
         var settings = CopilotNotificationSettings.Default;
 
-        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Idle, settings));
-        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Busy, settings));
-        Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForAnswer, settings));
-        Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForPermission, settings));
-        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Succeeded, settings));
-        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Cancelled, settings));
-        Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Failed, settings));
+        foreach (var isForeground in new[] { true, false })
+        {
+            Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Idle, isForeground, settings));
+            Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Busy, isForeground, settings));
+            Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForAnswer, isForeground, settings));
+            Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForPermission, isForeground, settings));
+            Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Succeeded, isForeground, settings));
+            Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Cancelled, isForeground, settings));
+            Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Failed, isForeground, settings));
+        }
+    }
+
+    [TestMethod]
+    public void DefaultSettings_EnableOverlayForNonIdleStates()
+    {
+        var settings = CopilotNotificationSettings.Default;
+
+        foreach (var isForeground in new[] { true, false })
+        {
+            Assert.IsFalse(settings.IsOverlayEnabled(CopilotActivity.Idle, isForeground));
+            foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
+            {
+                if (activity != CopilotActivity.Idle)
+                {
+                    Assert.IsTrue(settings.IsOverlayEnabled(activity, isForeground), $"Overlay should be enabled for {activity}.");
+                }
+            }
+        }
+    }
+
+    [TestMethod]
+    public void DefaultSettings_EnableFlashOnlyInBackgroundForAttentionStates()
+    {
+        var settings = CopilotNotificationSettings.Default;
+
+        foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
+        {
+            Assert.IsFalse(settings.IsFlashEnabled(activity, isForeground: true), $"Foreground flash should be disabled for {activity}.");
+        }
+
+        Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Idle, isForeground: false));
+        Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Busy, isForeground: false));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAnswer, isForeground: false));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForPermission, isForeground: false));
+        Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Succeeded, isForeground: false));
+        Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Cancelled, isForeground: false));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.Failed, isForeground: false));
     }
 
     [TestMethod]
     public void TryCreate_MapsUnifiedSettingsRowsToNotificationPolicy()
     {
-        var rows = new[]
+        var foregroundRows = CreateRows(activity => activity switch
         {
-            new KeyValuePair<string, bool>("Idle", true),
-            new KeyValuePair<string, bool>("Working", false),
-            new KeyValuePair<string, bool>("Waiting for an answer", false),
-            new KeyValuePair<string, bool>("Waiting for permission", true),
-            new KeyValuePair<string, bool>("Succeeded", true),
-            new KeyValuePair<string, bool>("Cancelled", false),
-            new KeyValuePair<string, bool>("Failed", false),
-        };
+            CopilotActivity.Idle => (true, true, true),
+            CopilotActivity.Busy => (false, false, false),
+            CopilotActivity.WaitingForAnswer => (true, false, false),
+            CopilotActivity.WaitingForPermission => (false, true, true),
+            CopilotActivity.Succeeded => (true, true, false),
+            CopilotActivity.Cancelled => (false, false, true),
+            CopilotActivity.Failed => (true, false, true),
+            _ => throw new ArgumentOutOfRangeException(nameof(activity)),
+        });
+        var backgroundRows = CreateRows(activity => activity switch
+        {
+            CopilotActivity.Idle => (false, false, false),
+            CopilotActivity.Busy => (true, true, true),
+            CopilotActivity.WaitingForAnswer => (false, true, false),
+            CopilotActivity.WaitingForPermission => (true, false, true),
+            CopilotActivity.Succeeded => (false, false, true),
+            CopilotActivity.Cancelled => (true, true, false),
+            CopilotActivity.Failed => (false, true, true),
+            _ => throw new ArgumentOutOfRangeException(nameof(activity)),
+        });
 
-        Assert.IsTrue(CopilotNotificationSettings.TryCreate(rows, out var settings, out var error), error);
-        Assert.IsTrue(settings.NotifyWhenIdle);
-        Assert.IsFalse(settings.NotifyWhenBusy);
-        Assert.IsFalse(settings.NotifyWhenWaitingForAnswer);
-        Assert.IsTrue(settings.NotifyWhenWaitingForPermission);
-        Assert.IsTrue(settings.NotifyWhenSucceeded);
-        Assert.IsFalse(settings.NotifyWhenCancelled);
-        Assert.IsFalse(settings.NotifyWhenFailed);
+        Assert.IsTrue(CopilotNotificationSettings.TryCreate(foregroundRows, backgroundRows, out var settings, out var error), error);
+
+        Assert.IsTrue(settings.IsOverlayEnabled(CopilotActivity.Idle, isForeground: true));
+        Assert.IsFalse(settings.IsOverlayEnabled(CopilotActivity.Busy, isForeground: true));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.Idle, isForeground: true));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForPermission, isForeground: true));
+        Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Idle, isForeground: true));
+        Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.WaitingForPermission, isForeground: true));
+        Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Cancelled, isForeground: true));
+        Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Failed, isForeground: true));
+        Assert.IsFalse(settings.IsToastEnabled(CopilotActivity.Busy, isForeground: true));
+
+        Assert.IsFalse(settings.IsOverlayEnabled(CopilotActivity.Idle, isForeground: false));
+        Assert.IsTrue(settings.IsOverlayEnabled(CopilotActivity.Busy, isForeground: false));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.Busy, isForeground: false));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAnswer, isForeground: false));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.Failed, isForeground: false));
+        Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Busy, isForeground: false));
+        Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.WaitingForPermission, isForeground: false));
+        Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Succeeded, isForeground: false));
+        Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Failed, isForeground: false));
+        Assert.IsFalse(settings.IsToastEnabled(CopilotActivity.Idle, isForeground: false));
     }
 
     [TestMethod]
     public void TryCreate_RejectsMissingUnknownAndDuplicateRows()
     {
-        var validRows = new[]
-        {
-            new KeyValuePair<string, bool>("Idle", false),
-            new KeyValuePair<string, bool>("Working", false),
-            new KeyValuePair<string, bool>("Waiting for an answer", true),
-            new KeyValuePair<string, bool>("Waiting for permission", true),
-            new KeyValuePair<string, bool>("Succeeded", false),
-            new KeyValuePair<string, bool>("Cancelled", false),
-            new KeyValuePair<string, bool>("Failed", true),
-        };
+        var validRows = CreateRows(_ => (false, false, false));
 
-        Assert.IsFalse(CopilotNotificationSettings.TryCreate(validRows.Take(6), out _, out _));
+        Assert.IsFalse(CopilotNotificationSettings.TryCreate(validRows.Take(6), validRows, out _, out _));
+        Assert.IsFalse(CopilotNotificationSettings.TryCreate(validRows, validRows.Take(6), out _, out _));
         Assert.IsFalse(CopilotNotificationSettings.TryCreate(
-            validRows.Append(new KeyValuePair<string, bool>("Other", false)), out _, out _));
+            validRows.Append(new CopilotNotificationRow("Other", false, false, false)), validRows, out _, out _));
         Assert.IsFalse(CopilotNotificationSettings.TryCreate(
-            validRows.Append(new KeyValuePair<string, bool>("Idle", true)), out _, out _));
+            validRows, validRows.Append(new CopilotNotificationRow("Other", false, false, false)), out _, out _));
+        Assert.IsFalse(CopilotNotificationSettings.TryCreate(
+            validRows.Append(new CopilotNotificationRow("Idle", true, true, true)), validRows, out _, out _));
+        Assert.IsFalse(CopilotNotificationSettings.TryCreate(
+            validRows, validRows.Append(new CopilotNotificationRow("Idle", true, true, true)), out _, out _));
+    }
+
+    [TestMethod]
+    public void TryCreate_ReportsWhichTableIsInvalid()
+    {
+        var validRows = CreateRows(_ => (false, false, false));
+
+        Assert.IsFalse(CopilotNotificationSettings.TryCreate(validRows.Take(6), validRows, out _, out var foregroundError));
+        StringAssert.Contains(foregroundError, "foreground");
+
+        Assert.IsFalse(CopilotNotificationSettings.TryCreate(validRows, validRows.Take(6), out _, out var backgroundError));
+        StringAssert.Contains(backgroundError, "background");
     }
 
     [TestMethod]
@@ -70,22 +144,77 @@ public sealed class CopilotNotificationPolicyTests
         var activities = (CopilotActivity[])Enum.GetValues(typeof(CopilotActivity));
         foreach (var enabledActivity in activities)
         {
-            var settings = new CopilotNotificationSettings(
-                notifyWhenIdle: enabledActivity == CopilotActivity.Idle,
-                notifyWhenBusy: enabledActivity == CopilotActivity.Busy,
-                notifyWhenWaitingForAnswer: enabledActivity == CopilotActivity.WaitingForAnswer,
-                notifyWhenWaitingForPermission: enabledActivity == CopilotActivity.WaitingForPermission,
-                notifyWhenSucceeded: enabledActivity == CopilotActivity.Succeeded,
-                notifyWhenCancelled: enabledActivity == CopilotActivity.Cancelled,
-                notifyWhenFailed: enabledActivity == CopilotActivity.Failed);
+            var foregroundRows = CreateRows(activity => (false, false, activity == enabledActivity));
+            var backgroundRows = CreateRows(activity => (false, false, activity == enabledActivity));
+            Assert.IsTrue(CopilotNotificationSettings.TryCreate(foregroundRows, backgroundRows, out var settings, out var error), error);
 
             foreach (var activity in activities)
             {
                 Assert.AreEqual(
                     activity == enabledActivity,
-                    CopilotNotificationPolicy.ShouldNotify(activity, settings),
-                    $"Only {enabledActivity} should be enabled.");
+                    CopilotNotificationPolicy.ShouldNotify(activity, isForeground: true, settings),
+                    $"Only {enabledActivity} should be enabled in the foreground.");
+                Assert.AreEqual(
+                    activity == enabledActivity,
+                    CopilotNotificationPolicy.ShouldNotify(activity, isForeground: false, settings),
+                    $"Only {enabledActivity} should be enabled in the background.");
             }
         }
     }
+
+    [TestMethod]
+    public void ForegroundAndBackgroundTablesAreIndependent()
+    {
+        var foregroundRows = CreateRows(_ => (false, false, false));
+        var backgroundRows = CreateRows(_ => (true, true, true));
+        Assert.IsTrue(CopilotNotificationSettings.TryCreate(foregroundRows, backgroundRows, out var settings, out var error), error);
+
+        foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
+        {
+            Assert.IsFalse(settings.IsOverlayEnabled(activity, isForeground: true));
+            Assert.IsFalse(settings.IsFlashEnabled(activity, isForeground: true));
+            Assert.IsFalse(settings.IsToastEnabled(activity, isForeground: true));
+            Assert.IsTrue(settings.IsOverlayEnabled(activity, isForeground: false));
+            Assert.IsTrue(settings.IsFlashEnabled(activity, isForeground: false));
+            Assert.IsTrue(settings.IsToastEnabled(activity, isForeground: false));
+        }
+    }
+
+    [TestMethod]
+    public void Describe_IncludesBothTablesAndChannelFlags()
+    {
+        var settings = CopilotNotificationSettings.Default;
+
+        var description = settings.Describe();
+
+        StringAssert.Contains(description, "foreground=[");
+        StringAssert.Contains(description, "background=[");
+        StringAssert.Contains(description, "WaitingForAnswer:O-T");
+        StringAssert.Contains(description, "WaitingForAnswer:OFT");
+    }
+
+    private static CopilotNotificationRow[] CreateRows(Func<CopilotActivity, (bool Overlay, bool Flash, bool Toast)> selector)
+    {
+        var rows = new List<CopilotNotificationRow>();
+        foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
+        {
+            var channels = selector(activity);
+            rows.Add(new CopilotNotificationRow(GetStateName(activity), channels.Overlay, channels.Flash, channels.Toast));
+        }
+
+        return rows.ToArray();
+    }
+
+    private static string GetStateName(CopilotActivity activity)
+        => activity switch
+        {
+            CopilotActivity.Idle => "Idle",
+            CopilotActivity.Busy => "Working",
+            CopilotActivity.WaitingForAnswer => "Waiting for an answer",
+            CopilotActivity.WaitingForPermission => "Waiting for permission",
+            CopilotActivity.Succeeded => "Succeeded",
+            CopilotActivity.Cancelled => "Cancelled",
+            CopilotActivity.Failed => "Failed",
+            _ => throw new ArgumentOutOfRangeException(nameof(activity)),
+        };
 }

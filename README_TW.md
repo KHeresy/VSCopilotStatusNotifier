@@ -1,6 +1,6 @@
 # Copilot Status Notifier for Visual Studio
 
-Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件（VSIX），會監看 **GitHub Copilot** Output 視窗中的輸出，並將辨識到的 Copilot 活動狀態顯示在 Visual Studio 工作列按鈕上。狀態透過工作列 Overlay 圖示呈現；當背景等待使用者處理或發生失敗時，也會使用 Windows 工作列閃爍及系統通知提醒。
+Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件（VSIX），會監看 **GitHub Copilot** Output 視窗中的輸出，並將辨識到的 Copilot 活動狀態顯示在 Visual Studio 工作列按鈕上。狀態透過工作列 Overlay 圖示呈現；當背景等待使用者處理或發生失敗時，也會使用 Windows 工作列閃爍及系統通知提醒。每種通知方式都可以在前景／背景兩張表中，依 Copilot 狀態分別啟用或停用。
 
 ## 功能
 
@@ -16,9 +16,26 @@ Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件�
 Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背景時則保留，直到 Visual Studio 回到前景。
 擴充套件也會在 Visual Studio 的 Output 視窗新增 **Copilot Status Notifier** 類別，供查看診斷資訊。
 
+### 通知設定
+
+請開啟 **工具 > 選項 > Copilot Status Notifier** 設定通知。選項頁包含兩張表，分別控制 Visual Studio 在前景與背景時的行為：
+
+- **Foreground notifications**（前景通知）
+- **Background notifications**（背景通知）
+
+每張表各有七列，對應 Copilot 狀態（Idle、Working、Waiting for an answer、Waiting for permission、Succeeded、Cancelled、Failed），並提供三種通知方式：
+
+| 欄位 | 效果 |
+|---|---|
+| Taskbar icon | 在 Visual Studio 工作列按鈕顯示該狀態的 Overlay 圖示 |
+| Taskbar flash | 閃爍工作列按鈕：等待回答或權限時持續閃爍，其他啟用的狀態閃爍三次 |
+| System notification | 顯示 Windows 系統通知 |
+
+列不可新增、移除或重新命名。變更後不需重新啟動 Visual Studio 即可生效。預設值與上方[功能](#功能)表格相同：除了 Idle 以外皆啟用工作列圖示；等待回答、等待權限及失敗啟用系統通知；工作列閃爍僅在背景對這三種狀態啟用。
+
 ### 診斷日誌
 
-請開啟 **工具 > 選項 > Copilot Status Notifier**，切換 **Debug information**。此設定預設為關閉，變更後不需重新啟動 Visual Studio。
+請開啟 **工具 > 選項 > Copilot Status Notifier**，切換最底下的 **Debug information**。此設定預設為關閉，變更後不需重新啟動 Visual Studio。
 
 - **關閉：** 僅記錄簡要的監看／來源狀態、活動狀態變更、通知結果與錯誤。
 - **開啟：** 另外記錄解析出的事件類型、實際通知設定與決策、工作列 API 請求、通知 helper 啟動資訊、目標 PID／HWND、組件內容與完整例外詳細資料。

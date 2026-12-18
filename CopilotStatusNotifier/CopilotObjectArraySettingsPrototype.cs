@@ -22,6 +22,60 @@ internal static class CopilotObjectArraySettingDefinitions
         "Copilot Status Notifier");
 
     [VisualStudioContribution]
+    internal static Setting.ObjectArray NotificationsForeground { get; } = new(
+        "notificationsForeground",
+        "Foreground notifications",
+        Category,
+        [
+            new ArraySettingItemProperty.String("state", "Copilot state", "") { IsEditable = false },
+            new ArraySettingItemProperty.Boolean("overlay", "Taskbar icon", false),
+            new ArraySettingItemProperty.Boolean("flash", "Taskbar flash", false),
+            new ArraySettingItemProperty.Boolean("toast", "System notification", false),
+        ],
+        [
+            new(new Dictionary<string, object> { ["state"] = "Idle", ["overlay"] = false, ["flash"] = false, ["toast"] = false }),
+            new(new Dictionary<string, object> { ["state"] = "Working", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
+            new(new Dictionary<string, object> { ["state"] = "Waiting for an answer", ["overlay"] = true, ["flash"] = false, ["toast"] = true }),
+            new(new Dictionary<string, object> { ["state"] = "Waiting for permission", ["overlay"] = true, ["flash"] = false, ["toast"] = true }),
+            new(new Dictionary<string, object> { ["state"] = "Succeeded", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
+            new(new Dictionary<string, object> { ["state"] = "Cancelled", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
+            new(new Dictionary<string, object> { ["state"] = "Failed", ["overlay"] = true, ["flash"] = false, ["toast"] = true }),
+        ])
+    {
+        Description = "Notifications shown while Visual Studio is in the foreground.",
+        AllowAdditionsAndRemovals = false,
+        AllowItemEditing = true,
+        Order = 1,
+    };
+
+    [VisualStudioContribution]
+    internal static Setting.ObjectArray NotificationsBackground { get; } = new(
+        "notificationsBackground",
+        "Background notifications",
+        Category,
+        [
+            new ArraySettingItemProperty.String("state", "Copilot state", "") { IsEditable = false },
+            new ArraySettingItemProperty.Boolean("overlay", "Taskbar icon", false),
+            new ArraySettingItemProperty.Boolean("flash", "Taskbar flash", false),
+            new ArraySettingItemProperty.Boolean("toast", "System notification", false),
+        ],
+        [
+            new(new Dictionary<string, object> { ["state"] = "Idle", ["overlay"] = false, ["flash"] = false, ["toast"] = false }),
+            new(new Dictionary<string, object> { ["state"] = "Working", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
+            new(new Dictionary<string, object> { ["state"] = "Waiting for an answer", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),
+            new(new Dictionary<string, object> { ["state"] = "Waiting for permission", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),
+            new(new Dictionary<string, object> { ["state"] = "Succeeded", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
+            new(new Dictionary<string, object> { ["state"] = "Cancelled", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
+            new(new Dictionary<string, object> { ["state"] = "Failed", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),
+        ])
+    {
+        Description = "Notifications shown while Visual Studio is in the background.",
+        AllowAdditionsAndRemovals = false,
+        AllowItemEditing = true,
+        Order = 2,
+    };
+
+    [VisualStudioContribution]
     internal static Setting.Boolean DebugInformation { get; } = new(
         "debugInformation",
         "Debug information",
@@ -29,31 +83,8 @@ internal static class CopilotObjectArraySettingDefinitions
         defaultValue: false)
     {
         Description = "Write detailed diagnostic logs to the Copilot Status Notifier Output pane.",
+        Order = 3,
     };
-
-    [VisualStudioContribution]
-    internal static Setting.ObjectArray Notifications { get; } = new(
-        "notifications",
-        "Notifications",
-        Category,
-        [
-            new ArraySettingItemProperty.String("state", "Copilot state", "") { IsEditable = false },
-            new ArraySettingItemProperty.Boolean("enabled", "Enable notification", false),
-        ],
-        [
-            new(new Dictionary<string, object> { ["state"] = "Idle", ["enabled"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Working", ["enabled"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for an answer", ["enabled"] = true }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for permission", ["enabled"] = true }),
-            new(new Dictionary<string, object> { ["state"] = "Succeeded", ["enabled"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Cancelled", ["enabled"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Failed", ["enabled"] = true }),
-        ])
-    {
-        AllowAdditionsAndRemovals = false,
-        AllowItemEditing = true,
-    };
-
 }
 
 internal sealed class CopilotNotificationSettingItem : IArraySettingItemConvertible
@@ -63,19 +94,27 @@ internal sealed class CopilotNotificationSettingItem : IArraySettingItemConverti
     }
 
     public string State { get; set; }
-    public bool Enabled { get; set; }
+    public bool Overlay { get; set; }
+    public bool Flash { get; set; }
+    public bool Toast { get; set; }
+
+    public CopilotNotificationRow ToRow() => new(State, Overlay, Flash, Toast);
 
     public void ReadArraySettingItem(ArraySettingItem value)
     {
         State = value.GetValue<string>("state");
-        Enabled = value.GetValue<bool>("enabled");
+        Overlay = value.GetValue<bool>("overlay");
+        Flash = value.GetValue<bool>("flash");
+        Toast = value.GetValue<bool>("toast");
     }
 
     public ArraySettingItem WriteArraySettingItem()
         => new(new Dictionary<string, object>
         {
             ["state"] = State,
-            ["enabled"] = Enabled,
+            ["overlay"] = Overlay,
+            ["flash"] = Flash,
+            ["toast"] = Toast,
         });
 }
 
