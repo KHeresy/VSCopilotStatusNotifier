@@ -5,14 +5,14 @@ namespace CopilotStatusNotifier;
 
 internal sealed class TaskbarAttentionController : IDisposable
 {
-    private readonly IntPtr _windowHandle;
+    private readonly Func<IntPtr> _windowHandleProvider;
     private readonly CopilotStatusNotifierLog _log;
     private readonly TaskbarAttentionPolicy _policy = new();
     private bool _disposed;
 
-    public TaskbarAttentionController(IntPtr windowHandle, CopilotStatusNotifierLog log = null)
+    public TaskbarAttentionController(Func<IntPtr> windowHandleProvider, CopilotStatusNotifierLog log = null)
     {
-        _windowHandle = windowHandle;
+        _windowHandleProvider = windowHandleProvider;
         _log = log;
     }
 
@@ -20,7 +20,7 @@ internal sealed class TaskbarAttentionController : IDisposable
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
-        if (_disposed || _windowHandle == IntPtr.Zero)
+        if (_disposed)
         {
             return;
         }
@@ -57,7 +57,13 @@ internal sealed class TaskbarAttentionController : IDisposable
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
-        if (!request.HasValue || _windowHandle == IntPtr.Zero)
+        if (!request.HasValue)
+        {
+            return;
+        }
+
+        var windowHandle = _windowHandleProvider();
+        if (windowHandle == IntPtr.Zero)
         {
             return;
         }
@@ -66,7 +72,7 @@ internal sealed class TaskbarAttentionController : IDisposable
         var flashInfo = new FLASHWINFO
         {
             cbSize = (uint)Marshal.SizeOf<FLASHWINFO>(),
-            hwnd = _windowHandle,
+            hwnd = windowHandle,
             dwFlags = value.Flags,
             uCount = value.Count,
             dwTimeout = 0,
@@ -75,7 +81,7 @@ internal sealed class TaskbarAttentionController : IDisposable
         try
         {
             NativeMethods.FlashWindowEx(ref flashInfo);
-            _log?.AttentionUpdated(activity, value.Flags, value.Count);
+            _log?.AttentionUpdated(activity, windowHandle, value.Flags, value.Count);
         }
         catch (Exception ex)
         {

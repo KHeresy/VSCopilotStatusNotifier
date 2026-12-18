@@ -16,6 +16,13 @@ Copilot Status Notifier for Visual Studio is a Visual Studio extension (VSIX) th
 Foreground terminal states are shown briefly (about one second); background terminal states remain until Visual Studio returns to the foreground.
 The extension also adds a **Copilot Status Notifier** pane to Visual Studio's Output window for diagnostics.
 
+### Diagnostic logging
+
+Open **Tools > Options > Copilot Status Notifier** and toggle **Debug information**. The setting is off by default and takes effect without restarting Visual Studio.
+
+- **Off:** records concise monitor/source status, activity changes, notification results, and errors.
+- **On:** also records parsed event types, effective notification settings and decisions, taskbar API requests, toast-helper launch details, target PID/HWND, assembly context, and full exception details.
+
 ## Requirements
 
 - Windows 10 or later, with notifications enabled for the application
@@ -91,6 +98,6 @@ Then install the VSIX:
 
 ## Privacy and limitations
 
-The extension monitors local Visual Studio Output and does not intentionally store or log prompts, answers, tool arguments, or raw Output lines. Its diagnostic pane records event types, activity changes, shortened correlation identifiers, and taskbar requests or errors.
+The extension monitors local Visual Studio Output and does not intentionally store or log prompts, answers, tool arguments, or raw Output lines, including when **Debug information** is enabled. Detailed diagnostics record event types, shortened correlation identifiers, settings and notification decisions, taskbar requests, process/window identifiers, and errors.
 
 Taskbar overlays and flashing are subject to Windows taskbar behavior and may be less predictable when multiple Visual Studio windows are grouped. The current implementation and unit tests cover flashing policy; the latest flashing build has not yet been confirmed in a hands-on Experimental Instance test. See [status.md](status.md) for current validation status and [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md) for design details.

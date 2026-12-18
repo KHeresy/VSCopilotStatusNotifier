@@ -5,16 +5,17 @@ namespace CopilotStatusNotifier;
 
 internal sealed class TaskbarOverlayController : IDisposable
 {
-    private readonly IntPtr _windowHandle;
+    private readonly Func<IntPtr> _windowHandleProvider;
     private readonly OverlayIconFactory _iconFactory = new();
     private readonly CopilotStatusNotifierLog _log;
     private ITaskbarList3 _taskbar;
+    private IntPtr _windowHandle;
     private CopilotActivity? _currentActivity;
     private bool _disposed;
 
-    public TaskbarOverlayController(IntPtr windowHandle, CopilotStatusNotifierLog log = null)
+    public TaskbarOverlayController(Func<IntPtr> windowHandleProvider, CopilotStatusNotifierLog log = null)
     {
-        _windowHandle = windowHandle;
+        _windowHandleProvider = windowHandleProvider;
         _log = log;
     }
 
@@ -22,9 +23,21 @@ internal sealed class TaskbarOverlayController : IDisposable
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
-        if (_disposed || _windowHandle == IntPtr.Zero)
+        if (_disposed)
         {
             return;
+        }
+
+        var windowHandle = _windowHandleProvider();
+        if (windowHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        if (windowHandle != _windowHandle)
+        {
+            _windowHandle = windowHandle;
+            _currentActivity = null;
         }
 
         if (_currentActivity == activity)
@@ -38,7 +51,7 @@ internal sealed class TaskbarOverlayController : IDisposable
             var icon = _iconFactory.GetIcon(activity);
             _taskbar.SetOverlayIcon(_windowHandle, icon, GetDescription(activity));
             _currentActivity = activity;
-            _log?.OverlayUpdated(activity);
+            _log?.OverlayUpdated(activity, _windowHandle);
         }
         catch (COMException ex)
         {

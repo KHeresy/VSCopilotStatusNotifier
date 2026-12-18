@@ -1,6 +1,5 @@
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Extensibility.Settings;
-using System.Diagnostics;
 
 #pragma warning disable VSEXTPREVIEW_SETTINGS
 
@@ -9,50 +8,10 @@ namespace CopilotStatusNotifier;
 [VisualStudioContribution]
 internal sealed class CopilotStatusNotifierExtensibility : Extension
 {
-    private IDisposable _notificationsSubscription;
-
     public override ExtensionConfiguration? ExtensionConfiguration => new()
     {
         RequiresInProcessHosting = true,
     };
-
-    protected override async Task OnInitializedAsync(
-        VisualStudioExtensibility extensibility,
-        CancellationToken cancellationToken)
-    {
-        await base.OnInitializedAsync(extensibility, cancellationToken);
-
-        _notificationsSubscription = await extensibility.Settings().SubscribeAsync<CopilotNotificationSettingItem>(
-            CopilotObjectArraySettingDefinitions.Notifications,
-            cancellationToken,
-            result =>
-            {
-                if (!result.Succeeded)
-                {
-                    Trace.TraceError("Could not read Copilot notification settings: {0}", result.Error);
-                    return;
-                }
-
-                var rows = result.Value.Select(item => new KeyValuePair<string, bool>(item.State, item.Enabled));
-                if (!CopilotNotificationSettings.TryCreate(rows, out var settings, out var error))
-                {
-                    Trace.TraceError("Could not apply Copilot notification settings: {0}", error);
-                    return;
-                }
-
-                CopilotNotificationSettingsStore.Update(settings);
-            });
-    }
-
-    protected override void Dispose(bool isDisposing)
-    {
-        if (isDisposing)
-        {
-            _notificationsSubscription?.Dispose();
-        }
-
-        base.Dispose(isDisposing);
-    }
 }
 
 internal static class CopilotObjectArraySettingDefinitions
@@ -61,6 +20,16 @@ internal static class CopilotObjectArraySettingDefinitions
     internal static SettingCategory Category { get; } = new(
         "copilotStatus",
         "Copilot Status Notifier");
+
+    [VisualStudioContribution]
+    internal static Setting.Boolean DebugInformation { get; } = new(
+        "debugInformation",
+        "Debug information",
+        Category,
+        defaultValue: false)
+    {
+        Description = "Write detailed diagnostic logs to the Copilot Status Notifier Output pane.",
+    };
 
     [VisualStudioContribution]
     internal static Setting.ObjectArray Notifications { get; } = new(
@@ -122,5 +91,20 @@ internal static class CopilotNotificationSettingsStore
     {
         Volatile.Write(ref _current, settings);
         Changed?.Invoke(settings);
+    }
+}
+
+internal static class CopilotDebugSettingsStore
+{
+    private static bool _current;
+
+    public static event Action<bool> Changed;
+
+    public static bool Current => Volatile.Read(ref _current);
+
+    public static void Update(bool enabled)
+    {
+        Volatile.Write(ref _current, enabled);
+        Changed?.Invoke(enabled);
     }
 }

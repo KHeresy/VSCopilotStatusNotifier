@@ -3,7 +3,7 @@
     <TargetFrameworks>vs18_12</TargetFrameworks>
     <Version>0.1.5</Version>
     <InformationalVersion>0.1.5</InformationalVersion>
-    <ExtensionType>VSSDK</ExtensionType>
+    <ExtensionType>VSSDK+VisualStudio.Extensibility</ExtensionType>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <VssdkCompatibleExtension>true</VssdkCompatibleExtension>
@@ -15,11 +15,6 @@
     <CreateVsixContainer>true</CreateVsixContainer>
     <VsixDeployOnDebug>true</VsixDeployOnDebug>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.VisualStudio.Extensibility.Sdk" Version="17.14.40254" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.VisualStudio.Extensibility.Build" Version="17.14.40254" PrivateAssets="all" />
-  </ItemGroup>
 
   <ItemGroup>
     <Reference Include="PresentationCore" />

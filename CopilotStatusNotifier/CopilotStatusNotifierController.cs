@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using System.Windows.Threading;
 using EnvDTE80;
+using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
+
+#pragma warning disable VSEXTPREVIEW_SETTINGS
 
 namespace CopilotStatusNotifier;
 
@@ -19,7 +22,10 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private TaskbarOverlayController _taskbar;
     private TaskbarAttentionController _attention;
     private CopilotToastNotificationController _notifications;
-    private IntPtr _visualStudioWindow;
+    private IDisposable _notificationsSubscription;
+    private IDisposable _debugInformationSubscription;
+    private VisualStudioWindowProvider _windowProvider;
+    private bool? _appliedDebugInformation;
     private bool _wasForeground;
     private bool _foregroundForCompletion;
     private CopilotActivity? _lastLoggedActivity;
@@ -44,9 +50,10 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     {
         await package.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
 
-        _visualStudioWindow = await GetVisualStudioWindowAsync(package);
-        _taskbar = new TaskbarOverlayController(_visualStudioWindow, _log);
-        _attention = new TaskbarAttentionController(_visualStudioWindow, _log);
+        var shell = await package.GetServiceAsync(typeof(SVsUIShell)) as IVsUIShell;
+        _windowProvider = new VisualStudioWindowProvider(shell, _log);
+        _taskbar = new TaskbarOverlayController(_windowProvider.GetHandle, _log);
+        _attention = new TaskbarAttentionController(_windowProvider.GetHandle, _log);
         var visualStudioPath = Process.GetCurrentProcess().MainModule?.FileName;
         var extensionDirectory = Path.GetDirectoryName(typeof(CopilotStatusNotifierController).Assembly.Location);
         if (string.IsNullOrEmpty(visualStudioPath) || string.IsNullOrEmpty(extensionDirectory))
@@ -59,20 +66,45 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             _notifications = new CopilotToastNotificationController(
                 helperPath,
                 visualStudioPath,
-                _visualStudioWindow,
+                _windowProvider.GetHandle,
                 _log);
         }
         _wasForeground = IsVisualStudioForeground();
-        _log.Started(_visualStudioWindow);
+
+        VisualStudioExtensibility extensibility = null;
+        try
+        {
+            extensibility = await package.GetServiceAsync<VisualStudioExtensibility, VisualStudioExtensibility>();
+            await ReadInitialSettingsAsync(extensibility, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            OnSettingsReadFailed("Unified Settings", ex.Message);
+        }
+
+        await package.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+
+        CopilotDebugSettingsStore.Changed += OnDebugInformationChanged;
+        CopilotNotificationSettingsStore.Changed += OnNotificationSettingsChanged;
+        ApplyDebugInformation(CopilotDebugSettingsStore.Current);
+        ApplyNotificationSettings(CopilotNotificationSettingsStore.Current);
+        _log.Started(_windowProvider.GetHandle());
 
         _monitor.EventsReceived += OnEventsReceived;
         _monitor.SourceAvailable += OnSourceAvailable;
         _monitor.SourceReset += OnSourceReset;
         _monitor.SourceUnavailable += OnSourceUnavailable;
-        CopilotNotificationSettingsStore.Changed += OnNotificationSettingsChanged;
-        ApplyNotificationSettings(CopilotNotificationSettingsStore.Current);
         _stateMachine.TerminalReached += OnTerminalReached;
         _timer.Tick += OnTimerTick;
+        try
+        {
+            await SubscribeToSettingsAsync(extensibility, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.SettingsReadFailed("Unified Settings subscription", ex.Message);
+        }
+
         _timer.Start();
     }
 
@@ -93,12 +125,113 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _monitor.SourceReset -= OnSourceReset;
         _monitor.SourceUnavailable -= OnSourceUnavailable;
         CopilotNotificationSettingsStore.Changed -= OnNotificationSettingsChanged;
+        CopilotDebugSettingsStore.Changed -= OnDebugInformationChanged;
+        _notificationsSubscription?.Dispose();
+        _debugInformationSubscription?.Dispose();
         _stateMachine.TerminalReached -= OnTerminalReached;
         _monitor.Reset();
         _stateMachine.Reset();
         _attention?.Dispose();
         _notifications?.Dispose();
         _taskbar?.Dispose();
+    }
+
+    private async Task ReadInitialSettingsAsync(
+        VisualStudioExtensibility extensibility,
+        CancellationToken cancellationToken)
+    {
+        if (extensibility == null)
+        {
+            OnSettingsReadFailed("Unified Settings", "The VisualStudioExtensibility service is unavailable.");
+            return;
+        }
+
+        var settings = extensibility.Settings();
+        var debugResult = await settings.ReadEffectiveValueAsync(
+            CopilotObjectArraySettingDefinitions.DebugInformation,
+            cancellationToken);
+        if (debugResult.Succeeded)
+        {
+            CopilotDebugSettingsStore.Update(debugResult.Value);
+        }
+        else
+        {
+            OnSettingsReadFailed("copilotStatus.debugInformation", debugResult.Error?.Message);
+        }
+
+        var notificationResult = await settings.ReadEffectiveValueAsync<CopilotNotificationSettingItem>(
+            CopilotObjectArraySettingDefinitions.Notifications,
+            cancellationToken);
+        if (notificationResult.Succeeded)
+        {
+            UpdateNotificationSettings(notificationResult.Value);
+        }
+        else
+        {
+            OnSettingsReadFailed("copilotStatus.notifications", notificationResult.Error?.Message);
+        }
+    }
+
+    private async Task SubscribeToSettingsAsync(
+        VisualStudioExtensibility extensibility,
+        CancellationToken cancellationToken)
+    {
+        if (extensibility == null)
+        {
+            return;
+        }
+
+        var settings = extensibility.Settings();
+        _debugInformationSubscription = await settings.SubscribeAsync(
+            CopilotObjectArraySettingDefinitions.DebugInformation,
+            cancellationToken,
+            result =>
+            {
+                if (!result.Succeeded)
+                {
+                    OnSettingsReadFailed("copilotStatus.debugInformation", result.Error?.Message);
+                    return;
+                }
+
+                CopilotDebugSettingsStore.Update(result.Value);
+            });
+
+        _notificationsSubscription = await settings.SubscribeAsync<CopilotNotificationSettingItem>(
+            CopilotObjectArraySettingDefinitions.Notifications,
+            cancellationToken,
+            result =>
+            {
+                if (!result.Succeeded)
+                {
+                    OnSettingsReadFailed("copilotStatus.notifications", result.Error?.Message);
+                    return;
+                }
+
+                UpdateNotificationSettings(result.Value);
+            });
+    }
+
+    private void UpdateNotificationSettings(IEnumerable<CopilotNotificationSettingItem> items)
+    {
+        var rows = items.Select(item => new KeyValuePair<string, bool>(item.State, item.Enabled));
+        if (!CopilotNotificationSettings.TryCreate(rows, out var settings, out var error))
+        {
+            OnSettingsReadFailed("copilotStatus.notifications", error);
+            return;
+        }
+
+        CopilotNotificationSettingsStore.Update(settings);
+    }
+
+    private void OnSettingsReadFailed(string setting, string error)
+    {
+        _timer.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!_disposed)
+            {
+                _log.SettingsReadFailed(setting, error ?? "Unknown error.");
+            }
+        }));
     }
 
     private void OnTimerTick(object sender, EventArgs e)
@@ -127,7 +260,8 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             snapshot = _stateMachine.GetSnapshot(now);
         }
 
-        if (_lastLoggedActivity != snapshot.Activity)
+        var activityChanged = _lastLoggedActivity != snapshot.Activity;
+        if (activityChanged)
         {
             _log.ActivityChanged(snapshot.Activity, snapshot.ActiveSessionCount);
             _lastLoggedActivity = snapshot.Activity;
@@ -146,12 +280,24 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         if (!CopilotNotificationPolicy.ShouldNotify(snapshot.Activity, _notificationSettings))
         {
+            if (activityChanged)
+            {
+                _log.NotificationDecision(snapshot.Activity, "disabled by settings");
+            }
+
             _lastNotifiedActivity = null;
         }
         else if (_lastNotifiedActivity != snapshot.Activity)
         {
+            _log.NotificationDecision(
+                snapshot.Activity,
+                _notifications == null ? "notification helper unavailable" : "submitting notification");
             _notifications?.Notify(snapshot.Activity, _dte.MainWindow.Caption);
             _lastNotifiedActivity = snapshot.Activity;
+        }
+        else if (activityChanged)
+        {
+            _log.NotificationDecision(snapshot.Activity, "already notified or suppressed by settings application");
         }
 
         _wasForeground = isForegroundNow;
@@ -203,6 +349,28 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _timer.Dispatcher.BeginInvoke(new Action(() => ApplyNotificationSettings(settings)));
     }
 
+    private void OnDebugInformationChanged(bool enabled)
+    {
+        _timer.Dispatcher.BeginInvoke(new Action(() => ApplyDebugInformation(enabled)));
+    }
+
+    private void ApplyDebugInformation(bool enabled)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_disposed || (_appliedDebugInformation.HasValue && _appliedDebugInformation.Value == enabled))
+        {
+            return;
+        }
+
+        _appliedDebugInformation = enabled;
+        _log.DebugInformationChanged(enabled);
+        if (enabled)
+        {
+            _log.NotificationSettingsApplied(_notificationSettings);
+        }
+    }
+
     private void ApplyNotificationSettings(CopilotNotificationSettings settings)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
@@ -213,8 +381,11 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
 
         _notificationSettings = settings;
-        _lastNotifiedActivity = _stateMachine.GetSnapshot(DateTimeOffset.Now).Activity;
+        var currentActivity = _stateMachine.GetSnapshot(DateTimeOffset.Now).Activity;
+        _lastNotifiedActivity = currentActivity;
         _hasObservedActivity = true;
+        _log.NotificationSettingsApplied(settings);
+        _log.NotificationDecision(currentActivity, "suppressed because notification settings were applied");
     }
 
     private void OnTerminalReached(object sender, CopilotTerminalEventArgs e)
@@ -229,23 +400,8 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     }
 
     private bool IsVisualStudioForeground()
-        => _visualStudioWindow != IntPtr.Zero &&
-           NativeMethods.GetForegroundWindow() == _visualStudioWindow;
-
-    private static async Task<IntPtr> GetVisualStudioWindowAsync(AsyncPackage package)
     {
-        await package.JoinableTaskFactory.SwitchToMainThreadAsync();
-
-                var shell = await package.GetServiceAsync(typeof(SVsUIShell)) as IVsUIShell;
-        if (shell != null)
-        {
-            shell.GetDialogOwnerHwnd(out var hwnd);
-            if (hwnd != IntPtr.Zero)
-            {
-                return hwnd;
-            }
-        }
-
-        return Process.GetCurrentProcess().MainWindowHandle;
+        var window = _windowProvider?.GetHandle() ?? IntPtr.Zero;
+        return window != IntPtr.Zero && NativeMethods.GetForegroundWindow() == window;
     }
 }

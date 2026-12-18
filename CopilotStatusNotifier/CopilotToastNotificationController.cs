@@ -10,7 +10,7 @@ internal sealed class CopilotToastNotificationController : IDisposable
 {
     private readonly string _helperPath;
     private readonly string _visualStudioPath;
-    private readonly IntPtr _visualStudioWindow;
+    private readonly Func<IntPtr> _visualStudioWindowProvider;
     private readonly CopilotStatusNotifierLog _log;
     private bool _registrationMayExist;
     private bool _disposed;
@@ -18,12 +18,12 @@ internal sealed class CopilotToastNotificationController : IDisposable
     public CopilotToastNotificationController(
         string helperPath,
         string visualStudioPath,
-        IntPtr visualStudioWindow,
+        Func<IntPtr> visualStudioWindowProvider,
         CopilotStatusNotifierLog log)
     {
         _helperPath = helperPath;
         _visualStudioPath = visualStudioPath;
-        _visualStudioWindow = visualStudioWindow;
+        _visualStudioWindowProvider = visualStudioWindowProvider;
         _log = log;
     }
 
@@ -117,7 +117,9 @@ internal sealed class CopilotToastNotificationController : IDisposable
     private void StartNotificationProcess(CopilotActivity activity, string visualStudioTitle)
     {
         var visualStudioProcessId = Process.GetCurrentProcess().Id;
-        var arguments = $"--notify {activity} \"{_visualStudioPath}\" {visualStudioProcessId} {_visualStudioWindow.ToInt64()}";
+        var visualStudioWindow = _visualStudioWindowProvider();
+        _log.NotificationLaunch(activity, _helperPath, visualStudioProcessId, visualStudioWindow);
+        var arguments = $"--notify {activity} \"{_visualStudioPath}\" {visualStudioProcessId} {visualStudioWindow.ToInt64()}";
         var startInfo = new ProcessStartInfo(_helperPath, arguments)
         {
             CreateNoWindow = true,

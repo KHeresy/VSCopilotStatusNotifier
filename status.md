@@ -1,6 +1,6 @@
 # Copilot Status Notifier for Visual Studio 現況整理
 
-更新時間：2026-12-17
+更新時間：2026-12-18
 
 ## 目標
 
@@ -8,15 +8,20 @@
 
 ## 最新變更
 
+- 修正工作列 Overlay／閃爍完全失效：擴充套件在 VS 啟動初期（背景自動載入）就呼叫 `IVsUIShell.GetDialogOwnerHwnd` 取得 HWND，當時主視窗尚未建立，取得的是稍後即被銷毀的過渡視窗（例如啟動畫面）。後續 `SetOverlayIcon`／`FlashWindowEx` 都對已不存在的 HWND 呼叫，COM 仍回傳成功，因此日誌顯示 `succeeded` 但畫面沒有反應；`IsVisualStudioForeground()` 也永遠為 false。
+- 新增 `VisualStudioWindowProvider`：每次需要時才解析 HWND，並以 `IsWindow`／`IsWindowVisible`／`GetAncestor(GA_ROOT)` 驗證快取是否仍可用；失效時重新解析（`Process.MainWindowHandle` → `IVsUIShell.GetDialogOwnerHwnd`）。
+- `TaskbarOverlayController`、`TaskbarAttentionController`、`CopilotToastNotificationController` 改為接受 `Func<IntPtr>`，不再快取單一 HWND；Overlay 在 HWND 變更時會自動重新套用。
+- 啟用 Debug information 時會記錄 `Visual Studio window resolved; HWND=...`，方便確認實際目標視窗。
 - 已改為 **Visual Studio 在前景時也更新工作列圖示**。
 - 原本狀態機在前景完成時會立即清除終端狀態；現在前景的成功、取消、失敗也會先顯示，約 1 秒後由 Controller 清除。
 - 背景終端狀態仍保留到切回該 VS。
-- 診斷訊息寫入 Visual Studio `ActivityLog.xml`，記錄版本、附加、事件、狀態與 Overlay 成功／錯誤。
+- 診斷訊息寫入 Visual Studio `ActivityLog.xml` 與專用 Output 類別；預設僅記錄簡要狀態、通知結果與錯誤。
+- 新增 **Debug information** 設定（`copilotStatus.debugInformation`，預設關閉）；啟用後即時記錄解析事件、有效通知設定與決策、工作列 API、helper 啟動資訊、PID／HWND、組件內容及完整例外詳細資料。
 - 修正 `ITaskbarList3` 的 IID，並修正 `SetOverlayIcon` 前的 COM vtable 宣告；`SetTabProperties` 屬於 `ITaskbarList4`，不再錯置於 `ITaskbarList3`。
 - 修正 Exp 擴充 metadata 指向已不存在的舊 DLL 資料夾所造成的套件載入錯誤；重新整理設定後，目前 Exp 可正常載入。
 - 新增工作列閃爍：背景等待回答／權限時持續閃爍至前景或等待解除，背景失敗閃爍 3 次；Busy、成功、取消及前景不閃爍。
 - 閃爍與 Overlay 使用獨立控制器；來源重設、來源不可用及卸載時會停止閃爍。
-- 最新 VSIX 建置成功，63 項單元測試全部通過；VSIX 封裝已確認包含通知 helper 與 Windows App SDK 相依檔。
+- 最新 VSIX 建置成功，65 項單元測試全部通過；VSIX 封裝已確認包含通知 helper、Windows App SDK 相依檔及預設為 `false` 的 Debug information 設定註冊。
 - 使用者已在 Exp 中人工冒煙測試，回報工作列圖示與狀態行為感覺正常；閃爍功能尚未完成 Exp 實機驗證。
 
 ## 目前結論
@@ -130,6 +135,7 @@ E:\VSCopilotStatus\CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifi
 - 先前的 `InvalidCastException; HRESULT=0x80004002` 已排除；根因是 `ITaskbarList3` IID 錯誤，且 vtable 中誤插入屬於 `ITaskbarList4` 的 `SetTabProperties`。
 - 工作列按鈕沒有可可靠讀取 Overlay 的 UIA 子元素，因此後續仍以實際畫面與診斷記錄交叉確認，不只依賴 UIA 或截圖像素比較。
 - 多個 VS 視窗共用工作列群組時，仍需另外確認 Overlay 顯示在哪一個視窗／按鈕上。
+- 0.1.5 曾回報 Overlay 完全失效；日誌中的 `Visual Studio HWND=0xFE20BE` 已不是有效視窗（`IsWindow` 為 false），實際主視窗為另一個 HWND。已改為延遲解析並重新驗證 HWND，待重新安裝後實測。
 
 ## 重要干擾
 

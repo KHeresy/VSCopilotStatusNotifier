@@ -16,6 +16,13 @@ Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件�
 Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背景時則保留，直到 Visual Studio 回到前景。
 擴充套件也會在 Visual Studio 的 Output 視窗新增 **Copilot Status Notifier** 類別，供查看診斷資訊。
 
+### 診斷日誌
+
+請開啟 **工具 > 選項 > Copilot Status Notifier**，切換 **Debug information**。此設定預設為關閉，變更後不需重新啟動 Visual Studio。
+
+- **關閉：** 僅記錄簡要的監看／來源狀態、活動狀態變更、通知結果與錯誤。
+- **開啟：** 另外記錄解析出的事件類型、實際通知設定與決策、工作列 API 請求、通知 helper 啟動資訊、目標 PID／HWND、組件內容與完整例外詳細資料。
+
 ## 系統需求
 
 - Windows 10 或更新版本，且已啟用此應用程式的系統通知
@@ -91,6 +98,6 @@ $vsixPath = (Resolve-Path .\CopilotStatusNotifier\bin\Release\vs18_12\CopilotSta
 
 ## 隱私與限制
 
-擴充套件會監看本機 Visual Studio Output，不會刻意保存或記錄提示詞、回答、工具參數或原始 Output 行。診斷類別記錄事件類型、活動狀態變更、縮短的關聯識別碼，以及工作列請求或錯誤。
+擴充套件會監看本機 Visual Studio Output；即使啟用 **Debug information**，也不會刻意保存或記錄提示詞、回答、工具參數或原始 Output 行。詳細診斷會記錄事件類型、縮短的關聯識別碼、設定與通知決策、工作列請求、處理程序／視窗識別碼及錯誤。
 
 工作列 Overlay 與閃爍效果會受 Windows 工作列行為影響；多個 Visual Studio 視窗群組在一起時，顯示位置可能較難預測。目前程式與單元測試已涵蓋閃爍政策，但最新閃爍版本尚未在 Visual Studio 實驗執行個體完成實機測試。最新驗證狀態請參閱 [status.md](status.md)，設計細節請參閱 [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md)。

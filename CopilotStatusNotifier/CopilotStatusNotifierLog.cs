@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using EnvDTE;
 using EnvDTE80;
 using Microsoft.VisualStudio.Shell;
+using Process = System.Diagnostics.Process;
 
 namespace CopilotStatusNotifier;
 
@@ -10,18 +11,34 @@ internal sealed class CopilotStatusNotifierLog
     private const string PaneName = "Copilot Status Notifier";
     private readonly DTE2 _dte;
     private OutputWindowPane _pane;
+    private bool _debugInformationEnabled;
 
     public CopilotStatusNotifierLog(DTE2 dte)
     {
         _dte = dte;
     }
 
+    public void DebugInformationChanged(bool enabled)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        _debugInformationEnabled = enabled;
+        Write($"Debug information {(enabled ? "enabled" : "disabled")}.");
+
+        if (enabled)
+        {
+            var assembly = typeof(CopilotStatusNotifierLog).Assembly;
+            WriteDebug($"Debug context; PID={Process.GetCurrentProcess().Id}; AppDomain={AppDomain.CurrentDomain.FriendlyName}; assembly={assembly.Location}.");
+        }
+    }
+
     public void Started(IntPtr windowHandle)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
+        Write("Monitor started.");
+
         var version = typeof(CopilotStatusNotifierLog).Assembly.GetName().Version?.ToString(3)
             ?? throw new InvalidOperationException("The extension informational version is not defined.");
-        Write($"Monitor started; version={version}; Visual Studio HWND=0x{windowHandle.ToInt64():X}.");
+        WriteDebug($"Monitor details; version={version}; PID={Process.GetCurrentProcess().Id}; Visual Studio HWND=0x{windowHandle.ToInt64():X}.");
     }
 
     public void SourceAvailable()
@@ -39,7 +56,7 @@ internal sealed class CopilotStatusNotifierLog
             toolName = toolName.Substring(0, 64);
         }
 
-        Write($"Event={copilotEvent.Kind}; session={ShortId(copilotEvent.SessionId)}; tool={toolName}; toolCall={ShortId(copilotEvent.ToolCallId)}.");
+        WriteDebug($"Event={copilotEvent.Kind}; session={ShortId(copilotEvent.SessionId)}; tool={toolName}; toolCall={ShortId(copilotEvent.ToolCallId)}.");
     }
 
     public void ActivityChanged(CopilotActivity activity, int activeSessionCount)
@@ -54,22 +71,29 @@ internal sealed class CopilotStatusNotifierLog
         Write($"Copilot terminal outcome={outcome}.");
     }
 
-    public void OverlayUpdated(CopilotActivity activity)
+    public void OverlayUpdated(CopilotActivity activity, IntPtr windowHandle)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
-        Write($"SetOverlayIcon succeeded; state={activity}.");
+        WriteDebug($"SetOverlayIcon succeeded; state={activity}; Visual Studio HWND=0x{windowHandle.ToInt64():X}.");
     }
 
-    public void AttentionUpdated(CopilotActivity activity, uint flags, uint count)
+    public void WindowResolved(IntPtr windowHandle)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
-        Write($"FlashWindowEx called; state={activity}; flags=0x{flags:X}; count={count}.");
+        WriteDebug($"Visual Studio window resolved; HWND=0x{windowHandle.ToInt64():X}.");
+    }
+
+    public void AttentionUpdated(CopilotActivity activity, IntPtr windowHandle, uint flags, uint count)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        WriteDebug($"FlashWindowEx called; state={activity}; Visual Studio HWND=0x{windowHandle.ToInt64():X}; flags=0x{flags:X}; count={count}.");
     }
 
     public void Error(string area, Exception exception)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         Write($"{area} failed: {exception.GetType().Name}; HRESULT=0x{exception.HResult:X8}.");
+        WriteDebug($"{area} error details: {exception}");
     }
 
     public void CancellationObserved()
@@ -96,6 +120,12 @@ internal sealed class CopilotStatusNotifierLog
         Write($"Toast notifications unavailable: {reason}");
     }
 
+    public void SettingsReadFailed(string setting, string error)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"Setting read failed; setting={setting}; error={error}");
+    }
+
     public void NotificationShown(CopilotActivity activity)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
@@ -112,6 +142,36 @@ internal sealed class CopilotStatusNotifierLog
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         Write($"Toast notification cleanup failed: {reason}");
+    }
+
+    public void NotificationSettingsApplied(CopilotNotificationSettings settings)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        WriteDebug(
+            $"Notification settings applied; Idle={settings.NotifyWhenIdle}; Working={settings.NotifyWhenBusy}; " +
+            $"WaitingForAnswer={settings.NotifyWhenWaitingForAnswer}; WaitingForPermission={settings.NotifyWhenWaitingForPermission}; " +
+            $"Succeeded={settings.NotifyWhenSucceeded}; Cancelled={settings.NotifyWhenCancelled}; Failed={settings.NotifyWhenFailed}.");
+    }
+
+    public void NotificationDecision(CopilotActivity activity, string decision)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        WriteDebug($"Notification decision; state={activity}; decision={decision}.");
+    }
+
+    public void NotificationLaunch(CopilotActivity activity, string helperPath, int processId, IntPtr windowHandle)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        WriteDebug($"Toast helper launch; state={activity}; PID={processId}; Visual Studio HWND=0x{windowHandle.ToInt64():X}; helper={helperPath}.");
+    }
+
+    private void WriteDebug(string message)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        if (_debugInformationEnabled)
+        {
+            Write(message);
+        }
     }
 
     private void Write(string message)
