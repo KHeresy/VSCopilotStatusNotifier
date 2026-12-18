@@ -24,12 +24,15 @@ internal sealed class CopilotStatusController : IDisposable
     private bool _foregroundForCompletion;
     private CopilotActivity? _lastLoggedActivity;
     private CopilotActivity? _lastNotifiedActivity;
+    private CopilotNotificationSettings _notificationSettings;
+    private bool _hasObservedActivity;
     private bool _disposed;
 
     public CopilotStatusController(DTE2 dte)
     {
         _dte = dte;
-        _log = new CopilotStatusLog(dte);
+        _notificationSettings = CopilotNotificationSettingsStore.Current;
+        _log = new CopilotStatusLog();
         _monitor = new CopilotOutputMonitor(dte, _log);
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -66,6 +69,8 @@ internal sealed class CopilotStatusController : IDisposable
         _monitor.SourceAvailable += OnSourceAvailable;
         _monitor.SourceReset += OnSourceReset;
         _monitor.SourceUnavailable += OnSourceUnavailable;
+        CopilotNotificationSettingsStore.Changed += OnNotificationSettingsChanged;
+        ApplyNotificationSettings(CopilotNotificationSettingsStore.Current);
         _stateMachine.TerminalReached += OnTerminalReached;
         _timer.Tick += OnTimerTick;
         _timer.Start();
@@ -87,6 +92,7 @@ internal sealed class CopilotStatusController : IDisposable
         _monitor.SourceAvailable -= OnSourceAvailable;
         _monitor.SourceReset -= OnSourceReset;
         _monitor.SourceUnavailable -= OnSourceUnavailable;
+        CopilotNotificationSettingsStore.Changed -= OnNotificationSettingsChanged;
         _stateMachine.TerminalReached -= OnTerminalReached;
         _monitor.Reset();
         _stateMachine.Reset();
@@ -129,7 +135,16 @@ internal sealed class CopilotStatusController : IDisposable
 
         _taskbar?.SetActivity(snapshot.Activity);
         _attention?.SetActivity(snapshot.Activity, isForegroundNow);
-        if (!CopilotNotificationPolicy.ShouldNotify(snapshot.Activity))
+        if (!_hasObservedActivity)
+        {
+            _hasObservedActivity = true;
+            if (snapshot.Activity == CopilotActivity.Idle)
+            {
+                _lastNotifiedActivity = CopilotActivity.Idle;
+            }
+        }
+
+        if (!CopilotNotificationPolicy.ShouldNotify(snapshot.Activity, _notificationSettings))
         {
             _lastNotifiedActivity = null;
         }
@@ -165,6 +180,7 @@ internal sealed class CopilotStatusController : IDisposable
 
         _stateMachine.Reset();
         _lastNotifiedActivity = null;
+        _hasObservedActivity = false;
         _attention?.Reset();
         _taskbar?.SetActivity(CopilotActivity.Idle);
         _log.SourceReset();
@@ -176,9 +192,29 @@ internal sealed class CopilotStatusController : IDisposable
 
         _stateMachine.Reset();
         _lastNotifiedActivity = null;
+        _hasObservedActivity = false;
         _attention?.Reset();
         _taskbar?.SetActivity(CopilotActivity.Idle);
         _log.SourceUnavailable();
+    }
+
+    private void OnNotificationSettingsChanged(CopilotNotificationSettings settings)
+    {
+        _timer.Dispatcher.BeginInvoke(new Action(() => ApplyNotificationSettings(settings)));
+    }
+
+    private void ApplyNotificationSettings(CopilotNotificationSettings settings)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_disposed)
+        {
+            return;
+        }
+
+        _notificationSettings = settings;
+        _lastNotifiedActivity = _stateMachine.GetSnapshot(DateTimeOffset.Now).Activity;
+        _hasObservedActivity = true;
     }
 
     private void OnTerminalReached(object sender, CopilotTerminalEventArgs e)

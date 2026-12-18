@@ -13,7 +13,7 @@ Copilot Status Notifier for Visual Studio is a Visual Studio extension (VSIX) th
 | Failed | Warning icon | Three flashes when Visual Studio is in the background |
 | Idle | Cleared | None |
 
-For either foreground or background Visual Studio windows, a Windows notification is submitted once per transition to **Waiting for an answer**, **Waiting for permission**, or **Failed**. Each notification includes the Visual Studio window title to identify its source and contains no conversation content; selecting one activates the Visual Studio instance that sent it, or opens Visual Studio if that instance has already exited. Success and cancellation are not notified. The VSIX bundles a self-contained notification helper and removes its notification registration when the extension unloads.
+Open **Tools > Options > Copilot Status > Notifications** in Unified Settings to choose which of the seven Copilot states trigger Windows notifications. By default, **Waiting for an answer**, **Waiting for permission**, and **Failed** are enabled; the other states are disabled. Changes are saved by Visual Studio and applied immediately. Existing values in the removed legacy options page are not migrated; the Unified Settings defaults are used initially. For either foreground or background Visual Studio windows, each selected state submits one notification per transition. Each notification includes the Visual Studio window title to identify its source and contains no conversation content; selecting one activates the Visual Studio instance that sent it, or opens Visual Studio if that instance has already exited. The VSIX bundles a self-contained notification helper and removes its notification registration when the extension unloads.
 
 Foreground terminal states are shown briefly (about one second); background terminal states remain until Visual Studio returns to the foreground. The extension also adds a **Copilot Status** pane to Visual Studio's Output window for diagnostics.
 
@@ -33,6 +33,42 @@ bin\Release\vs18_12\CopilotStatus.vsix
 ```
 
 The extension starts automatically in Visual Studio. To inspect its diagnostics, open **View > Output** and select **Copilot Status**.
+
+### Test Unified Settings in Exp
+
+Version 0.1.4 uses a Unified Settings `ObjectArray` table as the notification settings source.
+
+1. Close the **Experimental Instance** only. Leave any regular Visual Studio instances open.
+2. From Developer PowerShell at the repository root, build the Release VSIX:
+
+   ```powershell
+   MSBuild.exe .\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:minimal /nologo
+   ```
+
+3. Install that VSIX into the Exp profile. Adjust `$vsInstall` if Visual Studio is installed in a different edition or location:
+
+   ```powershell
+   $vsInstall = "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise"
+   $vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatus.vsix).Path
+   & "$vsInstall\Common7\IDE\VSIXInstaller.exe" /rootSuffix:Exp $vsixPath
+   if ($LASTEXITCODE -ne 0) { throw "VSIX installation failed: $LASTEXITCODE" }
+   ```
+
+4. With all Experimental Instances closed, refresh the Exp configuration. This command normally exits without opening the IDE window; wait for it to finish:
+
+   ```powershell
+   & "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp /UpdateConfiguration
+   ```
+
+5. Start the Exp instance in a separate PowerShell window:
+
+   ```powershell
+   & "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp
+   ```
+
+6. In **Tools > Options**, open **Copilot Status > Notifications**. Confirm all seven fixed states appear and that notification checkboxes can be changed. Verify that changes are persisted and affect subsequent notifications; rows cannot be added, removed, or renamed.
+
+If the settings category is missing, first check **Extensions > Manage Extensions > Installed** for version 0.1.4 and verify that it is enabled. Exp diagnostics are written to `%APPDATA%\Microsoft\VisualStudio\<Exp instance>\ActivityLog.xml`.
 
 ## Build and test
 

@@ -31,7 +31,7 @@ internal sealed class CopilotToastNotificationController : IDisposable
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
-        if (_disposed || !CopilotNotificationPolicy.ShouldNotify(activity))
+        if (_disposed)
         {
             return;
         }

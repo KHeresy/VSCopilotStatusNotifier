@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="Heresy.CopilotStatusNotifier" Version="0.1.3" Language="en-US" Publisher="Heresy" />
+    <Identity Id="Heresy.CopilotStatusNotifier" Version="0.1.5" Language="en-US" Publisher="Heresy" />
     <DisplayName>Copilot Status Notifier for Visual Studio</DisplayName>
     <Description xml:space="preserve">Shows GitHub Copilot Chat and Agent activity on the Visual Studio taskbar icon.</Description>
     <License>LICENSE.txt</License>
     <Tags>GitHub, Copilot, status, taskbar</Tags>
   </Metadata>
-  <Installation InstalledByMsi="false">
+  <Installation ExtensionType="VSSDK+VisualStudio.Extensibility">
     <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[18.12,)" />
     <InstallationTarget Id="Microsoft.VisualStudio.Professional" Version="[18.12,)" />
     <InstallationTarget Id="Microsoft.VisualStudio.Enterprise" Version="[18.12,)" />
   </Installation>
   <Dependencies>
-    <Dependency Id="Microsoft.Framework.NDP" DisplayName="Microsoft .NET Framework" d:Source="Manual" Version="[4.8,)" />
+    <Dependency Id="Microsoft.Framework.NDP" DisplayName="Microsoft .NET Framework" Version="[4.8,)" d:Source="Manual" />
   </Dependencies>
   <Prerequisites>
-    <Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" Version="[18.0,)" DisplayName="Visual Studio core editor" />
+    <Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" DisplayName="Visual Studio core editor" Version="[18.0,)" />
   </Prerequisites>
   <Assets>
     <Asset Type="Microsoft.VisualStudio.VsPackage" Path="|%CurrentProject%;PkgdefProjectOutputGroup|" />

@@ -13,7 +13,8 @@ Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件�
 | 失敗 | 警告圖示 | Visual Studio 在背景時閃爍三次 |
 | 閒置 | 清除 Overlay | 無 |
 
-Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背景時則保留，直到 Visual Studio 回到前景。擴充套件也會在 Visual Studio 的 Output 視窗新增 **Copilot Status** 類別，供查看診斷資訊。
+Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背景時則保留，直到 Visual Studio 回到前景。
+擴充套件也會在 Visual Studio 的 Output 視窗新增 **Copilot Status** 類別，供查看診斷資訊。
 
 ## 系統需求
 
@@ -31,6 +32,42 @@ bin\Release\vs18_12\CopilotStatus.vsix
 ```
 
 擴充套件會在 Visual Studio 中自動啟動。若要查看診斷資訊，請開啟 **檢視 > 輸出**，並選取 **Copilot Status**。
+
+### 在 Exp 測試 Unified Settings
+
+0.1.4 版使用 Unified Settings 的 `ObjectArray` 表格做為通知設定來源。
+
+1. 只關閉 **實驗執行個體（Experimental Instance）**，一般 Visual Studio 執行個體不必關閉。
+2. 在存放庫根目錄的 Developer PowerShell 建置 Release VSIX：
+
+   ```powershell
+   MSBuild.exe .\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:minimal /nologo
+   ```
+
+3. 將 VSIX 安裝到 Exp 設定檔。若 Visual Studio 安裝於不同版本或路徑，請調整 `$vsInstall`：
+
+   ```powershell
+   $vsInstall = "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise"
+   $vsixPath = (Resolve-Path .\bin\Release\vs18_12\CopilotStatus.vsix).Path
+   & "$vsInstall\Common7\IDE\VSIXInstaller.exe" /rootSuffix:Exp $vsixPath
+   if ($LASTEXITCODE -ne 0) { throw "VSIX 安裝失敗：$LASTEXITCODE" }
+   ```
+
+4. 確認所有實驗執行個體都已關閉後，更新 Exp 設定。此命令通常不會開啟 IDE 視窗；請等候命令執行完畢：
+
+   ```powershell
+   & "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp /UpdateConfiguration
+   ```
+
+5. 在另一個 PowerShell 視窗啟動 Exp：
+
+   ```powershell
+   & "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp
+   ```
+
+6. 在 **工具 > 選項**開啟 **Copilot Status > Notifications**。確認七種固定狀態皆顯示、通知核取方塊可變更，且變更會保存並影響後續通知；列不可新增、移除或重新命名。
+
+若找不到設定類別，先到 **延伸模組 > 管理延伸模組 > 已安裝**確認版本為 0.1.4 且已啟用。Exp 診斷記錄位於 `%APPDATA%\Microsoft\VisualStudio\<Exp instance>\ActivityLog.xml`。
 
 ## 建置與測試
 
@@ -61,7 +98,3 @@ Copilot Output 事件格式並非文件化且穩定的公開 API。若 Visual St
 擴充套件會監看本機 Visual Studio Output，不會刻意保存或記錄提示詞、回答、工具參數或原始 Output 行。診斷類別記錄事件類型、活動狀態變更、縮短的關聯識別碼，以及工作列請求或錯誤。
 
 工作列 Overlay 與閃爍效果會受 Windows 工作列行為影響；多個 Visual Studio 視窗群組在一起時，顯示位置可能較難預測。目前程式與單元測試已涵蓋閃爍政策，但最新閃爍版本尚未在 Visual Studio 實驗執行個體完成實機測試。最新驗證狀態請參閱 [status.md](status.md)，設計細節請參閱 [CopilotStatus.md](CopilotStatus.md)。
-
-## 系統通知
-
-Visual Studio 位於前景或背景時，進入「等待回答」、「等待權限核准」或「失敗」狀態時都會各發送一次 Windows 系統通知。通知會顯示 Visual Studio 視窗標題以識別來源，且不包含對話內容；點選通知會喚回發出通知的 Visual Studio 執行個體；若該執行個體已關閉，才會啟動 Visual Studio。成功與取消不會發送通知。VSIX 會一併封裝獨立通知 helper，並在擴充套件卸載時移除通知註冊。

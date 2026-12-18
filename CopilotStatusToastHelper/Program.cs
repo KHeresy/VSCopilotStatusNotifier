@@ -195,6 +195,12 @@ internal static class Program
 
         return activity switch
         {
+            "Idle" => isTraditionalChinese
+                ? "Copilot 目前沒有進行中的工作。"
+                : "Copilot is idle.",
+            "Busy" => isTraditionalChinese
+                ? "Copilot 正在處理工作。"
+                : "Copilot is working.",
             "WaitingForAnswer" => isTraditionalChinese
                 ? "Copilot 正在等待你的回答。"
                 : "Copilot is waiting for your answer.",
@@ -204,6 +210,12 @@ internal static class Program
             "Failed" => isTraditionalChinese
                 ? "Copilot 工作失敗。"
                 : "Copilot encountered an error.",
+            "Succeeded" => isTraditionalChinese
+                ? "Copilot 工作已成功完成。"
+                : "Copilot completed successfully.",
+            "Cancelled" => isTraditionalChinese
+                ? "Copilot 工作已取消。"
+                : "Copilot work was cancelled.",
             _ => null,
         };
     }

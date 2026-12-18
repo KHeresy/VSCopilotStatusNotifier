@@ -11,7 +11,7 @@
 - 已改為 **Visual Studio 在前景時也更新工作列圖示**。
 - 原本狀態機在前景完成時會立即清除終端狀態；現在前景的成功、取消、失敗也會先顯示，約 1 秒後由 Controller 清除。
 - 背景終端狀態仍保留到切回該 VS。
-- 新增 `Copilot Status` Output 類別，啟動時即建立，記錄附加、事件、狀態與 Overlay 成功／錯誤診斷。
+- 診斷訊息寫入 Visual Studio `ActivityLog.xml`，記錄版本、附加、事件、狀態與 Overlay 成功／錯誤。
 - 修正 `ITaskbarList3` 的 IID，並修正 `SetOverlayIcon` 前的 COM vtable 宣告；`SetTabProperties` 屬於 `ITaskbarList4`，不再錯置於 `ITaskbarList3`。
 - 修正 Exp 擴充 metadata 指向已不存在的舊 DLL 資料夾所造成的套件載入錯誤；重新整理設定後，目前 Exp 可正常載入。
 - 新增工作列閃爍：背景等待回答／權限時持續閃爍至前景或等待解除，背景失敗閃爍 3 次；Busy、成功、取消及前景不閃爍。
@@ -36,7 +36,7 @@
   - Cancelled
   - Failed
 - 前景完成顯示約 1 秒後清除；背景完成保留至 VS 重新成為前景。
-- `Copilot Status` Output pane 會記錄啟動、Output 附加、解析事件、狀態變更、取消、Overlay 與閃爍請求及錯誤。
+- Visual Studio `ActivityLog.xml` 會記錄啟動、Output 附加、解析事件、狀態變更、取消、Overlay 與閃爍請求及錯誤。
 - 新增 `TaskbarAttentionPolicy` 與 `TaskbarAttentionController`，使用 `FlashWindowEx` 控制工作列按鈕閃爍。
 - Output 監控從目前尾端開始，使用絕對字元 offset 增量讀取。
 - 每次最多讀取 128 KiB，超過 4096 字元的行會丟棄，來源截斷時重置。
@@ -50,7 +50,9 @@
 
 ## 系統通知
 
-- 已加入隨 VSIX 封裝的 self-contained Windows App SDK helper，以 Windows 系統通知提醒 Visual Studio 背景等待回答、等待權限及失敗狀態。
+- 已加入隨 VSIX 封裝的 self-contained Windows App SDK helper，以 Windows 系統通知提醒使用者選取的 Copilot 狀態。
+- 通知設定已改用 Unified Settings 的 **Copilot Status > Notifications** ObjectArray 表格做為唯一來源；七種狀態可逐一切換，且列不可新增、移除或重新命名。
+- 設定變更會由 Visual Studio 保存並即時套用；舊式 Options 頁已移除，舊頁既有值不會自動遷移，新表格使用既定預設值（等待回答、等待權限及失敗啟用）。
 - 通知現在不受 Visual Studio 前景／背景限制，且會顯示當下的 Visual Studio 視窗標題以辨識來源。
 - 通知不包含 Copilot 對話內容；點選通知會嘗試喚回發出通知的 Visual Studio 執行個體，若該執行個體已關閉才會啟動新的 Visual Studio。
 - 擴充套件卸載時會要求 helper 清除系統通知註冊。
@@ -59,6 +61,7 @@
 - Exp 實測狀態轉為 `WaitingForAnswer` 後，記錄到 `Toast notification submitted; state=WaitingForAnswer.`，代表 helper 已成功將通知提交給 Windows App Notifications。
 - 已調整通知啟動參數，加入來源 Visual Studio 的 PID 與 HWND；點擊時會驗證視窗所屬程序後還原並嘗試切至前景。此修正建置與單元測試通過，尚待 Exp 點擊實測。
 - 尚未以畫面確認通知是否實際彈出；視窗標題呈現、點擊通知及卸載清理仍待實測。
+- ObjectArray 通知設定整合已加入政策映射與錯誤資料測試；建置與 Exp 實測待本次驗證。
 
 ## 建置與測試
 
