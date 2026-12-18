@@ -18,7 +18,9 @@ internal sealed class CopilotStatusLog
     public void Started(IntPtr windowHandle)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
-        Write($"Monitor started; Visual Studio HWND=0x{windowHandle.ToInt64():X}.");
+        var version = typeof(CopilotStatusLog).Assembly.GetName().Version?.ToString(3)
+            ?? throw new InvalidOperationException("The extension informational version is not defined.");
+        Write($"Monitor started; version={version}; Visual Studio HWND=0x{windowHandle.ToInt64():X}.");
     }
 
     public void SourceAvailable()
@@ -85,6 +87,30 @@ internal sealed class CopilotStatusLog
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         Write("GitHub Copilot Output was cleared or truncated; status resynchronized.");
+    }
+
+    public void NotificationUnavailable(string reason)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"Toast notifications unavailable: {reason}");
+    }
+
+    public void NotificationShown(CopilotActivity activity)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"Toast notification submitted; state={activity}.");
+    }
+
+    public void NotificationFailed(CopilotActivity activity, int exitCode)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"Toast notification failed; state={activity}; helperExitCode={exitCode}.");
+    }
+
+    public void NotificationCleanupFailed(string reason)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"Toast notification cleanup failed: {reason}");
     }
 
     private void Write(string message)

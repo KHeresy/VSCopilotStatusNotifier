@@ -1,4 +1,4 @@
-# CopilotStatus 現況整理
+# Copilot Status Notifier for Visual Studio 現況整理
 
 更新時間：2026-12-17
 
@@ -16,7 +16,7 @@
 - 修正 Exp 擴充 metadata 指向已不存在的舊 DLL 資料夾所造成的套件載入錯誤；重新整理設定後，目前 Exp 可正常載入。
 - 新增工作列閃爍：背景等待回答／權限時持續閃爍至前景或等待解除，背景失敗閃爍 3 次；Busy、成功、取消及前景不閃爍。
 - 閃爍與 Overlay 使用獨立控制器；來源重設、來源不可用及卸載時會停止閃爍。
-- MSBuild Release 建置成功，61 項單元測試全部通過。
+- 最新 VSIX 建置成功，63 項單元測試全部通過；VSIX 封裝已確認包含通知 helper 與 Windows App SDK 相依檔。
 - 使用者已在 Exp 中人工冒煙測試，回報工作列圖示與狀態行為感覺正常；閃爍功能尚未完成 Exp 實機驗證。
 
 ## 目前結論
@@ -43,17 +43,29 @@
 - `ask_question` 完成事件已支援真實 VS 的無 envelope 格式：
   - `[CliBackend Information] tool result: name=ask_question ...`
 - MSBuild Release 建置成功。
-- 61 項單元測試全部通過。
+- 63 項單元測試全部通過。
 - VSIX 已安裝至 `18.0_207fb082Exp`；本次閃爍版本已產生新的 VSIX，但尚未重新安裝驗證。
 - ActivityLog 曾確認 `CopilotStatusPackage` 載入成功；目前 Exp 的 `Copilot Status` pane 也能正常產生診斷記錄。
 - 修正版已實際回報 `SetOverlayIcon succeeded`，不再出現先前的 `InvalidCastException`。
+
+## 系統通知
+
+- 已加入隨 VSIX 封裝的 self-contained Windows App SDK helper，以 Windows 系統通知提醒 Visual Studio 背景等待回答、等待權限及失敗狀態。
+- 通知現在不受 Visual Studio 前景／背景限制，且會顯示當下的 Visual Studio 視窗標題以辨識來源。
+- 通知不包含 Copilot 對話內容；點選通知會嘗試喚回發出通知的 Visual Studio 執行個體，若該執行個體已關閉才會啟動新的 Visual Studio。
+- 擴充套件卸載時會要求 helper 清除系統通知註冊。
+- 建置與封裝檢查已通過；VSIX 內含 self-contained helper 執行檔及相依檔。
+- 0.1.2 已安裝至 Exp；啟動記錄確認 `version=0.1.2`，Exp 套件註冊已指向新版 DLL。
+- Exp 實測狀態轉為 `WaitingForAnswer` 後，記錄到 `Toast notification submitted; state=WaitingForAnswer.`，代表 helper 已成功將通知提交給 Windows App Notifications。
+- 已調整通知啟動參數，加入來源 Visual Studio 的 PID 與 HWND；點擊時會驗證視窗所屬程序後還原並嘗試切至前景。此修正建置與單元測試通過，尚待 Exp 點擊實測。
+- 尚未以畫面確認通知是否實際彈出；視窗標題呈現、點擊通知及卸載清理仍待實測。
 
 ## 建置與測試
 
 建置：
 
 ```powershell
-& 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Current\Bin\MSBuild.exe' E:\VSCopilotStatus\VSCopilotStatus.slnx /restore /p:Configuration=Release /v:minimal /nologo
+& 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Current\Bin\MSBuild.exe' E:\VSCopilotStatus\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:minimal /nologo
 ```
 
 測試：

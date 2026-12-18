@@ -17,5 +17,6 @@
 	<Compile Include="..\..\CopilotEventParser.cs" Link="CopilotEventParser.cs" />
 	<Compile Include="..\..\CopilotStateMachine.cs" Link="CopilotStateMachine.cs" />
 	<Compile Include="..\..\TaskbarAttentionPolicy.cs" Link="TaskbarAttentionPolicy.cs" />
-  </ItemGroup>
+	<Compile Include="..\..\CopilotNotificationPolicy.cs" Link="CopilotNotificationPolicy.cs" />
+</ItemGroup>
 </Project>

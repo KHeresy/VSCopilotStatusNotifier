@@ -1,4 +1,6 @@
 <Solution>
-  <Project Path="VSCopilotStatus.csproj" />
+  <Project Path="CopilotStatusNotifier.csproj">
+    <Deploy />
+  </Project>
   <Project Path="tests\CopilotStatus.Tests\CopilotStatus.Tests.csproj" />
 </Solution>

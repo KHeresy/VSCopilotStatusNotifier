@@ -18,10 +18,12 @@ internal sealed class CopilotStatusController : IDisposable
     private readonly DispatcherTimer _timer;
     private TaskbarOverlayController _taskbar;
     private TaskbarAttentionController _attention;
+    private CopilotToastNotificationController _notifications;
     private IntPtr _visualStudioWindow;
     private bool _wasForeground;
     private bool _foregroundForCompletion;
     private CopilotActivity? _lastLoggedActivity;
+    private CopilotActivity? _lastNotifiedActivity;
     private bool _disposed;
 
     public CopilotStatusController(DTE2 dte)
@@ -42,6 +44,21 @@ internal sealed class CopilotStatusController : IDisposable
         _visualStudioWindow = await GetVisualStudioWindowAsync(package);
         _taskbar = new TaskbarOverlayController(_visualStudioWindow, _log);
         _attention = new TaskbarAttentionController(_visualStudioWindow, _log);
+        var visualStudioPath = Process.GetCurrentProcess().MainModule?.FileName;
+        var extensionDirectory = Path.GetDirectoryName(typeof(CopilotStatusController).Assembly.Location);
+        if (string.IsNullOrEmpty(visualStudioPath) || string.IsNullOrEmpty(extensionDirectory))
+        {
+            _log.NotificationUnavailable("Could not resolve the Visual Studio or extension path.");
+        }
+        else
+        {
+            var helperPath = Path.Combine(extensionDirectory, "Notifications", "CopilotStatusToastHelper.exe");
+            _notifications = new CopilotToastNotificationController(
+                helperPath,
+                visualStudioPath,
+                _visualStudioWindow,
+                _log);
+        }
         _wasForeground = IsVisualStudioForeground();
         _log.Started(_visualStudioWindow);
 
@@ -74,6 +91,7 @@ internal sealed class CopilotStatusController : IDisposable
         _monitor.Reset();
         _stateMachine.Reset();
         _attention?.Dispose();
+        _notifications?.Dispose();
         _taskbar?.Dispose();
     }
 
@@ -111,6 +129,16 @@ internal sealed class CopilotStatusController : IDisposable
 
         _taskbar?.SetActivity(snapshot.Activity);
         _attention?.SetActivity(snapshot.Activity, isForegroundNow);
+        if (!CopilotNotificationPolicy.ShouldNotify(snapshot.Activity))
+        {
+            _lastNotifiedActivity = null;
+        }
+        else if (_lastNotifiedActivity != snapshot.Activity)
+        {
+            _notifications?.Notify(snapshot.Activity, _dte.MainWindow.Caption);
+            _lastNotifiedActivity = snapshot.Activity;
+        }
+
         _wasForeground = isForegroundNow;
     }
 
@@ -136,6 +164,7 @@ internal sealed class CopilotStatusController : IDisposable
         ThreadHelper.ThrowIfNotOnUIThread();
 
         _stateMachine.Reset();
+        _lastNotifiedActivity = null;
         _attention?.Reset();
         _taskbar?.SetActivity(CopilotActivity.Idle);
         _log.SourceReset();
@@ -146,6 +175,7 @@ internal sealed class CopilotStatusController : IDisposable
         ThreadHelper.ThrowIfNotOnUIThread();
 
         _stateMachine.Reset();
+        _lastNotifiedActivity = null;
         _attention?.Reset();
         _taskbar?.SetActivity(CopilotActivity.Idle);
         _log.SourceUnavailable();

@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.VisualStudio.Sdk.Build">
   <PropertyGroup>
     <TargetFrameworks>vs18_12</TargetFrameworks>
+    <Version>0.1.3</Version>
+    <InformationalVersion>0.1.3</InformationalVersion>
     <ExtensionType>VSSDK</ExtensionType>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -11,7 +13,7 @@
     <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
     <CreateVsixContainer>true</CreateVsixContainer>
     <VsixDeployOnDebug>true</VsixDeployOnDebug>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;CopilotStatusToastHelper\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,4 +27,14 @@
       <IncludeInVSIX>true</IncludeInVSIX>
     </Content>
   </ItemGroup>
+
+  <Target Name="PublishToastHelper" BeforeTargets="GetVsixSourceItems">
+    <MSBuild Projects="CopilotStatusToastHelper\CopilotStatusToastHelper.csproj" Targets="Restore;Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true" RemoveProperties="TargetFramework;TargetFrameworks;TargetFrameworkIdentifier;TargetFrameworkVersion" />
+    <ItemGroup>
+      <Content Include="CopilotStatusToastHelper\bin\$(Configuration)\net8.0-windows10.0.19041.0\win-x64\publish\**\*">
+        <Link>Notifications\%(RecursiveDir)%(Filename)%(Extension)</Link>
+        <IncludeInVSIX>true</IncludeInVSIX>
+      </Content>
+    </ItemGroup>
+  </Target>
 </Project>
