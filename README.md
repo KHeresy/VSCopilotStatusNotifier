@@ -94,10 +94,11 @@ Visual Studio can create an isolated test environment using `/RootSuffix`. For d
 
 ### Install in the Experimental Instance
 
-The following example installs the VSIX into the `Exp` experimental profile. Adjust `$vsInstall` if Visual Studio is installed in a different location. Close all Exp instances before proceeding; regular Visual Studio instances can remain open.
+The following example uses `vswhere` to locate Visual Studio 18 automatically and install the VSIX into the `Exp` experimental profile. If multiple Visual Studio 18 editions are installed, `-latest` selects the latest one; you can also set `$vsInstall` manually. Close all Exp instances before proceeding; regular Visual Studio instances can remain open.
 
 ```powershell
-$vsInstall = "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise"
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vsInstall = & $vswhere -latest -products * -version "[18.0,19.0)" -requires Microsoft.Component.MSBuild -property installationPath
 $vsixPath = (Resolve-Path .\CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix).Path
 ```
 

@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.VisualStudio.Sdk.Build">
   <PropertyGroup>
     <TargetFrameworks>vs18_12</TargetFrameworks>
-    <Version>0.1.5</Version>
-    <InformationalVersion>0.1.5</InformationalVersion>
+    <Version>0.1.6</Version>
+    <InformationalVersion>0.1.6</InformationalVersion>
     <ExtensionType>VSSDK+VisualStudio.Extensibility</ExtensionType>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -32,6 +32,10 @@
       <Link>LICENSE.txt</Link>
       <IncludeInVSIX>true</IncludeInVSIX>
     </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
 
   <Target Name="PublishToastHelper" BeforeTargets="GetVsixSourceItems">

@@ -96,10 +96,11 @@ Visual Studio 可以透過 `/RootSuffix` 來建立獨立的測試環境，詳細
 
 ### 在實驗環境安裝
 
-以下範例會將 VSIX 安裝到 `Exp` 實驗設定檔。若 Visual Studio 安裝路徑不同，請調整 `$vsInstall`。操作前先關閉所有 Exp 執行個體；一般 Visual Studio 執行個體不必關閉。
+以下範例會使用 `vswhere` 自動找出 Visual Studio 18 的安裝路徑，並將 VSIX 安裝到 `Exp` 實驗設定檔。若同時安裝多個 Visual Studio 18 版本，`-latest` 會選最新版，也可自行指定 `$vsInstall`。操作前先關閉所有 Exp 執行個體；一般 Visual Studio 執行個體不必關閉。
 
 ```powershell
-$vsInstall = "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise"
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vsInstall = & $vswhere -latest -products * -version "[18.0,19.0)" -requires Microsoft.Component.MSBuild -property installationPath
 $vsixPath = (Resolve-Path .\CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix).Path
 ```
 

@@ -19,6 +19,7 @@
 - 預設通知文件改為單一表格，以「前景／背景」表示，並納入系統通知。
 - 將 `status.md` 內容併入 README、TODO 與設計文件後移除 `status.md`。
 - 在 README 加入實驗執行個體的疑難排解說明。
+- README 的實驗執行個體安裝步驟改用 `vswhere` 自動偵測 Visual Studio 安裝路徑。
 
 ### 修正
 
