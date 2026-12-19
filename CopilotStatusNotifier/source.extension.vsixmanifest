@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="Heresy.CopilotStatusNotifier" Version="0.1.6" Language="en-US" Publisher="Heresy" />
+    <Identity Id="Heresy.CopilotStatusNotifier" Version="0.1.7" Language="en-US" Publisher="Heresy" />
     <DisplayName>Copilot Status Notifier for Visual Studio</DisplayName>
     <Description xml:space="preserve">Shows GitHub Copilot Chat and Agent activity on the Visual Studio taskbar icon.</Description>
     <MoreInfo>https://github.com/KHeresy/VSCopilotStatusNotifier</MoreInfo>

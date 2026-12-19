@@ -39,13 +39,12 @@ internal static class CopilotObjectArraySettingDefinitions
         "%CopilotStatusNotifier.Settings.NotificationsForeground.DisplayName%",
         Category,
         [
-            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, "Idle") { IsEditable = false },
+            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, "Working") { IsEditable = false },
             new ArraySettingItemProperty.Boolean("overlay", "%CopilotStatusNotifier.Settings.Notifications.Overlay%", false),
             new ArraySettingItemProperty.Boolean("flash", "%CopilotStatusNotifier.Settings.Notifications.Flash%", false),
             new ArraySettingItemProperty.Boolean("toast", "%CopilotStatusNotifier.Settings.Notifications.Toast%", false),
         ],
         [
-            new(new Dictionary<string, object> { ["state"] = "Idle", ["overlay"] = false, ["flash"] = false, ["toast"] = false }),
             new(new Dictionary<string, object> { ["state"] = "Working", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
             new(new Dictionary<string, object> { ["state"] = "Waiting for an answer", ["overlay"] = true, ["flash"] = true, ["toast"] = false }),
             new(new Dictionary<string, object> { ["state"] = "Waiting for permission", ["overlay"] = true, ["flash"] = true, ["toast"] = false }),
@@ -66,13 +65,12 @@ internal static class CopilotObjectArraySettingDefinitions
         "%CopilotStatusNotifier.Settings.NotificationsBackground.DisplayName%",
         Category,
         [
-            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, "Idle") { IsEditable = false },
+            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, "Working") { IsEditable = false },
             new ArraySettingItemProperty.Boolean("overlay", "%CopilotStatusNotifier.Settings.Notifications.Overlay%", false),
             new ArraySettingItemProperty.Boolean("flash", "%CopilotStatusNotifier.Settings.Notifications.Flash%", false),
             new ArraySettingItemProperty.Boolean("toast", "%CopilotStatusNotifier.Settings.Notifications.Toast%", false),
         ],
         [
-            new(new Dictionary<string, object> { ["state"] = "Idle", ["overlay"] = false, ["flash"] = false, ["toast"] = false }),
             new(new Dictionary<string, object> { ["state"] = "Working", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
             new(new Dictionary<string, object> { ["state"] = "Waiting for an answer", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),
             new(new Dictionary<string, object> { ["state"] = "Waiting for permission", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),

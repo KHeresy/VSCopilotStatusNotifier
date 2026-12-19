@@ -96,7 +96,7 @@ public sealed class TaskbarAttentionPolicyTests
     [TestMethod]
     public void OtherEnabledStates_FlashThreeTimesOnlyOnce()
     {
-        foreach (var activity in new[] { CopilotActivity.Busy, CopilotActivity.Succeeded, CopilotActivity.Cancelled, CopilotActivity.Idle })
+        foreach (var activity in new[] { CopilotActivity.Busy, CopilotActivity.Succeeded, CopilotActivity.Cancelled })
         {
             var policy = new TaskbarAttentionPolicy();
 

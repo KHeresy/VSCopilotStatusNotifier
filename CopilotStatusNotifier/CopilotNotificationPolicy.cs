@@ -18,7 +18,9 @@ internal readonly struct CopilotNotificationRow
 
 internal sealed class CopilotNotificationSettings
 {
-    private const int StateCount = 7;
+    private const int ConfigurableStateCount = 6;
+
+    private static readonly int TableSize = Enum.GetValues(typeof(CopilotActivity)).Length;
 
     private readonly ChannelSettings[] _foreground;
     private readonly ChannelSettings[] _background;
@@ -74,8 +76,8 @@ internal sealed class CopilotNotificationSettings
         out ChannelSettings[] table,
         out string error)
     {
-        table = new ChannelSettings[StateCount];
-        var seen = new bool[StateCount];
+        table = new ChannelSettings[TableSize];
+        var seen = new bool[TableSize];
         var count = 0;
 
         foreach (var row in rows)
@@ -83,6 +85,12 @@ internal sealed class CopilotNotificationSettings
             var activity = ParseState(row.State);
             if (!activity.HasValue)
             {
+                if (string.Equals(row.State, "Idle", StringComparison.Ordinal))
+                {
+                    // Idle is no longer configurable; ignore rows persisted by older versions.
+                    continue;
+                }
+
                 error = $"Unrecognized Copilot state '{row.State}' in the {tableName} notification settings.";
                 return false;
             }
@@ -99,9 +107,9 @@ internal sealed class CopilotNotificationSettings
             count++;
         }
 
-        if (count != StateCount)
+        if (count != ConfigurableStateCount)
         {
-            error = $"Expected settings for {StateCount} Copilot states in the {tableName} notification settings, but received {count}.";
+            error = $"Expected settings for {ConfigurableStateCount} Copilot states in the {tableName} notification settings, but received {count}.";
             return false;
         }
 
@@ -112,7 +120,6 @@ internal sealed class CopilotNotificationSettings
     private static CopilotActivity? ParseState(string state)
         => state switch
         {
-            "Idle" => CopilotActivity.Idle,
             "Working" => CopilotActivity.Busy,
             "Waiting for an answer" => CopilotActivity.WaitingForAnswer,
             "Waiting for permission" => CopilotActivity.WaitingForPermission,
@@ -124,7 +131,7 @@ internal sealed class CopilotNotificationSettings
 
     private static string Describe(ChannelSettings[] table)
     {
-        var parts = new List<string>(StateCount);
+        var parts = new List<string>(TableSize);
         foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
         {
             parts.Add($"{activity}:{table[(int)activity].Describe()}");
@@ -135,8 +142,8 @@ internal sealed class CopilotNotificationSettings
 
     private static CopilotNotificationSettings CreateDefault()
     {
-        var foreground = new ChannelSettings[StateCount];
-        var background = new ChannelSettings[StateCount];
+        var foreground = new ChannelSettings[TableSize];
+        var background = new ChannelSettings[TableSize];
         foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
         {
             var overlay = activity != CopilotActivity.Idle;

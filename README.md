@@ -10,7 +10,6 @@ The defaults match the tables in **Tools > Options > Copilot Status Notifier**. 
 
 | Copilot state | Taskbar icon | Taskbar flash | System notification |
 |---|---|---|---|
-| Idle | No / No | No / No | No / No |
 | Working | Yes / Yes | No / No | No / No |
 | Waiting for an answer | Yes / Yes | Yes / Yes | No / Yes |
 | Waiting for permission | Yes / Yes | Yes / Yes | No / Yes |
@@ -18,9 +17,10 @@ The defaults match the tables in **Tools > Options > Copilot Status Notifier**. 
 | Cancelled | Yes / Yes | No / No | No / No |
 | Failed | Yes / Yes | No / Yes | Yes / Yes |
 
-Taskbar icons: Working shows a busy icon, Waiting for an answer a question icon, Waiting for permission an approval icon, Succeeded and Cancelled a completion icon, and Failed a warning icon; Idle clears the overlay.
+Taskbar icons: Working shows a busy icon, Waiting for an answer a question mark, Waiting for permission an orange warning triangle with an exclamation mark, Succeeded a green check mark, Cancelled a gray horizontal line, and Failed a red circular exclamation mark; Idle clears the overlay.
 Taskbar flash: continuous while waiting for an answer or permission, three flashes for other enabled states.
 Foreground terminal states are shown briefly (about one second); background terminal states remain until Visual Studio returns to the foreground.
+
 The extension also adds a **Copilot Status Notifier** pane to Visual Studio's Output window for diagnostics.
 
 ### Notification settings
@@ -30,7 +30,7 @@ Open **Tools > Options > Copilot Status Notifier** to configure notifications. T
 - **Foreground notifications**
 - **Background notifications**
 
-Each table has one row per Copilot state (Idle, Working, Waiting for an answer, Waiting for permission, Succeeded, Cancelled, Failed) with three channels:
+Each table has one row per configurable Copilot state (Working, Waiting for an answer, Waiting for permission, Succeeded, Cancelled, Failed) with three channels. The Idle state (no active Copilot session) is not listed; it always clears the taskbar overlay and never flashes or shows a notification.
 
 | Column | Effect |
 |---|---|

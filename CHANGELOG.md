@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.7]
+
+### Changed
+
+- Changed the permission request icon so it is no longer indistinguishable from the error state
+- The notification settings tables no longer include an Idle row
+
 ## [0.1.6] - 2026-12-19
 
 ### Changed

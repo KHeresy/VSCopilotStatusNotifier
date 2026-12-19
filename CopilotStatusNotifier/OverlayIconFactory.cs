@@ -66,7 +66,19 @@ internal sealed class OverlayIconFactory : IDisposable
 
         using (var backgroundBrush = new SolidBrush(backgroundColor))
         {
-            graphics.FillEllipse(backgroundBrush, 0.5f, 0.5f, 15, 15);
+            if (activity == CopilotActivity.WaitingForPermission)
+            {
+                graphics.FillPolygon(backgroundBrush, new[]
+                {
+                    new PointF(8, 0.75f),
+                    new PointF(15.25f, 14.5f),
+                    new PointF(0.75f, 14.5f),
+                });
+            }
+            else
+            {
+                graphics.FillEllipse(backgroundBrush, 0.5f, 0.5f, 15, 15);
+            }
         }
 
         using var foregroundPen = new Pen(Color.White, 1.6f)
@@ -87,6 +99,9 @@ internal sealed class OverlayIconFactory : IDisposable
                 DrawCenteredText(graphics, "?", foregroundBrush);
                 break;
             case CopilotActivity.WaitingForPermission:
+                graphics.DrawLine(foregroundPen, 8, 5, 8, 9.5f);
+                graphics.FillEllipse(foregroundBrush, 7.1f, 11, 1.8f, 1.8f);
+                break;
             case CopilotActivity.Failed:
                 DrawCenteredText(graphics, "!", foregroundBrush);
                 break;

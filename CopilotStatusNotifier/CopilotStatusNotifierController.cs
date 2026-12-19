@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows.Threading;
 using EnvDTE80;
 using Microsoft.VisualStudio.Extensibility;
+using Microsoft.VisualStudio.Extensibility.Settings;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 using Microsoft.VisualStudio.Threading;
@@ -192,7 +193,54 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             OnSettingsReadFailed("copilotStatus.notificationsBackground", backgroundResult.Error?.Message);
         }
 
+        if (_foregroundNotificationItems != null && _backgroundNotificationItems != null)
+        {
+            await RemoveLegacyIdleRowsAsync(settings, cancellationToken);
+        }
+
         TryApplyNotificationSettings();
+    }
+
+    private async Task RemoveLegacyIdleRowsAsync(
+        SettingsExtensibility settings,
+        CancellationToken cancellationToken)
+    {
+        var foregroundItems = _foregroundNotificationItems;
+        var backgroundItems = _backgroundNotificationItems;
+        var foregroundWithoutIdle = foregroundItems.Where(item => !string.Equals(item.State, "Idle", StringComparison.Ordinal)).ToArray();
+        var backgroundWithoutIdle = backgroundItems.Where(item => !string.Equals(item.State, "Idle", StringComparison.Ordinal)).ToArray();
+        var foregroundChanged = foregroundWithoutIdle.Length != foregroundItems.Count;
+        var backgroundChanged = backgroundWithoutIdle.Length != backgroundItems.Count;
+
+        if (!foregroundChanged && !backgroundChanged)
+        {
+            return;
+        }
+
+        var response = await settings.WriteAsync(
+            batch =>
+            {
+                if (foregroundChanged)
+                {
+                    batch.WriteSetting(CopilotObjectArraySettingDefinitions.NotificationsForeground, foregroundWithoutIdle);
+                }
+
+                if (backgroundChanged)
+                {
+                    batch.WriteSetting(CopilotObjectArraySettingDefinitions.NotificationsBackground, backgroundWithoutIdle);
+                }
+            },
+            "Remove obsolete Idle notification rows",
+            cancellationToken);
+
+        if (response.Result != SettingsWriteResponse.ResultCode.Success)
+        {
+            OnSettingsMigrationFailed($"Settings write returned {response.Result}.");
+            return;
+        }
+
+        _foregroundNotificationItems = foregroundWithoutIdle;
+        _backgroundNotificationItems = backgroundWithoutIdle;
     }
 
     private async Task SubscribeToSettingsAsync(
@@ -289,6 +337,24 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
 
         joinableTaskFactory.RunAsync(() => LogSettingsReadFailedAsync(joinableTaskFactory, setting, error)).Task.Forget();
+    }
+
+    private void OnSettingsMigrationFailed(string error)
+    {
+        var joinableTaskFactory = _jtf;
+        if (joinableTaskFactory == null)
+        {
+            return;
+        }
+
+        joinableTaskFactory.RunAsync(async delegate
+        {
+            await joinableTaskFactory.SwitchToMainThreadAsync();
+            if (!_disposed)
+            {
+                _log.SettingsMigrationFailed(error);
+            }
+        }).Task.Forget();
     }
 
     private async Task LogSettingsReadFailedAsync(JoinableTaskFactory joinableTaskFactory, string setting, string error)

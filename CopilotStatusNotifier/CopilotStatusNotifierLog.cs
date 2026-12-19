@@ -126,6 +126,12 @@ internal sealed class CopilotStatusNotifierLog
         Write($"Setting read failed; setting={setting}; error={error}");
     }
 
+    public void SettingsMigrationFailed(string error)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"Legacy notification settings migration failed; error={error}");
+    }
+
     public void NotificationShown(CopilotActivity activity)
     {
         ThreadHelper.ThrowIfNotOnUIThread();

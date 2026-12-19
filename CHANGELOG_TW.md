@@ -5,6 +5,13 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [0.1.7]
+
+### 變更
+
+- 修改權限要求的圖示、避免和錯誤狀態無法區別
+- 通知設定表格不再包含 Idle（閒置）列
+
 ## [0.1.6] - 2026-12-19
 
 ### 變更

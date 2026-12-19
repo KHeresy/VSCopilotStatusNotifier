@@ -10,7 +10,6 @@ Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件�
 
 | Copilot 狀態 | Taskbar icon | Taskbar flash | System notification |
 |---|---|---|---|
-| Idle | 否／否 | 否／否 | 否／否 |
 | Working | 是／是 | 否／否 | 否／否 |
 | Waiting for an answer | 是／是 | 是／是 | 否／是 |
 | Waiting for permission | 是／是 | 是／是 | 否／是 |
@@ -19,10 +18,11 @@ Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件�
 | Failed | 是／是 | 否／是 | 是／是 |
 
 說明：
-- 工作列圖示：Working 顯示忙碌圖示、Waiting for an answer 顯示問號圖示、Waiting for permission 顯示核准圖示、Succeeded／Cancelled 顯示完成圖示、Failed 顯示警告圖示；Idle 清除 Overlay。
+- 工作列圖示：Working 顯示忙碌圖示、Waiting for an answer 顯示問號、Waiting for permission 顯示橘色三角形驚嘆號、Succeeded 顯示綠色勾號、Cancelled 顯示灰色橫線、Failed 顯示紅色圓形驚嘆號；Idle 清除 Overlay。
 - 工作列閃爍：等待回答或權限時持續閃爍，其他啟用的狀態閃爍三次。
 
 Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背景時則保留，直到 Visual Studio 回到前景。
+
 擴充套件也會在 Visual Studio 的 Output 視窗新增 **Copilot Status Notifier** 類別，供查看診斷資訊。
 
 ### 通知設定
@@ -32,7 +32,7 @@ Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背
 - **Foreground notifications**（前景通知）
 - **Background notifications**（背景通知）
 
-每張表各有七列，對應 Copilot 狀態（Idle、Working、Waiting for an answer、Waiting for permission、Succeeded、Cancelled、Failed），並提供三種通知方式：
+每張表各有六列，對應可設定的 Copilot 狀態（Working、Waiting for an answer、Waiting for permission、Succeeded、Cancelled、Failed），並提供三種通知方式。Idle（沒有進行中的 Copilot 工作）不在表中；它一律清除工作列 Overlay，且不會閃爍或發出系統通知。
 
 | 欄位 | 效果 |
 |---|---|

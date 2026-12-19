@@ -205,9 +205,6 @@ internal static class Program
 
         return activity switch
         {
-            "Idle" => isTraditionalChinese
-                ? "Copilot 目前沒有進行中的工作。"
-                : "Copilot is idle.",
             "Busy" => isTraditionalChinese
                 ? "Copilot 正在處理工作。"
                 : "Copilot is working.",
