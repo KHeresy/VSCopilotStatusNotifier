@@ -104,6 +104,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _monitor.SourceReset += OnSourceReset;
         _monitor.SourceUnavailable += OnSourceUnavailable;
         _stateMachine.TerminalReached += OnTerminalReached;
+        _stateMachine.Diagnostic += OnDiagnostic;
         _timer.Tick += OnTimerTick;
         try
         {
@@ -139,6 +140,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _backgroundNotificationsSubscription?.Dispose();
         _debugInformationSubscription?.Dispose();
         _stateMachine.TerminalReached -= OnTerminalReached;
+        _stateMachine.Diagnostic -= OnDiagnostic;
         _monitor.Reset();
         _stateMachine.Reset();
         _attention?.Dispose();
@@ -383,12 +385,9 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _stateMachine.Tick(now, _foregroundForCompletion);
 
         var snapshot = _stateMachine.GetSnapshot(now);
-        if (isForegroundNow &&
-            snapshot.HasUnacknowledgedTerminal &&
-            snapshot.TerminalSince.HasValue &&
-            now - snapshot.TerminalSince.Value >= TerminalVisibleDuration)
+        if (isForegroundNow && snapshot.HasUnacknowledgedTerminal)
         {
-            _stateMachine.AcknowledgeTerminal();
+            _stateMachine.AcknowledgeTerminal(now, TerminalVisibleDuration);
             snapshot = _stateMachine.GetSnapshot(now);
         }
 
@@ -417,6 +416,20 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             if (activityChanged)
             {
                 _log.NotificationDecision(snapshot.Activity, isForegroundNow, "disabled by settings");
+            }
+
+            _lastNotifiedActivity = snapshot.Activity;
+        }
+        else if (IsTerminalActivity(snapshot.Activity))
+        {
+            // Terminal toasts are emitted per session when the outcome is reached so that a
+            // failed/cancelled session cannot suppress another session's success notification.
+            if (activityChanged)
+            {
+                _log.NotificationDecision(
+                    snapshot.Activity,
+                    isForegroundNow,
+                    "terminal handled by per-session notification");
             }
 
             _lastNotifiedActivity = snapshot.Activity;
@@ -546,13 +559,54 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private void OnTerminalReached(object sender, CopilotTerminalEventArgs e)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
-        _log.TerminalObserved(e.Outcome);
+        _log.TerminalObserved(e.Outcome, e.SessionId);
 
         if (e.Outcome == CopilotTerminalOutcome.Cancelled)
         {
             _log.CancellationObserved();
         }
+
+        var activity = ToActivity(e.Outcome);
+        if (activity == CopilotActivity.Idle)
+        {
+            return;
+        }
+
+        if (!CopilotNotificationPolicy.ShouldNotify(activity, e.IsForeground, _notificationSettings))
+        {
+            _log.NotificationDecision(activity, e.IsForeground, "disabled by settings");
+            return;
+        }
+
+        if (_notifications == null)
+        {
+            _log.NotificationDecision(activity, e.IsForeground, "notification helper unavailable");
+            return;
+        }
+
+        _log.NotificationDecision(activity, e.IsForeground, "submitting per-session terminal notification");
+        _notifications.Notify(activity, _dte.MainWindow.Caption);
     }
+
+    private void OnDiagnostic(object sender, CopilotDiagnosticEventArgs e)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        _log.Diagnostic(e.Area, e.Message);
+    }
+
+    private static bool IsTerminalActivity(CopilotActivity activity)
+        => activity == CopilotActivity.Succeeded ||
+           activity == CopilotActivity.Cancelled ||
+           activity == CopilotActivity.Failed;
+
+    private static CopilotActivity ToActivity(CopilotTerminalOutcome outcome)
+        => outcome switch
+        {
+            CopilotTerminalOutcome.Succeeded => CopilotActivity.Succeeded,
+            CopilotTerminalOutcome.Cancelled => CopilotActivity.Cancelled,
+            CopilotTerminalOutcome.Failed => CopilotActivity.Failed,
+            _ => CopilotActivity.Idle,
+        };
 
     private bool IsVisualStudioForeground()
     {

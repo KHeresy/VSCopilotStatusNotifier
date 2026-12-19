@@ -69,7 +69,9 @@ AttributionResolver ◄── EventIndex（eventId、parentId、toolCallId、req
         └── HistoryImporter（重播事件只建立歷史，不觸發通知）
 ```
 
-此架構將事件解析、session 歸屬、狀態縮減與呈現分開。事件會依明確 session id、tool/request 對應及 `parentId` 事件鏈歸屬到 session；無法歸屬的事件先進入 quarantine，不會直接猜測。重播與 rewind 事件走獨立的歷史路徑，不影響即時狀態與通知。
+此架構將事件解析、session 歸屬、狀態縮減與呈現分開，實作對應為 `CopilotEventParser`、`CopilotEventPhaseTracker`、`CopilotAttributionResolver`／`CopilotEventIndex`、`CopilotStateMachine`、`CopilotHistoryImporter` 與 `CopilotStatusNotifierController`。事件會依明確 session id、tool/request 對應及 `parentId` 事件鏈歸屬到 session；無法歸屬的事件先進入 quarantine，不會直接猜測，並透過診斷事件記錄。重播事件只建立歷史，不影響即時狀態與通知；rewind 會重置被回溯的 session。
+
+多 session 呈現使用單一聚合狀態，不在 session 之間輪播圖示：有 active session 時，工作列依 Waiting for permission > Waiting for an answer > Working 顯示；只有終態 session 時，依 Failed > Cancelled > Succeeded 顯示。終態系統通知則在每個 session 進入終態時獨立發出，避免聚合優先序遮蔽其他 session 的結果。
 
 ## 偵錯與診斷
 

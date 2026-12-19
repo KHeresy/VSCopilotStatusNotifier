@@ -56,7 +56,7 @@ internal sealed class CopilotStatusNotifierLog
             toolName = toolName.Substring(0, 64);
         }
 
-        WriteDebug($"Event={copilotEvent.Kind}; session={ShortId(copilotEvent.SessionId)}; tool={toolName}; toolCall={ShortId(copilotEvent.ToolCallId)}.");
+        WriteDebug($"Event={copilotEvent.Kind}; session={ShortId(copilotEvent.SessionId)}; eventId={ShortId(copilotEvent.EventId)}; parent={ShortId(copilotEvent.ParentId)}; origin={copilotEvent.Origin}; tool={toolName}; toolCall={ShortId(copilotEvent.ToolCallId)}.");
     }
 
     public void ActivityChanged(CopilotActivity activity, int activeSessionCount)
@@ -68,7 +68,19 @@ internal sealed class CopilotStatusNotifierLog
     public void TerminalObserved(CopilotTerminalOutcome outcome)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
-        Write($"Copilot terminal outcome={outcome}.");
+        TerminalObserved(outcome, null);
+    }
+
+    public void TerminalObserved(CopilotTerminalOutcome outcome, string sessionId)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"Copilot terminal outcome={outcome}; session={ShortId(sessionId)}.");
+    }
+
+    public void Diagnostic(string area, string message)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"Diagnostic; area={area}; {message}.");
     }
 
     public void OverlayUpdated(CopilotActivity activity, IntPtr windowHandle)

@@ -7,6 +7,42 @@ internal sealed class CopilotEventParser
     private const string GuidPattern = @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
     private const RegexOptions Options = RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
+    private static readonly Regex SessionOpenedRegex = new(
+        @"^\[CliBackend Information\] \[session-open\] session=(" + GuidPattern + @")\b",
+        Options);
+
+    private static readonly Regex HydratingSessionRegex = new(
+        @"^\[CliBackend Information\] Hydrating listed session (" + GuidPattern + @")\.?",
+        Options);
+
+    private static readonly Regex RestoreResumingRegex = new(
+        @"^\[CliBackend Information\] \[restore\] resuming existing session (" + GuidPattern + @")\b",
+        Options);
+
+    private static readonly Regex ReloadRegex = new(
+        @"^\[CliBackend Information\] \[reload\].*replacing SDK session (" + GuidPattern + @")\b",
+        Options);
+
+    private static readonly Regex ReplayStartedRegex = new(
+        @"^\[CliBackend Information\] \[restore\] replaying (\d+) persisted event\(s\) into the firehose\.",
+        Options);
+
+    private static readonly Regex SilentResumeRegex = new(
+        @"^\[CliBackend Information\] \[restore\] silent resume of session (" + GuidPattern + @"); not replaying history\.",
+        Options);
+
+    private static readonly Regex RewindToRegex = new(
+        @"^\[CliBackend Information\] Session snapshot rewind to (" + GuidPattern + @")\.?",
+        Options);
+
+    private static readonly Regex RewindRemovedRegex = new(
+        @"^\[CliBackend Information\] Snapshot rewind removed (\d+) chat entries from boundary (" + GuidPattern + @")\.",
+        Options);
+
+    private static readonly Regex RestoreTruncatedRegex = new(
+        @"^\[CliBackend Information\] Restore truncated (\d+) event\(s\)\. session=(" + GuidPattern + @")\b",
+        Options);
+
     private static readonly Regex SendStartRegex = new(
         @"^\[CliBackend Information\] Send start\. session=(" + GuidPattern + @")\b",
         Options);
@@ -71,6 +107,14 @@ internal sealed class CopilotEventParser
         @"^\[CliBackend Information\] << \[[^\]]*\] ErrorEvent\b",
         Options);
 
+    private static readonly Regex SessionStartRegex = new(
+        @"^\[CliBackend (?:Information|Error)\] << \[[^\]]*\] SessionStartEvent\b",
+        Options);
+
+    private static readonly Regex SessionRewindRegex = new(
+        @"^\[CliBackend (?:Information|Error)\] << \[[^\]]*\] SessionSnapshotRewindEvent\b",
+        Options);
+
     private static readonly Regex SessionErrorRegex = new(
         @"^\[CliBackend (?:Information|Error)\] (?:<< \[[^\]]*\] )?(?:SDK )?SessionError(?:Event)?\b",
         Options);
@@ -83,6 +127,22 @@ internal sealed class CopilotEventParser
         @"^\[CliBackend Information\] << \[[^\]]*\] AssistantIdleEvent\b",
         Options);
 
+    private static readonly Regex EnvelopeRegex = new(
+        @"^\[CliBackend (?:Information|Error)\] << \[(?<meta>[^\]]*)\](?<body>.*)$",
+        Options);
+
+    private static readonly Regex EnvelopeIdRegex = new(
+        @"(?:^|\s)id=(?<value>[^\s]+)",
+        Options);
+
+    private static readonly Regex EnvelopeParentRegex = new(
+        @"(?:^|\s)parent=(?<value>[^\s]+)",
+        Options);
+
+    private static readonly Regex BodyEventNameRegex = new(
+        @"^\s*(?<name>\S+)",
+        Options);
+
     public CopilotEvent ParseLine(string line, DateTimeOffset timestamp)
     {
         if (string.IsNullOrEmpty(line))
@@ -92,108 +152,228 @@ internal sealed class CopilotEventParser
 
         Match match;
 
+        if ((match = SessionOpenedRegex.Match(line)).Success)
+        {
+            return CopilotEvent.ForSession(CopilotEventKind.SessionOpened, timestamp, match.Groups[1].Value);
+        }
+
+        if ((match = HydratingSessionRegex.Match(line)).Success)
+        {
+            return CopilotEvent.ForSession(CopilotEventKind.HydratingSession, timestamp, match.Groups[1].Value);
+        }
+
+        if ((match = RestoreResumingRegex.Match(line)).Success)
+        {
+            return CopilotEvent.ForSession(CopilotEventKind.RestoreResuming, timestamp, match.Groups[1].Value);
+        }
+
+        if ((match = ReloadRegex.Match(line)).Success)
+        {
+            return CopilotEvent.ForSession(CopilotEventKind.Reload, timestamp, match.Groups[1].Value);
+        }
+
+        if ((match = ReplayStartedRegex.Match(line)).Success)
+        {
+            return CopilotEvent.ForReplayStarted(timestamp, int.Parse(match.Groups[1].Value));
+        }
+
+        if ((match = SilentResumeRegex.Match(line)).Success)
+        {
+            return CopilotEvent.ForSession(CopilotEventKind.SilentResume, timestamp, match.Groups[1].Value);
+        }
+
+        if ((match = RewindToRegex.Match(line)).Success)
+        {
+            return CopilotEvent.ForRewindBoundary(timestamp, match.Groups[1].Value);
+        }
+
+        if ((match = RewindRemovedRegex.Match(line)).Success)
+        {
+            return CopilotEvent.ForSnapshotRewindRemoved(
+                timestamp,
+                match.Groups[2].Value,
+                int.Parse(match.Groups[1].Value));
+        }
+
+        if ((match = RestoreTruncatedRegex.Match(line)).Success)
+        {
+            return CopilotEvent.ForRestoreTruncated(
+                timestamp,
+                match.Groups[2].Value,
+                int.Parse(match.Groups[1].Value));
+        }
+
+        var envelope = ParseEnvelope(line);
+        CopilotEvent Enrich(CopilotEvent copilotEvent)
+        {
+            if (copilotEvent != null && envelope != null)
+            {
+                copilotEvent.AttachEnvelope(envelope.Id, envelope.ParentId, envelope.EventName, envelope.IsEphemeral);
+            }
+
+            return copilotEvent;
+        }
+
         if ((match = SendStartRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForSession(CopilotEventKind.SendStarted, timestamp, match.Groups[1].Value);
+            return Enrich(CopilotEvent.ForSession(CopilotEventKind.SendStarted, timestamp, match.Groups[1].Value));
         }
 
         if ((match = SendCompleteRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForSession(CopilotEventKind.SendCompleted, timestamp, match.Groups[1].Value);
+            return Enrich(CopilotEvent.ForSession(CopilotEventKind.SendCompleted, timestamp, match.Groups[1].Value));
         }
 
         if ((match = SendFailedRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForSession(CopilotEventKind.SendFailed, timestamp, match.Groups[1].Value);
+            return Enrich(CopilotEvent.ForSession(CopilotEventKind.SendFailed, timestamp, match.Groups[1].Value));
         }
 
         if ((match = SessionAbortedRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForSession(CopilotEventKind.SessionAborted, timestamp, match.Groups[1].Value);
+            return Enrich(CopilotEvent.ForSession(CopilotEventKind.SessionAborted, timestamp, match.Groups[1].Value));
         }
 
         if (AbortObservedRegex.IsMatch(line))
         {
-            return CopilotEvent.Simple(CopilotEventKind.AbortObserved, timestamp);
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.AbortObserved, timestamp));
+        }
+
+        if (SessionStartRegex.IsMatch(line))
+        {
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.SessionStart, timestamp));
+        }
+
+        if (SessionRewindRegex.IsMatch(line))
+        {
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.SessionRewind, timestamp));
         }
 
         if ((match = ToolStartRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForToolStart(timestamp, match.Groups[1].Value, match.Groups[2].Value);
+            return Enrich(CopilotEvent.ForToolStart(timestamp, match.Groups[1].Value, match.Groups[2].Value));
         }
 
         if ((match = ToolCompleteRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForToolComplete(
+            return Enrich(CopilotEvent.ForToolComplete(
                 timestamp,
                 match.Groups[1].Value,
-                string.Equals(match.Groups[2].Value, "True", StringComparison.Ordinal));
+                string.Equals(match.Groups[2].Value, "True", StringComparison.Ordinal)));
         }
 
         if ((match = QuestionsAskedRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForQuestionsAsked(timestamp, match.Groups[1].Value);
+            return Enrich(CopilotEvent.ForQuestionsAsked(timestamp, match.Groups[1].Value));
         }
 
         if ((match = AskQuestionCompleteRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForAskQuestionComplete(timestamp, match.Groups[1].Value);
+            return Enrich(CopilotEvent.ForAskQuestionComplete(timestamp, match.Groups[1].Value));
         }
 
         if ((match = PermissionRequestedRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForPermissionRequest(
+            return Enrich(CopilotEvent.ForPermissionRequest(
                 timestamp,
                 match.Groups[1].Value,
                 match.Groups[2].Value,
-                match.Groups[3].Value);
+                match.Groups[3].Value));
         }
 
         if ((match = PermissionCompletedRegex.Match(line)).Success)
         {
-            return CopilotEvent.ForPermissionComplete(timestamp, match.Groups[1].Value, match.Groups[2].Value);
+            return Enrich(CopilotEvent.ForPermissionComplete(timestamp, match.Groups[1].Value, match.Groups[2].Value));
         }
 
         if (ExitPlanModeRequestedRegex.IsMatch(line))
         {
-            return CopilotEvent.Simple(CopilotEventKind.ExitPlanModeRequested, timestamp);
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.ExitPlanModeRequested, timestamp));
         }
 
         if (ExitPlanModeCompletedRegex.IsMatch(line))
         {
-            return CopilotEvent.Simple(CopilotEventKind.ExitPlanModeCompleted, timestamp);
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.ExitPlanModeCompleted, timestamp));
         }
 
         if (ModelCallFailedRegex.IsMatch(line))
         {
-            return CopilotEvent.Simple(CopilotEventKind.ModelCallFailed, timestamp);
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.ModelCallFailed, timestamp));
         }
 
         if (AssistantTurnRetryRegex.IsMatch(line))
         {
-            return CopilotEvent.Simple(CopilotEventKind.AssistantTurnRetry, timestamp);
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.AssistantTurnRetry, timestamp));
         }
 
         if (ErrorObservedRegex.IsMatch(line))
         {
-            return CopilotEvent.Simple(CopilotEventKind.ErrorObserved, timestamp);
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.ErrorObserved, timestamp));
         }
 
         if (SessionErrorRegex.IsMatch(line))
         {
-            return CopilotEvent.Simple(CopilotEventKind.SessionError, timestamp);
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.SessionError, timestamp));
         }
 
         if (SessionIdleRegex.IsMatch(line))
         {
-            return CopilotEvent.Simple(CopilotEventKind.SessionIdle, timestamp);
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.SessionIdle, timestamp));
         }
 
         if (AssistantIdleRegex.IsMatch(line))
         {
-            return CopilotEvent.Simple(CopilotEventKind.AssistantIdle, timestamp);
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.AssistantIdle, timestamp));
+        }
+
+        if (envelope != null)
+        {
+            return Enrich(CopilotEvent.ForEnvelope(timestamp));
         }
 
         return null;
+    }
+
+    private static EnvelopeInfo ParseEnvelope(string line)
+    {
+        var envelopeMatch = EnvelopeRegex.Match(line);
+        if (!envelopeMatch.Success)
+        {
+            return null;
+        }
+
+        var meta = envelopeMatch.Groups["meta"].Value;
+        var idMatch = EnvelopeIdRegex.Match(meta);
+        if (!idMatch.Success)
+        {
+            return null;
+        }
+
+        var parentMatch = EnvelopeParentRegex.Match(meta);
+        var body = envelopeMatch.Groups["body"].Value;
+        var nameMatch = BodyEventNameRegex.Match(body);
+        var isEphemeral = Regex.IsMatch(meta, @"(?:^|\s)ephemeral(?:\s|$)", Options);
+
+        return new EnvelopeInfo(
+            idMatch.Groups["value"].Value,
+            parentMatch.Success ? parentMatch.Groups["value"].Value : "-",
+            nameMatch.Success ? nameMatch.Groups["name"].Value.TrimEnd(':', ',') : null,
+            isEphemeral);
+    }
+
+    private sealed class EnvelopeInfo
+    {
+        public EnvelopeInfo(string id, string parentId, string eventName, bool isEphemeral)
+        {
+            Id = id;
+            ParentId = parentId;
+            EventName = eventName;
+            IsEphemeral = isEphemeral;
+        }
+
+        public string Id { get; }
+        public string ParentId { get; }
+        public string EventName { get; }
+        public bool IsEphemeral { get; }
     }
 }

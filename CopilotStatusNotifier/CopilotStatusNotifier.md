@@ -16,33 +16,55 @@
 - **通知設定：** 使用 Unified Settings 的兩張 ObjectArray 表格：**Foreground notifications**（`copilotStatus.notificationsForeground`）與 **Background notifications**（`copilotStatus.notificationsBackground`）。每張表針對六種可設定的狀態（Working、Waiting for an answer、Waiting for permission、Succeeded、Cancelled、Failed）提供 **Taskbar icon**、**Taskbar flash**、**System notification** 三個開關；列不可新增、移除或重新命名。Idle（無進行中工作）不在表中，一律清除 Overlay 且不閃爍、不通知；啟動時會從舊版設定中移除殘留的 Idle 列，保留其餘自訂值。工作列圖示、閃爍與系統通知各自依目前前景／背景與狀態套用；停用工作列圖示時清除 Overlay。**Debug information** 位於選項頁最底下。
 - **工作列閃爍：** 使用 `FlashWindowEx`，與 Overlay 分開處理。是否閃爍由通知設定決定：等待回答或權限時使用 `FLASHW_ALL | FLASHW_TIMERNOFG` 持續閃爍，直到停用、等待解除或回到前景；其他啟用的狀態（例如失敗）使用 `FLASHW_ALL` 且 `uCount = 3`，同一狀態期間只閃一次。來源重設、來源不可用及套件卸載時停止閃爍。
 - **診斷：** 啟動時建立 `Copilot Status Notifier` Output 類別。`copilotStatus.debugInformation`（位於選項頁最底下）預設為 `false`，此時僅記錄簡要狀態、通知結果與錯誤；啟用後即時加入解析事件、有效通知設定與決策、Overlay／閃爍請求、helper 啟動資訊、PID／HWND、組件內容及完整例外詳細資料。兩種模式都不記錄原始對話、工具參數或原始 Output 行。
-- **優先序與保守行為：** 已配對的核准等待高於回答等待，兩者高於忙碌；已知重疊工作須全部結束才顯示終態。事件無法配對、來源中斷或格式未知時清除提示並重新同步，不以閒置推定成功。
+- **優先序與保守行為：** 已配對的核准等待高於回答等待，兩者高於忙碌；已知重疊工作須全部結束才顯示終態。事件無法歸屬時進入 quarantine 並記錄診斷，不猜測 session；來源中斷或格式未知時清除提示並重新同步，不以閒置推定成功。
+- **多 session 聚合：** 圖示、Overlay 與閃爍使用單一聚合狀態，不輪播個別 session 圖示；有 active session 時依 Waiting for permission > Waiting for an answer > Working，無 active session 時依 Failed > Cancelled > Succeeded。終態系統通知則在每個 session 進入終態時獨立發出，避免優先序遮蔽其他 session 的結果。
 
 ## 狀態判定條件
 
-狀態由 `CopilotStateMachine` 依 `CopilotEventParser` 解析出的已驗證事件維護。事件行必須從行首符合已知 envelope（`[CliBackend Information]`／`[CliBackend Error]`、可選的 `<< [id=…]`）或 `[Conversations Information]`；巢狀或工具輸出內容中的相同文字不會被當成事件。
+狀態由 `CopilotStateMachine` 依 `CopilotEventParser` 解析出的已驗證事件維護。事件行必須從行首符合已知 envelope（`[CliBackend Information]`／`[CliBackend Error]`、可選的 `<< [id=…]`）或 `[Conversations Information]`；巢狀或工具輸出內容中的相同文字不會被當成事件。所有 `<< [id=… parent=…]` 行（包含未辨識的 envelope 事件）都會保留 `id`、`parent`、`ephemeral` 與事件名稱，供建立 session 事件鏈。
+
+### 事件歸屬
+
+事件依下列順序歸屬到 session：
+
+1. 事件行帶有明確 session id（例如 `Send start`、`Send complete`、`Send failed`、`Aborting session`、`Questions asked`、`session-open`、`reload`、`silent resume`、`Restore truncated`）。
+2. envelope 事件的 `id` 已建立歸屬，或可沿 `parent` 鏈追溯到已知事件；事件鏈的 root 可由最近的 `session-open`／`[restore] resuming`／`reload`／`Send start` context 綁定。
+3. `toolCallId` 或 `requestId` 已由同 session 的 `ToolExecutionStart`／`PermissionRequested` 建立對應。
+4. 無 envelope 的 legacy 事件，僅在目前只有一個 active session 時套用到該 session。
+5. 仍無法歸屬時進入 quarantine：不猜測、不套用到所有 active session、不靜默丟棄，並遞增隔離計數與寫入 `Diagnostic; area=Quarantine; ...`。
 
 ### 事件與作用
 
 | 事件（日誌特徵） | 對象 | 作用 |
 | --- | --- | --- |
-| `Send start. session=<guid>` | 該 session | 先移除所有終態，再以全新 active session 取代同 ID 的既有狀態 |
+| `[session-open] session=<guid>`、`Hydrating listed session <guid>`、`[restore] resuming existing session <guid>` | 明確 session | 更新目前事件鏈 root context 並記錄診斷 |
+| `[reload] ... replacing SDK session <guid>` | 明確 session | 更新 root context；若正在重播則結束重播 |
+| `[restore] replaying N persisted event(s)` | 最近 root context | 進入 replay scope，見「重播與 rewind」 |
+| `[restore] silent resume of session <guid>` | 明確 session | 更新 root context 並結束重播 |
+| `Send start. session=<guid>` | 該 session | 結束進行中的重播，先移除所有終態，再以全新 active session 取代同 ID 的既有狀態 |
 | `Send complete. session=<guid>` | 該 session | 立即結束 active session；結果見「終態判定」 |
 | `Send failed.`／`Send error. session=<guid>` | 該 session | 立即以 Failed 結束 |
 | `Aborting session <guid>. Send cancellation observed.` | 該 session | 立即以 Cancelled 結束 |
-| `AbortEvent` | 唯一 active session | 標記取消待確認（`AbortPendingSince`） |
-| `ModelCallFailureEvent`、`ErrorEvent`、`SessionError`、`SDK SessionErrorEvent` | 唯一 active session | 標記錯誤待確認（`ErrorPending`／`ErrorPendingSince`） |
-| `AssistantTurnRetryEvent` | 唯一 active session | 清除 `ErrorPending` 與閒置時間 |
-| `ToolExecutionStart`（含 `toolCallId`、`name`） | 依 `toolCallId` 對應，未知時用唯一 active session | 記錄工具呼叫與 session 對應，清除錯誤、取消待確認與閒置時間；`name=ask_question` 時附加到尚未綁定的提問或先建立項目（等待狀態仍由 `Questions asked` 設定） |
-| `ToolExecutionComplete`（含 `toolCallId`、`success`） | 同上 | 移除工具呼叫與對應的提問項目，清除錯誤、取消待確認與閒置時間；`success=False` 不代表整個 session 失敗 |
+| `AbortEvent` | 依事件歸屬 | 標記取消待確認（`AbortPendingSince`） |
+| `ModelCallFailureEvent`、`ErrorEvent`、`SessionError`、`SDK SessionErrorEvent` | 依事件歸屬 | 標記錯誤待確認（`ErrorPending`／`ErrorPendingSince`） |
+| `AssistantTurnRetryEvent` | 依事件歸屬 | 清除 `ErrorPending` 與閒置時間 |
+| `ToolExecutionStart`（含 `toolCallId`、`name`） | 依 `toolCallId`、事件鏈或單一 active session | 記錄工具呼叫與 session 對應，清除錯誤、取消待確認與閒置時間；`name=ask_question` 時附加到尚未綁定的提問或先建立項目（等待狀態仍由 `Questions asked` 設定） |
+| `ToolExecutionComplete`（含 `toolCallId`、`success`） | 依 `toolCallId`、事件鏈或單一 active session | 移除工具呼叫與對應的提問項目，清除錯誤、取消待確認與閒置時間；`success=False` 不代表整個 session 失敗 |
 | `[ask_question] Questions asked for session <guid>` | 該 session | 建立或標記待回答（`IsWaiting`） |
-| `tool result: name=ask_question brokerCallId=<id>` | 依 `toolCallId`（未知時唯一 active session） | 標記該提問已完成並解除等待 |
-| `PermissionRequested requestId=<id> kind=<kind> toolCallId=<id>` | 依 `toolCallId`（未知時唯一 active session） | 記錄待核准權限請求與請求時間 |
-| `PermissionCompleted requestId=<id> result=<result>` | 依 request ID（未知時唯一 active session） | 移除權限請求並解除等待；拒絕也會解除，不算失敗 |
-| `ExitPlanModeRequestedEvent`／`ExitPlanModeCompletedEvent` | 唯一 active session | 設定／清除計畫等待 |
-| `SessionIdle`／`AssistantIdleEvent` | 唯一 active session | 只記錄閒置起始時間，不清除錯誤、取消待確認或等待項目 |
+| `tool result: name=ask_question brokerCallId=<id>` | 依事件鏈或 `toolCallId`／單一 active session | 標記該提問已完成並解除等待 |
+| `PermissionRequested requestId=<id> kind=<kind> toolCallId=<id>` | 依 `toolCallId`、事件鏈或單一 active session | 記錄待核准權限請求與請求時間 |
+| `PermissionCompleted requestId=<id> result=<result>` | 依 request ID、事件鏈或單一 active session | 移除權限請求並解除等待；拒絕也會解除，不算失敗 |
+| `ExitPlanModeRequestedEvent`／`ExitPlanModeCompletedEvent` | 依事件歸屬 | 設定／清除計畫等待 |
+| `SessionIdle`／`AssistantIdleEvent` | 依事件歸屬 | 只記錄閒置起始時間，不清除錯誤、取消待確認或等待項目 |
+| `SessionSnapshotRewindEvent` | 依事件鏈歸屬 | 重置該 session，見「重播與 rewind」 |
+| `Restore truncated N event(s). session=<guid>` | 明確 session | 重置該 session 狀態與歷史計數 |
 
-除 `Send start`、`Send complete`、`Send failed`、`Aborting session` 以 session ID 鎖定外，其餘事件在有多個 active session 且無法由 `toolCallId` 或 request ID 對應時會被忽略，避免誤判其他 session。
+除 lifecycle 標記外，事件都先經過上述歸屬流程；多個 active session 且無法由明確 session、事件鏈或 tool/request 對應時一律隔離並記錄診斷，不再套用單一 active fallback。事件鏈與 tool/request 對應保留在記憶體索引中（最多 100000 筆事件），session 結束、rewind 或重設時清除該 session 的 tool/request 對應。
+
+### 重播與 rewind
+
+- `[restore] replaying N` 後進入 replay scope，scope session 取最近的 root context。`SessionStartEvent` 與標記為 `ephemeral` 的事件不計入 N；其餘非 ephemeral envelope 事件逐筆計數，達到 N、遇到 `reload`、`silent resume`、新的 `Send start` 或 `Restore truncated` 時結束重播。重播期間事件只交給 `CopilotHistoryImporter` 並標記 `origin=Replay`，不驅動 live 狀態、不產生通知；事件鏈索引仍會建立，讓後續 live 事件可追溯。無法歸屬的重播事件仍會隔離並記錄診斷，但會消耗其重播計數。
+- `SessionSnapshotRewindEvent` 依事件鏈歸屬後，與 `Restore truncated ... session=<guid>` 都會重置該 session 的 active／terminal／工具／權限／提問／計畫狀態及 tool/request 對應，不影響其他 session；`Session snapshot rewind to` 與 `Snapshot rewind removed` 只記錄診斷。
 
 ### 進行中狀態（有 active session 時）
 
@@ -63,7 +85,7 @@
 | Succeeded | 其餘終態 session |
 | Idle | 沒有任何 active 或終態 session |
 
-終態優先序為 Failed > Cancelled > Succeeded；`TerminalSince` 取最後一筆終態的時間。新 `Send start` 或 `AcknowledgeTerminal()` 會移除終態 session；前景時在進入終態滿 1 秒後自動清除，背景則保留到下一個前景輪詢。
+終態優先序為 Failed > Cancelled > Succeeded；`TerminalSince` 取最後一筆終態的時間。新 `Send start` 會移除終態 session；前景時 `AcknowledgeTerminal(now, minimumAge)` 會逐筆清除已顯示滿 1 秒的終態 session，背景則保留到下一個前景輪詢；`AcknowledgeTerminal()` 保留作為明確清除全部終態。系統通知在每個 session 進入終態時獨立發出，overlay 才使用上述聚合優先序，避免失敗／取消吞噬另一個 session 的成功通知。
 
 #### 終態判定
 
@@ -78,10 +100,10 @@ session 只在以下情況進入終態：
 ### 非終態清除與時間常數
 
 - 無 `Send complete` 的閒置：有 `IdleSince`、目前沒有待處理等待，且閒置滿 6 秒 → 直接移除 session，不產生終態（回到 Idle 或只剩其他 session）。
-- 過期保護：非等待中且距最後活動滿 30 分鐘 → 移除 session。
-- 等待中的 session（已過寬限期的權限／計畫等待，或待回答提問）不被上述 6 秒閒置或 30 分鐘過期清除。
-- 輪詢間隔 250 ms；權限／計畫寬限期 400 ms；錯誤與取消確認延遲各 2 秒；前景終態最短顯示 1 秒。
-- 來源重設或不可用時呼叫 `Reset()`，清除所有 session 與關聯，不推定任何結果。
+- 過期保護：非等待中且距最後活動滿 60 秒（send liveness timeout）→ 移除 session，不產生終態，避免只有 `Send start` 而沒有完成事件時卡在 Working；另有 30 分鐘 stale 保護。
+- 等待中的 session（已過寬限期的權限／計畫等待，或待回答提問）不被上述 6 秒閒置、60 秒 liveness 或 30 分鐘過期清除。
+- 輪詢間隔 250 ms；權限／計畫寬限期 400 ms；錯誤與取消確認延遲各 2 秒；前景終態最短顯示 1 秒；send liveness 60 秒；stale 30 分鐘。
+- 來源重設或不可用時呼叫 `Reset()`，清除所有 session、索引、重播階段與關聯，不推定任何結果。
 
 ## 實作與驗收計劃
 
@@ -120,4 +142,4 @@ COM 宣告必須使用 Windows SDK 的 `ITaskbarList3` IID `EA1AFB91-9E28-4B86-9
 - 工作列 Overlay 已在 Visual Studio 2026 實驗執行個體完成人工冒煙測試：觀察到 `Monitor started`、Output 附加、`SendStarted`、Busy／WaitingForAnswer／Succeeded 狀態切換與 `SetOverlayIcon succeeded`。
 - 工作列閃爍已完成程式整合與單元測試，尚未在實驗執行個體完成實機驗證。
 - 多個 Visual Studio 視窗共用工作列群組時的 Overlay 歸屬尚未驗證。
-- 尚未逐一驗收權限拒絕、取消、失敗、背景完成、`ask_question` 回答後清除等待狀態及多個重疊 session；待辦清單見 [TODO.md](../TODO.md)。
+- 多 session 歸屬、重播隔離、rewind 重置、send liveness 與逐 session 終態通知已完成程式整合與單元測試（含 `multi-session.log` 的行為回歸案例）；權限拒絕、取消、失敗、背景完成、`ask_question` 回答後清除等待狀態及多個重疊 session 仍待實驗執行個體人工驗收；待辦清單見 [TODO.md](../TODO.md)。

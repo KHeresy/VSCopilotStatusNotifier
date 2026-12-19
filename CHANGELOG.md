@@ -9,8 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Multi-session tracking with event attribution by explicit session ID, `eventId`/`parentId` event chains, and tool/request mappings.
 - Changed the permission request icon so it is no longer indistinguishable from the error state
 - The notification settings tables no longer include an Idle row
+
+### Fixed
+
+- Unattributable events are quarantined with diagnostics instead of being silently dropped or guessed across multiple active sessions.
+- Foreground terminal acknowledgement now clears expired terminal sessions individually rather than all at once.
 
 ## [0.1.6] - 2026-12-19
 

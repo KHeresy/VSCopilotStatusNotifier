@@ -7,10 +7,21 @@
 
 ## [0.1.7]
 
+### 新增
+
+- 多 session 追蹤：依明確 session ID、`eventId`／`parentId` 事件鏈與 tool/request 對應進行事件歸屬。
+- 隔離 `[restore] replaying` 的歷史重播、支援 session rewind 重置，以及缺少 `Send complete` 時的 send liveness 逾時收斂。
+- 每個 session 的終態通知獨立發出，避免失敗或取消的 session 抑制另一個 session 的完成通知。
+
 ### 變更
 
 - 修改權限要求的圖示、避免和錯誤狀態無法區別
 - 通知設定表格不再包含 Idle（閒置）列
+
+### 修正
+
+- 無法歸屬的事件會進入隔離（quarantine）並記錄診斷，不再在多個 active session 間被靜默忽略或猜測。
+- 前景終態確認改為逐筆清除已顯示逾時的 session，不再一次清除全部。
 
 ## [0.1.6] - 2026-12-19
 

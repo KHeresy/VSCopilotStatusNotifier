@@ -41,12 +41,31 @@ internal sealed class CopilotStatusNotifierSnapshot
 
 internal sealed class CopilotTerminalEventArgs : EventArgs
 {
-    public CopilotTerminalEventArgs(CopilotTerminalOutcome outcome)
+    public CopilotTerminalEventArgs(
+        CopilotTerminalOutcome outcome,
+        string sessionId = null,
+        bool isForeground = false)
     {
         Outcome = outcome;
+        SessionId = sessionId;
+        IsForeground = isForeground;
     }
 
     public CopilotTerminalOutcome Outcome { get; }
+    public string SessionId { get; }
+    public bool IsForeground { get; }
+}
+
+internal sealed class CopilotDiagnosticEventArgs : EventArgs
+{
+    public CopilotDiagnosticEventArgs(string area, string message)
+    {
+        Area = area;
+        Message = message;
+    }
+
+    public string Area { get; }
+    public string Message { get; }
 }
 
 internal sealed class CopilotStateMachine
@@ -56,31 +75,42 @@ internal sealed class CopilotStateMachine
     private static readonly TimeSpan DefaultErrorConfirmationDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultAbortConfirmationDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultStaleSessionTimeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan DefaultSendLivenessTimeout = TimeSpan.FromSeconds(60);
 
     private readonly Dictionary<string, SessionState> _sessions = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _toolCallSessions = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _permissionSessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CopilotAttributionResolver _resolver = new();
+    private readonly CopilotEventPhaseTracker _phase = new();
+    private readonly CopilotHistoryImporter _history = new();
     private readonly TimeSpan _permissionGracePeriod;
     private readonly TimeSpan _idleWithoutCompletionTimeout;
     private readonly TimeSpan _errorConfirmationDelay;
     private readonly TimeSpan _abortConfirmationDelay;
     private readonly TimeSpan _staleSessionTimeout;
+    private readonly TimeSpan _sendLivenessTimeout;
 
     public CopilotStateMachine(
         TimeSpan? permissionGracePeriod = null,
         TimeSpan? idleWithoutCompletionTimeout = null,
         TimeSpan? errorConfirmationDelay = null,
         TimeSpan? abortConfirmationDelay = null,
-        TimeSpan? staleSessionTimeout = null)
+        TimeSpan? staleSessionTimeout = null,
+        TimeSpan? sendLivenessTimeout = null)
     {
         _permissionGracePeriod = permissionGracePeriod ?? DefaultPermissionGracePeriod;
         _idleWithoutCompletionTimeout = idleWithoutCompletionTimeout ?? DefaultIdleWithoutCompletionTimeout;
         _errorConfirmationDelay = errorConfirmationDelay ?? DefaultErrorConfirmationDelay;
         _abortConfirmationDelay = abortConfirmationDelay ?? DefaultAbortConfirmationDelay;
         _staleSessionTimeout = staleSessionTimeout ?? DefaultStaleSessionTimeout;
+        _sendLivenessTimeout = sendLivenessTimeout ?? DefaultSendLivenessTimeout;
     }
 
     public event EventHandler<CopilotTerminalEventArgs> TerminalReached;
+    public event EventHandler<CopilotDiagnosticEventArgs> Diagnostic;
+
+    public CopilotEventPhase Phase => _phase.Phase;
+    public int QuarantinedEventCount { get; private set; }
+    public int HistoryImportedEventCount => _history.TotalImported;
+    public int ReplayImportedEventCount { get; private set; }
 
     public void Process(CopilotEvent copilotEvent, bool isForeground)
     {
@@ -91,58 +121,162 @@ internal sealed class CopilotStateMachine
 
         switch (copilotEvent.Kind)
         {
+            case CopilotEventKind.SessionOpened:
+            case CopilotEventKind.HydratingSession:
+            case CopilotEventKind.RestoreResuming:
+                _resolver.SetRootContext(copilotEvent.SessionId);
+                EmitDiagnostic(
+                    "Session",
+                    $"{copilotEvent.Kind}; session={ShortId(copilotEvent.SessionId)}");
+                return;
+
+            case CopilotEventKind.Reload:
+                _resolver.SetRootContext(copilotEvent.SessionId);
+                if (_phase.IsReplaying)
+                {
+                    EndReplay("reload");
+                }
+
+                EmitDiagnostic("Reload", $"session={ShortId(copilotEvent.SessionId)}");
+                return;
+
+            case CopilotEventKind.ReplayStarted:
+                StartReplay(copilotEvent);
+                return;
+
+            case CopilotEventKind.SilentResume:
+                _resolver.SetRootContext(copilotEvent.SessionId);
+                if (_phase.IsReplaying)
+                {
+                    EndReplay("silent resume");
+                }
+
+                EmitDiagnostic("Restore", $"SilentResume; session={ShortId(copilotEvent.SessionId)}");
+                return;
+
+            case CopilotEventKind.SessionRewindTo:
+                EmitDiagnostic("Rewind", $"boundary={ShortId(copilotEvent.BoundaryId)}");
+                return;
+
+            case CopilotEventKind.SnapshotRewindRemoved:
+                EmitDiagnostic(
+                    "Rewind",
+                    $"removedEntries={copilotEvent.Count}; boundary={ShortId(copilotEvent.BoundaryId)}");
+                return;
+
+            case CopilotEventKind.RestoreTruncated:
+                if (_phase.IsReplaying)
+                {
+                    EndReplay("rewind");
+                }
+
+                HandleRestoreTruncated(copilotEvent);
+                return;
+
             case CopilotEventKind.SendStarted:
-                HandleSendStarted(copilotEvent);
+                if (_phase.IsReplaying)
+                {
+                    EndReplay("new send");
+                }
+
+                _resolver.SetRootContext(copilotEvent.SessionId);
+                break;
+        }
+
+        var activeSessionIds = GetActiveSessionIds();
+        var attribution = _resolver.Resolve(copilotEvent, activeSessionIds);
+        if (!attribution.IsAttributed)
+        {
+            QuarantinedEventCount++;
+            EmitDiagnostic(
+                "Quarantine",
+                $"kind={copilotEvent.Kind}; eventId={ShortId(copilotEvent.EventId)}; parent={ShortId(copilotEvent.ParentId)}; reason={attribution.Reason}");
+
+            if (_phase.IsReplaying &&
+                CopilotEventPhaseTracker.IsPersistedReplayEvent(copilotEvent) &&
+                _phase.ConsumePersistedReplayEvent())
+            {
+                EndReplay("persisted event count reached");
+            }
+
+            return;
+        }
+
+        var resolvedEvent = copilotEvent.WithSession(attribution.SessionId);
+
+        if (_phase.IsReplaying)
+        {
+            _history.Import(resolvedEvent.WithOrigin(CopilotEventOrigin.Replay), attribution.SessionId);
+            ReplayImportedEventCount++;
+            if (CopilotEventPhaseTracker.IsPersistedReplayEvent(resolvedEvent) &&
+                _phase.ConsumePersistedReplayEvent())
+            {
+                EndReplay("persisted event count reached");
+            }
+
+            return;
+        }
+
+        switch (resolvedEvent.Kind)
+        {
+            case CopilotEventKind.SessionStart:
+            case CopilotEventKind.Envelope:
+                return;
+            case CopilotEventKind.SessionRewind:
+                HandleSessionRewind(resolvedEvent);
+                return;
+            case CopilotEventKind.SendStarted:
+                HandleSendStarted(resolvedEvent);
                 break;
             case CopilotEventKind.SendCompleted:
-                HandleSendCompleted(copilotEvent, isForeground);
+                HandleSendCompleted(resolvedEvent, isForeground);
                 break;
             case CopilotEventKind.SendFailed:
-                HandleSendFailed(copilotEvent, isForeground);
+                HandleSendFailed(resolvedEvent, isForeground);
                 break;
             case CopilotEventKind.SessionAborted:
-                HandleSessionAborted(copilotEvent, isForeground);
+                HandleSessionAborted(resolvedEvent, isForeground);
                 break;
             case CopilotEventKind.AbortObserved:
-                HandleAbortObserved(copilotEvent);
+                HandleAbortObserved(resolvedEvent);
                 break;
             case CopilotEventKind.ToolStarted:
-                HandleToolStarted(copilotEvent);
+                HandleToolStarted(resolvedEvent);
                 break;
             case CopilotEventKind.ToolCompleted:
-                HandleToolCompleted(copilotEvent);
+                HandleToolCompleted(resolvedEvent);
                 break;
             case CopilotEventKind.QuestionsAsked:
-                HandleQuestionsAsked(copilotEvent);
+                HandleQuestionsAsked(resolvedEvent);
                 break;
             case CopilotEventKind.AskQuestionCompleted:
-                HandleAskQuestionCompleted(copilotEvent);
+                HandleAskQuestionCompleted(resolvedEvent);
                 break;
             case CopilotEventKind.PermissionRequested:
-                HandlePermissionRequested(copilotEvent);
+                HandlePermissionRequested(resolvedEvent);
                 break;
             case CopilotEventKind.PermissionCompleted:
-                HandlePermissionCompleted(copilotEvent);
+                HandlePermissionCompleted(resolvedEvent);
                 break;
             case CopilotEventKind.ExitPlanModeRequested:
-                HandleExitPlanModeRequested(copilotEvent);
+                HandleExitPlanModeRequested(resolvedEvent);
                 break;
             case CopilotEventKind.ExitPlanModeCompleted:
-                HandleExitPlanModeCompleted(copilotEvent);
+                HandleExitPlanModeCompleted(resolvedEvent);
                 break;
             case CopilotEventKind.ModelCallFailed:
-                HandleModelCallFailed(copilotEvent);
+                HandleModelCallFailed(resolvedEvent);
                 break;
             case CopilotEventKind.AssistantTurnRetry:
-                HandleAssistantTurnRetry(copilotEvent);
+                HandleAssistantTurnRetry(resolvedEvent);
                 break;
             case CopilotEventKind.ErrorObserved:
             case CopilotEventKind.SessionError:
-                HandleErrorObserved(copilotEvent);
+                HandleErrorObserved(resolvedEvent);
                 break;
             case CopilotEventKind.SessionIdle:
             case CopilotEventKind.AssistantIdle:
-                HandleIdle(copilotEvent);
+                HandleIdle(resolvedEvent);
                 break;
         }
     }
@@ -179,12 +313,26 @@ internal sealed class CopilotStateMachine
                 !HasPendingWait(session, now) &&
                 now - session.IdleSince.Value >= _idleWithoutCompletionTimeout)
             {
+                EmitDiagnostic(
+                    "SessionExpired",
+                    $"session={ShortId(session.Id)}; reason=idle without completion");
+                RemoveSession(session);
+                continue;
+            }
+
+            if (!HasPendingWait(session, now) &&
+                now - session.LastActivity >= _sendLivenessTimeout)
+            {
+                EmitDiagnostic(
+                    "SessionExpired",
+                    $"session={ShortId(session.Id)}; reason=send liveness timeout");
                 RemoveSession(session);
                 continue;
             }
 
             if (!HasPendingWait(session, now) && now - session.LastActivity >= _staleSessionTimeout)
             {
+                EmitDiagnostic("SessionExpired", $"session={ShortId(session.Id)}; reason=stale");
                 RemoveSession(session);
             }
         }
@@ -236,25 +384,98 @@ internal sealed class CopilotStateMachine
 
     public void AcknowledgeTerminal()
     {
-        var terminalIds = _sessions.Values
-            .Where(session => session.IsTerminal)
-            .Select(session => session.Id)
-            .ToList();
+        RemoveTerminalSessions(_ => true);
+    }
 
-        foreach (var sessionId in terminalIds)
-        {
-            if (_sessions.TryGetValue(sessionId, out var session))
-            {
-                RemoveSession(session);
-            }
-        }
+    public void AcknowledgeTerminal(DateTimeOffset now, TimeSpan minimumAge)
+    {
+        RemoveTerminalSessions(session => now - session.TerminalSince >= minimumAge);
     }
 
     public void Reset()
     {
         _sessions.Clear();
-        _toolCallSessions.Clear();
-        _permissionSessions.Clear();
+        _resolver.Reset();
+        _phase.Reset();
+        _history.Reset();
+        QuarantinedEventCount = 0;
+        ReplayImportedEventCount = 0;
+    }
+
+    private void StartReplay(CopilotEvent copilotEvent)
+    {
+        if (_phase.IsReplaying)
+        {
+            EndReplay("new replay scope");
+        }
+
+        var sessionId = _resolver.RootContextSession;
+        if (copilotEvent.Count <= 0)
+        {
+            EmitDiagnostic("Replay", $"ignored empty replay; session={ShortId(sessionId)}; count={copilotEvent.Count}");
+            return;
+        }
+
+        _phase.StartReplay(sessionId, copilotEvent.Count);
+        ReplayImportedEventCount = 0;
+        EmitDiagnostic("Replay", $"started; session={ShortId(sessionId)}; count={copilotEvent.Count}");
+    }
+
+    private void EndReplay(string reason)
+    {
+        if (!_phase.IsReplaying)
+        {
+            return;
+        }
+
+        var sessionId = _phase.ReplaySessionId;
+        var imported = ReplayImportedEventCount;
+        _phase.EndReplay();
+        EmitDiagnostic(
+            "Replay",
+            $"ended; session={ShortId(sessionId)}; imported={imported}; reason={reason}");
+    }
+
+    private void HandleRestoreTruncated(CopilotEvent copilotEvent)
+    {
+        if (string.IsNullOrEmpty(copilotEvent.SessionId))
+        {
+            EmitDiagnostic("Rewind", $"truncated events without session; count={copilotEvent.Count}");
+            return;
+        }
+
+        ResetSession(copilotEvent.SessionId);
+        _history.ResetSession(copilotEvent.SessionId);
+        EmitDiagnostic(
+            "Rewind",
+            $"session={ShortId(copilotEvent.SessionId)}; truncated={copilotEvent.Count}; state reset");
+    }
+
+    private void HandleSessionRewind(CopilotEvent copilotEvent)
+    {
+        if (string.IsNullOrEmpty(copilotEvent.SessionId))
+        {
+            return;
+        }
+
+        ResetSession(copilotEvent.SessionId);
+        _history.ResetSession(copilotEvent.SessionId);
+        EmitDiagnostic("Rewind", $"session={ShortId(copilotEvent.SessionId)}; state reset");
+    }
+
+    private void ResetSession(string sessionId)
+    {
+        if (string.IsNullOrEmpty(sessionId))
+        {
+            return;
+        }
+
+        if (_sessions.TryGetValue(sessionId, out _))
+        {
+            _sessions.Remove(sessionId);
+        }
+
+        _resolver.Index.RemoveSessionMappings(sessionId);
     }
 
     private void HandleSendStarted(CopilotEvent copilotEvent)
@@ -264,7 +485,7 @@ internal sealed class CopilotStateMachine
             return;
         }
 
-        AcknowledgeTerminal();
+        RemoveTerminalSessions(_ => true);
 
         if (_sessions.TryGetValue(copilotEvent.SessionId, out var existing))
         {
@@ -318,8 +539,7 @@ internal sealed class CopilotStateMachine
 
     private void HandleAbortObserved(CopilotEvent copilotEvent)
     {
-        var session = ResolveSingleActiveSession();
-        if (session == null)
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
@@ -330,18 +550,12 @@ internal sealed class CopilotStateMachine
 
     private void HandleToolStarted(CopilotEvent copilotEvent)
     {
-        if (string.IsNullOrEmpty(copilotEvent.ToolCallId))
+        if (string.IsNullOrEmpty(copilotEvent.ToolCallId) ||
+            !TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
 
-        var session = ResolveSessionForToolCall(copilotEvent.ToolCallId);
-        if (session == null)
-        {
-            return;
-        }
-
-        _toolCallSessions[copilotEvent.ToolCallId] = session.Id;
         session.ToolCalls.Add(copilotEvent.ToolCallId);
         session.LastActivity = copilotEvent.Timestamp;
         session.IdleSince = null;
@@ -370,13 +584,12 @@ internal sealed class CopilotStateMachine
             return;
         }
 
-        var session = ResolveSessionForToolCall(copilotEvent.ToolCallId);
-        if (session == null)
+        _resolver.Index.RemoveToolCall(copilotEvent.ToolCallId);
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
 
-        _toolCallSessions.Remove(copilotEvent.ToolCallId);
         session.ToolCalls.Remove(copilotEvent.ToolCallId);
         session.Questions.RemoveAll(question => question.ToolCallId == copilotEvent.ToolCallId);
         session.LastActivity = copilotEvent.Timestamp;
@@ -410,8 +623,7 @@ internal sealed class CopilotStateMachine
 
     private void HandleAskQuestionCompleted(CopilotEvent copilotEvent)
     {
-        var session = ResolveSessionForToolCall(copilotEvent.ToolCallId);
-        if (session == null)
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
@@ -439,18 +651,12 @@ internal sealed class CopilotStateMachine
 
     private void HandlePermissionRequested(CopilotEvent copilotEvent)
     {
-        if (string.IsNullOrEmpty(copilotEvent.RequestId))
+        if (string.IsNullOrEmpty(copilotEvent.RequestId) ||
+            !TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
 
-        var session = ResolveSessionForToolCall(copilotEvent.ToolCallId);
-        if (session == null)
-        {
-            return;
-        }
-
-        _permissionSessions[copilotEvent.RequestId] = session.Id;
         session.Permissions[copilotEvent.RequestId] = new PendingPermission(
             copilotEvent.RequestId,
             copilotEvent.Timestamp);
@@ -468,15 +674,8 @@ internal sealed class CopilotStateMachine
             return;
         }
 
-        SessionState session = null;
-        if (_permissionSessions.TryGetValue(copilotEvent.RequestId, out var sessionId))
-        {
-            _sessions.TryGetValue(sessionId, out session);
-            _permissionSessions.Remove(copilotEvent.RequestId);
-        }
-
-        session ??= ResolveSingleActiveSession();
-        if (session == null)
+        _resolver.Index.RemoveRequest(copilotEvent.RequestId);
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
@@ -491,8 +690,7 @@ internal sealed class CopilotStateMachine
 
     private void HandleExitPlanModeRequested(CopilotEvent copilotEvent)
     {
-        var session = ResolveSingleActiveSession();
-        if (session == null)
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
@@ -508,8 +706,7 @@ internal sealed class CopilotStateMachine
 
     private void HandleExitPlanModeCompleted(CopilotEvent copilotEvent)
     {
-        var session = ResolveSingleActiveSession();
-        if (session == null)
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
@@ -525,8 +722,7 @@ internal sealed class CopilotStateMachine
 
     private void HandleModelCallFailed(CopilotEvent copilotEvent)
     {
-        var session = ResolveSingleActiveSession();
-        if (session == null)
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
@@ -538,8 +734,7 @@ internal sealed class CopilotStateMachine
 
     private void HandleAssistantTurnRetry(CopilotEvent copilotEvent)
     {
-        var session = ResolveSingleActiveSession();
-        if (session == null)
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
@@ -552,8 +747,7 @@ internal sealed class CopilotStateMachine
 
     private void HandleErrorObserved(CopilotEvent copilotEvent)
     {
-        var session = ResolveSingleActiveSession();
-        if (session == null)
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
@@ -565,8 +759,7 @@ internal sealed class CopilotStateMachine
 
     private void HandleIdle(CopilotEvent copilotEvent)
     {
-        var session = ResolveSingleActiveSession();
-        if (session == null)
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {
             return;
         }
@@ -596,37 +789,32 @@ internal sealed class CopilotStateMachine
         session.PlanPending = false;
         session.Permissions.Clear();
         session.Questions.Clear();
-        RemoveSessionMappings(session.Id);
+        _resolver.Index.RemoveSessionMappings(session.Id);
 
-        TerminalReached?.Invoke(this, new CopilotTerminalEventArgs(outcome));
+        TerminalReached?.Invoke(
+            this,
+            new CopilotTerminalEventArgs(outcome, session.Id, isForeground));
     }
 
     private void RemoveSession(SessionState session)
     {
         _sessions.Remove(session.Id);
-        RemoveSessionMappings(session.Id);
+        _resolver.Index.RemoveSessionMappings(session.Id);
     }
 
-    private void RemoveSessionMappings(string sessionId)
+    private void RemoveTerminalSessions(Func<SessionState, bool> predicate)
     {
-        var toolCallIds = _toolCallSessions
-            .Where(pair => string.Equals(pair.Value, sessionId, StringComparison.OrdinalIgnoreCase))
-            .Select(pair => pair.Key)
+        var terminalIds = _sessions.Values
+            .Where(session => session.IsTerminal && predicate(session))
+            .Select(session => session.Id)
             .ToList();
 
-        foreach (var toolCallId in toolCallIds)
+        foreach (var sessionId in terminalIds)
         {
-            _toolCallSessions.Remove(toolCallId);
-        }
-
-        var requestIds = _permissionSessions
-            .Where(pair => string.Equals(pair.Value, sessionId, StringComparison.OrdinalIgnoreCase))
-            .Select(pair => pair.Key)
-            .ToList();
-
-        foreach (var requestId in requestIds)
-        {
-            _permissionSessions.Remove(requestId);
+            if (_sessions.TryGetValue(sessionId, out var session))
+            {
+                RemoveSession(session);
+            }
         }
     }
 
@@ -638,39 +826,11 @@ internal sealed class CopilotStateMachine
                session.IsActive;
     }
 
-    private SessionState ResolveSessionForToolCall(string toolCallId)
-    {
-        if (!string.IsNullOrEmpty(toolCallId) &&
-            _toolCallSessions.TryGetValue(toolCallId, out var sessionId) &&
-            _sessions.TryGetValue(sessionId, out var session) &&
-            session.IsActive)
-        {
-            return session;
-        }
-
-        return ResolveSingleActiveSession();
-    }
-
-    private SessionState ResolveSingleActiveSession()
-    {
-        SessionState onlySession = null;
-        foreach (var session in _sessions.Values)
-        {
-            if (!session.IsActive)
-            {
-                continue;
-            }
-
-            if (onlySession != null)
-            {
-                return null;
-            }
-
-            onlySession = session;
-        }
-
-        return onlySession;
-    }
+    private IReadOnlyList<string> GetActiveSessionIds()
+        => _sessions.Values
+            .Where(session => session.IsActive)
+            .Select(session => session.Id)
+            .ToList();
 
     private bool HasPendingWait(SessionState session, DateTimeOffset now)
         => HasPendingPermission(session, now) || HasPendingPlan(session, now) || HasWaitingQuestion(session);
@@ -686,6 +846,21 @@ internal sealed class CopilotStateMachine
 
     private static bool HasWaitingQuestion(SessionState session)
         => session.Questions.Any(question => question.IsWaiting && !question.IsCompleted);
+
+    private void EmitDiagnostic(string area, string message)
+    {
+        Diagnostic?.Invoke(this, new CopilotDiagnosticEventArgs(area, message));
+    }
+
+    private static string ShortId(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return "-";
+        }
+
+        return value.Length <= 8 ? value : value.Substring(0, 8);
+    }
 
     private sealed class SessionState
     {

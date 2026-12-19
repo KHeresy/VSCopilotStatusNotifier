@@ -22,7 +22,10 @@
 
   <ItemGroup>
     <Compile Include="CopilotEvent.cs" />
+    <Compile Include="CopilotEventAttribution.cs" />
     <Compile Include="CopilotEventParser.cs" />
+    <Compile Include="CopilotEventPhaseTracker.cs" />
+    <Compile Include="CopilotHistoryImporter.cs" />
     <Compile Include="CopilotNotificationPolicy.cs" />
     <Compile Include="CopilotObjectArraySettingsPrototype.cs" />
     <Compile Include="CopilotOutputMonitor.cs" />
