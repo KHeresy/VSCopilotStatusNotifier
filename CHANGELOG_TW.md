@@ -5,23 +5,27 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
-## [0.1.7]
+## [0.2.0] - 2026-12-19
 
 ### 新增
 
 - 多 session 追蹤：依明確 session ID、`eventId`／`parentId` 事件鏈與 tool/request 對應進行事件歸屬。
 - 隔離 `[restore] replaying` 的歷史重播、支援 session rewind 重置，以及缺少 `Send complete` 時的 send liveness 逾時收斂。
 - 每個 session 的終態通知獨立發出，避免失敗或取消的 session 抑制另一個 session 的完成通知。
+- 每個活動狀態的系統通知圖示改為以 Copilot Status Notifier 應用程式圖示為底圖，並在左下角疊上對應狀態徽章。
+- Toast helper 執行檔專用應用程式圖示。
 
 ### 變更
 
-- 將權限要求圖示改為黃色警告三角形，避免和錯誤狀態無法區別
-- 通知設定表格不再包含 Idle（閒置）列
+- 將權限要求圖示改為黃色警告三角形，避免和錯誤狀態無法區別。
+- 通知設定表格不再包含 Idle（閒置）列。
+- Windows 系統通知改用依 Visual Studio 設定檔固定的 AppUserModelID 與顯示名稱，避免擴充套件更新或重新安裝後產生重複通知來源，同時讓一般版與 Experimental Instance 各自獨立。
 
 ### 修正
 
 - 無法歸屬的事件會進入隔離（quarantine）並記錄診斷，不再在多個 active session 間被靜默忽略或猜測。
 - 前景終態確認改為逐筆清除已顯示逾時的 session，不再一次清除全部。
+- 修正 Toast helper 圖示的 VSIX 封裝路徑至 `Notifications\Assets`，讓通知來源名稱、圖示與狀態圖能正確顯示。
 
 ## [0.1.6] - 2026-12-19
 

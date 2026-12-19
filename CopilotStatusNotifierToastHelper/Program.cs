@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
@@ -9,12 +11,17 @@ namespace CopilotStatusNotifierToastHelper;
 
 internal static class Program
 {
+    private const string AppUserModelIdPrefix = "Heresy.CopilotStatusNotifier.Toast";
+    private const string NotificationDisplayName = "Copilot Status Notifier";
     private const string VisualStudioPathArgument = "visualStudioPath";
     private const string VisualStudioProcessIdArgument = "visualStudioProcessId";
     private const string VisualStudioWindowHandleArgument = "visualStudioWindowHandle";
     private const string VisualStudioTitleEnvironmentVariable = "COPILOT_STATUS_VS_TITLE";
     private const int ShowWindowRestore = 9;
     private static int _activationHandled;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string appUserModelId);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -38,12 +45,13 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        var manager = AppNotificationManager.Default;
-        manager.NotificationInvoked += OnNotificationInvoked;
-
         try
         {
-            manager.Register();
+            Marshal.ThrowExceptionForHR(SetCurrentProcessExplicitAppUserModelID(GetAppUserModelId()));
+
+            var manager = AppNotificationManager.Default;
+            manager.NotificationInvoked += OnNotificationInvoked;
+            RegisterNotifications(manager);
 
             var activatedArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
             if (activatedArgs.Kind == ExtendedActivationKind.AppNotification)
@@ -79,16 +87,24 @@ internal static class Program
                 return 1;
             }
 
-            var notification = new AppNotificationBuilder()
+            var builder = new AppNotificationBuilder()
                 .AddArgument(VisualStudioPathArgument, args[2])
                 .AddArgument(VisualStudioProcessIdArgument, args[3])
                 .AddArgument(VisualStudioWindowHandleArgument, args[4])
                 .AddText("Copilot Status Notifier")
                 .AddText(visualStudioTitle)
-                .AddText(message)
-                .BuildNotification();
+                .AddText(message);
 
-            manager.Show(notification);
+            var iconPath = GetIconPath(args[1]);
+            if (iconPath != null && File.Exists(iconPath))
+            {
+                builder.SetAppLogoOverride(
+                    new Uri(iconPath),
+                    AppNotificationImageCrop.Default,
+                    "Copilot status");
+            }
+
+            manager.Show(builder.BuildNotification());
             return 0;
         }
         catch (Exception exception)
@@ -195,6 +211,51 @@ internal static class Program
            IsWindow(windowHandle) &&
            GetWindowThreadProcessId(windowHandle, out var ownerProcessId) != 0 &&
            ownerProcessId == (uint)processId;
+
+    private static void RegisterNotifications(AppNotificationManager manager)
+    {
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "CopilotStatusNotifier.ico");
+        if (File.Exists(iconPath))
+        {
+            manager.Register(NotificationDisplayName, new Uri(iconPath));
+        }
+        else
+        {
+            manager.Register();
+        }
+    }
+
+    private static string GetAppUserModelId()
+    {
+        var executablePath = Environment.ProcessPath
+            ?? Path.Combine(AppContext.BaseDirectory, "CopilotStatusNotifierToastHelper.exe");
+        var extensionsDirectoryMarker = $"{Path.DirectorySeparatorChar}Extensions{Path.DirectorySeparatorChar}";
+        var markerIndex = executablePath.LastIndexOf(extensionsDirectoryMarker, StringComparison.OrdinalIgnoreCase);
+        var profilePath = markerIndex > 0
+            ? executablePath[..markerIndex]
+            : Path.GetDirectoryName(executablePath) ?? executablePath;
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(profilePath.ToUpperInvariant()));
+        var suffix = Convert.ToHexString(hash.AsSpan(0, 8)).ToLowerInvariant();
+        return $"{AppUserModelIdPrefix}.{suffix}";
+    }
+
+    private static string? GetIconPath(string activity)
+    {
+        var iconFileName = activity switch
+        {
+            "Busy" => "busy.png",
+            "WaitingForAnswer" => "ask.png",
+            "WaitingForPermission" => "request.png",
+            "Failed" => "error.png",
+            "Succeeded" => "successeded.png",
+            "Cancelled" => "canceled.png",
+            _ => null,
+        };
+
+        return iconFileName == null
+            ? null
+            : Path.Combine(AppContext.BaseDirectory, "Assets", iconFileName);
+    }
 
     private static string? GetMessage(string activity)
     {

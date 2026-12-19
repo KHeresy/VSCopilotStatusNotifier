@@ -5,18 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.7]
+## [0.2.0] - 2026-12-19
+
+### Added
+
+- Per-activity notification images that combine the Copilot Status Notifier app icon with a status badge overlaid in the lower-left corner.
+- Custom application icon for the toast helper executable.
 
 ### Changed
 
 - Multi-session tracking with event attribution by explicit session ID, `eventId`/`parentId` event chains, and tool/request mappings.
-- Changed the permission request icon to a yellow warning triangle that is no longer indistinguishable from the error state
-- The notification settings tables no longer include an Idle row
+- Changed the permission request icon to a yellow warning triangle that is no longer indistinguishable from the error state.
+- The notification settings tables no longer include an Idle row.
+- Windows system notifications now use a stable per-Visual Studio-profile app identity and display name, preventing duplicate notification sources after extension updates or reinstalls while keeping normal and Experimental instances separate.
 
 ### Fixed
 
 - Unattributable events are quarantined with diagnostics instead of being silently dropped or guessed across multiple active sessions.
 - Foreground terminal acknowledgement now clears expired terminal sessions individually rather than all at once.
+- Toast helper icons are packaged under `Notifications\Assets`, so notification source names, icons, and status images are displayed correctly.
 
 ## [0.1.6] - 2026-12-19
 

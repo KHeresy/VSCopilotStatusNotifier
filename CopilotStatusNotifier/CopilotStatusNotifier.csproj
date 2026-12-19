@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.VisualStudio.Sdk.Build">
   <PropertyGroup>
     <TargetFrameworks>vs18_12</TargetFrameworks>
-    <Version>0.1.7</Version>
-    <InformationalVersion>0.1.7</InformationalVersion>
+    <Version>0.2.0</Version>
+    <InformationalVersion>0.2.0</InformationalVersion>
     <ExtensionType>VSSDK+VisualStudio.Extensibility</ExtensionType>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -71,8 +71,10 @@
   <Target Name="PublishToastHelper" BeforeTargets="GetVsixSourceItems">
     <MSBuild Projects="..\CopilotStatusNotifierToastHelper\CopilotStatusNotifierToastHelper.csproj" Targets="Restore;Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true" RemoveProperties="TargetFramework;TargetFrameworks;TargetFrameworkIdentifier;TargetFrameworkVersion" />
     <ItemGroup>
-      <Content Include="..\CopilotStatusNotifierToastHelper\bin\$(Configuration)\net8.0-windows10.0.19041.0\win-x64\publish\**\*">
-        <Link>Notifications\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <_ToastHelperPublishFile Include="..\CopilotStatusNotifierToastHelper\bin\$(Configuration)\net8.0-windows10.0.19041.0\win-x64\publish\**\*" />
+      <Content Include="@(_ToastHelperPublishFile)">
+        <Link>Notifications\%(_ToastHelperPublishFile.RecursiveDir)%(_ToastHelperPublishFile.Filename)%(_ToastHelperPublishFile.Extension)</Link>
+        <VSIXSubPath>Notifications\%(_ToastHelperPublishFile.RecursiveDir)</VSIXSubPath>
         <IncludeInVSIX>true</IncludeInVSIX>
       </Content>
     </ItemGroup>
