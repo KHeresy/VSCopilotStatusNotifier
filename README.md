@@ -30,7 +30,7 @@ The defaults match the tables in **Tools > Options > Copilot Status Notifier**. 
 | Failed | Yes / Yes | No / Yes | Yes / Yes |
 
 Notes:
-- Taskbar icons: Working shows a busy icon, Waiting for an answer a question mark, Waiting for permission an orange warning triangle with an exclamation mark, Succeeded a green check mark, Cancelled a gray horizontal line, and Failed a red circular exclamation mark; Idle clears the icon.
+- Taskbar icons: Working shows a busy icon, Waiting for an answer a question mark, Waiting for permission a yellow warning triangle with an exclamation mark, Succeeded a green check mark, Cancelled a gray horizontal line, and Failed a red circular exclamation mark; Idle clears the icon.
 - Taskbar flash: continuous while waiting for an answer or permission, three flashes for other enabled states.
 
 Foreground terminal states are shown briefly (about one second); background terminal states remain until Visual Studio returns to the foreground.

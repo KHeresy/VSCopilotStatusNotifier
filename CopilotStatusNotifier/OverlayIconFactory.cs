@@ -57,7 +57,7 @@ internal sealed class OverlayIconFactory : IDisposable
         {
             CopilotActivity.Busy => Color.FromArgb(255, 0, 120, 212),
             CopilotActivity.WaitingForAnswer => Color.FromArgb(255, 135, 100, 184),
-            CopilotActivity.WaitingForPermission => Color.FromArgb(255, 202, 80, 16),
+            CopilotActivity.WaitingForPermission => Color.FromArgb(255, 255, 193, 7),
             CopilotActivity.Succeeded => Color.FromArgb(255, 16, 124, 16),
             CopilotActivity.Cancelled => Color.FromArgb(255, 121, 119, 117),
             CopilotActivity.Failed => Color.FromArgb(255, 209, 52, 56),
@@ -81,12 +81,15 @@ internal sealed class OverlayIconFactory : IDisposable
             }
         }
 
-        using var foregroundPen = new Pen(Color.White, 1.6f)
+        var foregroundColor = activity == CopilotActivity.WaitingForPermission
+            ? Color.FromArgb(255, 64, 44, 0)
+            : Color.White;
+        using var foregroundPen = new Pen(foregroundColor, 1.6f)
         {
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
         };
-        using var foregroundBrush = new SolidBrush(Color.White);
+        using var foregroundBrush = new SolidBrush(foregroundColor);
 
         switch (activity)
         {
