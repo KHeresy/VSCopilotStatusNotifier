@@ -38,6 +38,7 @@ internal enum CopilotEventKind
     SessionRewindTo,
     SnapshotRewindRemoved,
     RestoreTruncated,
+    ActivityObserved,
     Envelope,
 }
 

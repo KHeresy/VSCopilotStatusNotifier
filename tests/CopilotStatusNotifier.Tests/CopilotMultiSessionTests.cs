@@ -449,6 +449,26 @@ public sealed class CopilotMultiSessionTests
     }
 
     [TestMethod]
+    public void AssistantProgressEvents_RefreshSendLivenessLease()
+    {
+        var machine = new CopilotStateMachine(sendLivenessTimeout: TimeSpan.FromSeconds(10));
+
+        Process(machine, Start(Session1, Now));
+        Process(machine, Parse(
+            EnvelopeLine("model1", "root1", "ModelCallStartEvent (type=model.call_start)", ephemeral: true),
+            Now.AddSeconds(8)));
+        Process(machine, Parse(
+            EnvelopeLine("delta1", "model1", "AssistantReasoningDelta reasoningId=reasoning1 +\"progress\"", ephemeral: true),
+            Now.AddSeconds(16)));
+
+        machine.Tick(Now.AddSeconds(25), false);
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(25)).Activity);
+
+        machine.Tick(Now.AddSeconds(27), false);
+        Assert.AreEqual(CopilotActivity.Idle, machine.GetSnapshot(Now.AddSeconds(27)).Activity);
+    }
+
+    [TestMethod]
     public void AcknowledgeTerminal_AgeBasedClearsOnlyExpiredTerminalSessions()
     {
         var machine = new CopilotStateMachine();
