@@ -2,7 +2,7 @@
 
 [English](DEVELOPMENT.md) | [繁體中文](DEVELOPMENT_TW.md)
 
-Build, test, debugging, and Experimental Instance instructions for Copilot Status Notifier for Visual Studio. For installation and usage, see [README.md](README.md).
+Build, test, debugging, and Experimental Instance instructions for Copilot Status Notifier for Visual Studio. For installation and usage, see [README.md](../README.md).
 
 ## Prerequisites
 
@@ -123,4 +123,4 @@ If the ActivityLog shows an old DLL path or `CreateInstance failed` after reinst
 
 Taskbar overlays and flashing are subject to Windows taskbar behavior and may be less predictable when multiple Visual Studio windows are grouped. The current implementation and unit tests cover flashing policy; the latest flashing build has not yet been confirmed in a hands-on Experimental Instance test.
 
-See [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md) for design details and [TODO.md](TODO.md) for outstanding verification items, including overlapping-session behavior.
+See [CopilotStatusNotifier.md](../CopilotStatusNotifier/CopilotStatusNotifier.md) for design details and [TODO.md](../TODO.md) for outstanding verification items, including overlapping-session behavior.

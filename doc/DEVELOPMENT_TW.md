@@ -2,7 +2,7 @@
 
 [English](DEVELOPMENT.md) | [繁體中文](DEVELOPMENT_TW.md)
 
-Copilot Status Notifier for Visual Studio 的建置、測試、偵錯與實驗環境操作說明。安裝與使用方式請參閱 [README_TW.md](README_TW.md)。
+Copilot Status Notifier for Visual Studio 的建置、測試、偵錯與實驗環境操作說明。安裝與使用方式請參閱 [README_TW.md](../README_TW.md)。
 
 ## 系統需求
 
@@ -123,4 +123,4 @@ $vsixPath = (Resolve-Path .\CopilotStatusNotifier\bin\Release\vs18_12\CopilotSta
 
 工作列 Overlay 與閃爍效果會受 Windows 工作列行為影響；多個 Visual Studio 視窗群組在一起時，顯示位置可能較難預測。目前程式與單元測試已涵蓋閃爍政策，但最新閃爍版本尚未在 Visual Studio 實驗執行個體完成實機測試。
 
-設計細節請參閱 [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md)，尚未完成的驗證項目（包含多個重疊 session 行為）請參閱 [TODO.md](TODO.md)。
+設計細節請參閱 [CopilotStatusNotifier.md](../CopilotStatusNotifier/CopilotStatusNotifier.md)，尚未完成的驗證項目（包含多個重疊 session 行為）請參閱 [TODO.md](../TODO.md)。

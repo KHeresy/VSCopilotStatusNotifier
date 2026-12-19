@@ -8,13 +8,21 @@
 
 [繁體中文](README_TW.md)
 
-[![Visual Studio Marketplace](https://img.shields.io/visual-studio-marketplace/v/Heresy.CopilotStatusNotifier?label=Visual%20Studio%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=Heresy.CopilotStatusNotifier)
+[![Visual Studio Marketplace](https://vsmarketplacebadges.dev/version/Heresy.CopilotStatusNotifier.svg)](https://marketplace.visualstudio.com/items?itemName=Heresy.CopilotStatusNotifier)
 
 Copilot Status Notifier for Visual Studio is a Visual Studio extension (VSIX) that monitors the **GitHub Copilot** Output pane to recognize Copilot activity. Based on the user's settings, it notifies them by updating the taskbar button icon or sending Windows notifications, making it easier to multitask.
 
 Notification behavior for each state can be configured separately for when Visual Studio is in the foreground or background.
 
 ## Features
+
+### Status icons
+
+Each Copilot state shows a different badge on the Visual Studio taskbar icon:
+
+| Working | Waiting for an answer | Waiting for permission | Succeeded | Cancelled | Failed |
+|---|---|---|---|---|---|
+| ![Working](doc/images/busy.png) | ![Waiting for an answer](doc/images/ask.png) | ![Waiting for permission](doc/images/request.png) | ![Succeeded](doc/images/successeded.png) | ![Cancelled](doc/images/canceled.png) | ![Failed](doc/images/error.png) |
 
 ### Default notifications
 
@@ -56,7 +64,7 @@ Rows cannot be added, removed, or renamed. Changes take effect without restartin
 
 ### Diagnostics
 
-The extension writes diagnostics to the **Copilot Status Notifier** Output pane. To enable detailed logging, turn on **Debug information** in the extension options. See [DEVELOPMENT.md](DEVELOPMENT.md#debugging-and-diagnostics) for details.
+The extension writes diagnostics to the **Copilot Status Notifier** Output pane. To enable detailed logging, turn on **Debug information** in the extension options. See [DEVELOPMENT.md](doc/DEVELOPMENT.md#debugging-and-diagnostics) for details.
 
 ## Requirements
 
@@ -84,7 +92,7 @@ The extension starts automatically in Visual Studio. To view diagnostics, open *
 
 ## Development
 
-Build, test, debugging, and Experimental Instance instructions are in [DEVELOPMENT.md](DEVELOPMENT.md).
+Build, test, debugging, and Experimental Instance instructions are in [DEVELOPMENT.md](doc/DEVELOPMENT.md).
 
 ## Privacy and limitations
 

@@ -8,13 +8,21 @@
 
 [English version](README.md)
 
-[![Visual Studio Marketplace](https://img.shields.io/visual-studio-marketplace/v/Heresy.CopilotStatusNotifier?label=Visual%20Studio%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=Heresy.CopilotStatusNotifier)
+[![Visual Studio Marketplace](https://vsmarketplacebadges.dev/version/Heresy.CopilotStatusNotifier.svg)](https://marketplace.visualstudio.com/items?itemName=Heresy.CopilotStatusNotifier)
 
 Copilot Status Notifier for Visual Studio 是一個 Visual Studio 擴充套件（VSIX），會監看 **GitHub Copilot** Output 視窗中的輸出來辨識到 Copilot 的活動狀態，並根據使用者的設定透過修改工作列的圖示狀態、或發送系統通知來提醒使用者、方便多工時的操作。
 
 各狀態是否需要通知可以在選項中個別針對前景／背景來設定，保有有相當地彈性。
 
 ## 功能
+
+### 狀態圖示
+
+每種 Copilot 狀態會在 Visual Studio 的工作列圖示上顯示不同的標記：
+
+| 處理中 | 等待回答 | 等待權限核准 | 成功 | 已取消 | 失敗 |
+|---|---|---|---|---|---|
+| ![處理中](doc/images/busy.png) | ![等待回答](doc/images/ask.png) | ![等待權限核准](doc/images/request.png) | ![成功](doc/images/successeded.png) | ![已取消](doc/images/canceled.png) | ![失敗](doc/images/error.png) |
 
 ### 預設通知設定
 
@@ -56,7 +64,7 @@ Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背
 
 ### 診斷
 
-擴充套件會將診斷資訊寫入 **Copilot Status Notifier** Output 類別。若要啟用詳細記錄，請在擴充套件選項中開啟 **Debug information**。詳細說明請參閱 [DEVELOPMENT_TW.md](DEVELOPMENT_TW.md#偵錯與診斷)。
+擴充套件會將診斷資訊寫入 **Copilot Status Notifier** Output 類別。若要啟用詳細記錄，請在擴充套件選項中開啟 **Debug information**。詳細說明請參閱 [DEVELOPMENT_TW.md](doc/DEVELOPMENT_TW.md#偵錯與診斷)。
 
 ## 系統需求
 
@@ -84,7 +92,7 @@ CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix
 
 ## 開發
 
-建置、測試、偵錯與實驗環境操作說明請參閱 [DEVELOPMENT_TW.md](DEVELOPMENT_TW.md)。
+建置、測試、偵錯與實驗環境操作說明請參閱 [DEVELOPMENT_TW.md](doc/DEVELOPMENT_TW.md)。
 
 ## 隱私與限制
 
