@@ -14,7 +14,30 @@
     <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
     <CreateVsixContainer>true</CreateVsixContainer>
     <VsixDeployOnDebug>true</VsixDeployOnDebug>
+    <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
+  <ItemGroup>
+    <Content Remove="C:\Users\Heresy\.nuget\packages\microsoft.visualstudio.shell.styles\18.12.1603\contentFiles\any\net472\NativeMethods.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="CopilotEvent.cs" />
+    <Compile Include="CopilotEventParser.cs" />
+    <Compile Include="CopilotNotificationPolicy.cs" />
+    <Compile Include="CopilotObjectArraySettingsPrototype.cs" />
+    <Compile Include="CopilotOutputMonitor.cs" />
+    <Compile Include="CopilotStateMachine.cs" />
+    <Compile Include="CopilotStatusNotifierController.cs" />
+    <Compile Include="CopilotStatusNotifierLog.cs" />
+    <Compile Include="CopilotStatusNotifierPackage.cs" />
+    <Compile Include="CopilotToastNotificationController.cs" />
+    <Compile Include="NativeMethods.cs" />
+    <Compile Include="OverlayIconFactory.cs" />
+    <Compile Include="TaskbarAttentionController.cs" />
+    <Compile Include="TaskbarAttentionPolicy.cs" />
+    <Compile Include="TaskbarOverlayController.cs" />
+    <Compile Include="VisualStudioWindowProvider.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <Reference Include="PresentationCore" />
@@ -25,6 +48,10 @@
 
   <ItemGroup>
     <None Include="source.extension.vsixmanifest" />
+    <None Include=".vsextension\string-resources.json" />
+    <None Include=".vsextension\zh-Hant\string-resources.json" />
+    <None Include="CopilotStatusNotifier.md" />
+    <None Include="Assets\CopilotStatusNotifier.svg" />
     <Content Include="Assets\CopilotStatusNotifier.png">
       <IncludeInVSIX>true</IncludeInVSIX>
     </Content>
