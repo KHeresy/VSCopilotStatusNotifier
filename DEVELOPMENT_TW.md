@@ -1,0 +1,124 @@
+# 開發
+
+[English](DEVELOPMENT.md) | [繁體中文](DEVELOPMENT_TW.md)
+
+Copilot Status Notifier for Visual Studio 的建置、測試、偵錯與實驗環境操作說明。安裝與使用方式請參閱 [README_TW.md](README_TW.md)。
+
+## 系統需求
+
+- Windows 10 或更新版本
+- Visual Studio 2026，版本 18.12 或更新版本
+- Visual Studio SDK／MSBuild
+- GitHub Copilot 擴充套件及其 **GitHub Copilot** Output 類別（手動測試時需要）
+
+## 建置與測試
+
+在已安裝 Visual Studio SDK 的 Developer PowerShell 中執行以下命令建置方案：
+
+```powershell
+MSBuild.exe .\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:minimal /nologo
+```
+
+執行單元測試：
+
+```powershell
+vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\CopilotStatusNotifier.Tests.dll
+```
+
+建置完成後，VSIX 位於 `CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix`。
+
+## 專案結構
+
+- `CopilotStatusNotifier/` — 主要 VSIX 專案
+- `CopilotStatusNotifierToastHelper/` — Windows 系統通知 helper
+- `tests/CopilotStatusNotifier.Tests/` — 單元測試
+- `CopilotStatusNotifier/CopilotStatusNotifier.md` — 設計細節與驗證狀態
+- `TODO.md` — 尚未完成的驗證項目
+
+專案檔已逐一列出 `Compile` 項目（`EnableDefaultItems` 已停用）。新增 `.cs` 檔案時，請同時加入對應的 `.csproj`；SDK-style 專案不支援 `.csproj.filters`。
+
+## 架構
+
+```text
+GitHub Copilot Output pane
+        │
+        ▼
+RawLineReader ── offset / sequence / timestamp / sourceId
+        │
+        ▼
+PhaseTracker ── Live / Replay(scope=session) / Reload
+        │
+        ▼
+EventParserV2 ── eventId / parentId / sessionId? / kind / payload / origin
+        │
+        ▼
+AttributionResolver ◄── EventIndex（eventId、parentId、toolCallId、requestId）
+        │
+        ├── LiveRouter ──► SessionReducer（每個 session 一個）
+        │                        │
+        │                        ▼
+        │                  SessionRegistry
+        │                        │
+        │              ┌─────────┴─────────┐
+        │              ▼                   ▼
+        │       SnapshotProjector   NotificationCoordinator
+        │              │                   │
+        │              ▼                   ▼
+        │       Overlay / Flash        Toast
+        │
+        └── HistoryImporter（重播事件只建立歷史，不觸發通知）
+```
+
+此架構將事件解析、session 歸屬、狀態縮減與呈現分開。事件會依明確 session id、tool/request 對應及 `parentId` 事件鏈歸屬到 session；無法歸屬的事件先進入 quarantine，不會直接猜測。重播與 rewind 事件走獨立的歷史路徑，不影響即時狀態與通知。
+
+## 偵錯與診斷
+
+擴充套件會在 Visual Studio 的 Output 視窗新增 **Copilot Status Notifier** 類別，供查看診斷資訊。
+
+請開啟 **工具 > 選項 > Copilot Status Notifier**，切換最底下的 **Debug information**。此設定預設為關閉，變更後不需重新啟動 Visual Studio。
+
+- **關閉：** 僅記錄簡要的監看／來源狀態、活動狀態變更、通知結果與錯誤。
+- **開啟：** 另外記錄解析出的事件類型、實際通知設定與決策、工作列 API 請求、通知 helper 啟動資訊、目標 PID／HWND、組件內容與完整例外詳細資料。
+
+Copilot Output 事件格式並非文件化且穩定的公開 API。若 Visual Studio 或 GitHub Copilot 改變輸出格式，事件解析器可能需要更新。當來源不可用或被重設時，擴充套件會清除追蹤狀態，不會因為一段時間沒有新輸出就推定工作成功。
+
+## 在 Visual Studio 實驗環境測試
+
+Visual Studio 可以透過 `/RootSuffix` 來建立獨立的測試環境，詳細說明請參考[官方文件](https://learn.microsoft.com/zh-tw/visualstudio/extensibility/the-experimental-instance)。
+
+### 在實驗環境安裝
+
+以下範例會使用 `vswhere` 自動找出 Visual Studio 18 的安裝路徑，並將 VSIX 安裝到 `Exp` 實驗設定檔。若同時安裝多個 Visual Studio 18 版本，`-latest` 會選最新版，也可自行指定 `$vsInstall`。操作前先關閉所有 Exp 執行個體；一般 Visual Studio 執行個體不必關閉。
+
+```powershell
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vsInstall = & $vswhere -latest -products * -version "[18.0,19.0)" -requires Microsoft.Component.MSBuild -property installationPath
+$vsixPath = (Resolve-Path .\CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix).Path
+```
+
+若 Exp 中已安裝此擴充套件，請先解除安裝，再安裝新版：
+
+```powershell
+& "$vsInstall\Common7\IDE\VSIXInstaller.exe" /uninstall:Heresy.CopilotStatusNotifier /rootSuffix:Exp
+```
+
+接著安裝 VSIX：
+
+```powershell
+& "$vsInstall\Common7\IDE\VSIXInstaller.exe" /rootSuffix:Exp $vsixPath
+```
+
+### 啟動實驗環境
+
+```powershell
+& "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp /UpdateConfiguration
+& "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp
+```
+
+若重新安裝 VSIX 後 ActivityLog 出現舊 DLL 路徑或 `CreateInstance failed`，請先關閉所有 Exp 執行個體，執行 `devenv.exe /RootSuffix Exp /UpdateConfiguration` 後再啟動 Exp。Exp 的 ActivityLog 位於 `%APPDATA%\Microsoft\VisualStudio\18.0_<build>Exp\ActivityLog.xml`，已安裝的擴充套件位於 `%LOCALAPPDATA%\Microsoft\VisualStudio\18.0_<build>Exp\Extensions\`。
+
+## 驗證注意事項
+
+工作列 Overlay 與閃爍效果會受 Windows 工作列行為影響；多個 Visual Studio 視窗群組在一起時，顯示位置可能較難預測。目前程式與單元測試已涵蓋閃爍政策，但最新閃爍版本尚未在 Visual Studio 實驗執行個體完成實機測試。
+
+設計細節請參閱 [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md)，尚未完成的驗證項目（包含多個重疊 session 行為）請參閱 [TODO.md](TODO.md)。

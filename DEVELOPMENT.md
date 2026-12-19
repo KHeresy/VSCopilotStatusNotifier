@@ -1,0 +1,124 @@
+# Development
+
+[English](DEVELOPMENT.md) | [繁體中文](DEVELOPMENT_TW.md)
+
+Build, test, debugging, and Experimental Instance instructions for Copilot Status Notifier for Visual Studio. For installation and usage, see [README.md](README.md).
+
+## Prerequisites
+
+- Windows 10 or later
+- Visual Studio 2026, version 18.12 or later
+- Visual Studio SDK/MSBuild
+- GitHub Copilot extension and its **GitHub Copilot** Output pane (for manual testing)
+
+## Build and test
+
+From a Visual Studio Developer PowerShell with the Visual Studio SDK installed, build the solution:
+
+```powershell
+MSBuild.exe .\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:minimal /nologo
+```
+
+Run the unit tests:
+
+```powershell
+vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\CopilotStatusNotifier.Tests.dll
+```
+
+The build produces the VSIX at `CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix`.
+
+## Project layout
+
+- `CopilotStatusNotifier/` — main VSIX project
+- `CopilotStatusNotifierToastHelper/` — Windows toast notification helper
+- `tests/CopilotStatusNotifier.Tests/` — unit tests
+- `CopilotStatusNotifier/CopilotStatusNotifier.md` — design details and validation status
+- `TODO.md` — outstanding verification items
+
+The project files explicitly list their `Compile` items (`EnableDefaultItems` is disabled). When adding a `.cs` file, add it to the corresponding `.csproj` as well; SDK-style projects do not support `.csproj.filters`.
+
+## Architecture
+
+```text
+GitHub Copilot Output pane
+        │
+        ▼
+RawLineReader ── offset / sequence / timestamp / sourceId
+        │
+        ▼
+PhaseTracker ── Live / Replay(scope=session) / Reload
+        │
+        ▼
+EventParserV2 ── eventId / parentId / sessionId? / kind / payload / origin
+        │
+        ▼
+AttributionResolver ◄── EventIndex (eventId, parentId, toolCallId, requestId)
+        │
+        ├── LiveRouter ──► SessionReducer (one per session)
+        │                        │
+        │                        ▼
+        │                  SessionRegistry
+        │                        │
+        │              ┌─────────┴─────────┐
+        │              ▼                   ▼
+        │       SnapshotProjector   NotificationCoordinator
+        │              │                   │
+        │              ▼                   ▼
+        │       Overlay / Flash        Toast
+        │
+        └── HistoryImporter (replay events build history only; no notifications)
+```
+
+The architecture keeps event parsing, session attribution, state reduction, and presentation separate. Events are attributed to sessions using explicit session IDs, tool/request mappings, and the `parentId` event chain; unattributed events are quarantined instead of being guessed. Replay and rewind events follow a separate history path so they do not affect live state or notifications.
+
+## Debugging and diagnostics
+
+The extension adds a **Copilot Status Notifier** pane to Visual Studio's Output window for diagnostics.
+
+Open **Tools > Options > Copilot Status Notifier** and toggle **Debug information** (at the bottom of the page). The setting is off by default and takes effect without restarting Visual Studio.
+
+- **Off:** records concise monitor/source status, activity changes, notification results, and errors.
+- **On:** also records parsed event types, effective notification settings and decisions, taskbar API requests, toast-helper launch details, target PID/HWND, assembly context, and full exception details.
+
+The Copilot Output event format is not a documented, stable public API. Event parsing may need to be updated if Visual Studio or GitHub Copilot changes the format. When the source is unavailable or reset, the extension clears its tracked state rather than inferring success from silence.
+
+## Test in a Visual Studio Experimental Instance
+
+Visual Studio can create an isolated test environment using `/RootSuffix`. For details, see the [official documentation](https://learn.microsoft.com/en-us/visualstudio/extensibility/the-experimental-instance).
+
+### Install in the Experimental Instance
+
+The following example uses `vswhere` to locate Visual Studio 18 automatically and install the VSIX into the `Exp` experimental profile. If multiple Visual Studio 18 editions are installed, `-latest` selects the latest one; you can also set `$vsInstall` manually. Close all Exp instances before proceeding; regular Visual Studio instances can remain open.
+
+```powershell
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vsInstall = & $vswhere -latest -products * -version "[18.0,19.0)" -requires Microsoft.Component.MSBuild -property installationPath
+$vsixPath = (Resolve-Path .\CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix).Path
+```
+
+If this extension is already installed in Exp, uninstall it first:
+
+```powershell
+& "$vsInstall\Common7\IDE\VSIXInstaller.exe" /uninstall:Heresy.CopilotStatusNotifier /rootSuffix:Exp
+```
+
+Then install the VSIX:
+
+```powershell
+& "$vsInstall\Common7\IDE\VSIXInstaller.exe" /rootSuffix:Exp $vsixPath
+```
+
+### Start the Experimental Instance
+
+```powershell
+& "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp /UpdateConfiguration
+& "$vsInstall\Common7\IDE\devenv.exe" /RootSuffix Exp
+```
+
+If the ActivityLog shows an old DLL path or `CreateInstance failed` after reinstalling the VSIX, close all Exp instances and run `devenv.exe /RootSuffix Exp /UpdateConfiguration` before starting Exp again. The Exp ActivityLog is at `%APPDATA%\Microsoft\VisualStudio\18.0_<build>Exp\ActivityLog.xml` and installed extensions are under `%LOCALAPPDATA%\Microsoft\VisualStudio\18.0_<build>Exp\Extensions\`.
+
+## Validation notes
+
+Taskbar overlays and flashing are subject to Windows taskbar behavior and may be less predictable when multiple Visual Studio windows are grouped. The current implementation and unit tests cover flashing policy; the latest flashing build has not yet been confirmed in a hands-on Experimental Instance test.
+
+See [CopilotStatusNotifier.md](CopilotStatusNotifier/CopilotStatusNotifier.md) for design details and [TODO.md](TODO.md) for outstanding verification items, including overlapping-session behavior.
