@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json.schemastore.org/vsix-publish",
+  "categories": [ "Other" ],
+  "identity": {
+    "internalName": "Heresy.CopilotStatusNotifier"
+  },
+  "overview": "marketplace-overview.md",
+  "priceCategory": "free",
+  "publisher": "Heresy",
+  "private": false,
+  "qna": false,
+  "repo": "https://github.com/KHeresy/VSCopilotStatusNotifier"
+}
