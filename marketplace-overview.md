@@ -1,18 +1,14 @@
-# Copilot Status Notifier for Visual Studio
+A Visual Studio extension (VSIX) that monitors the **GitHub Copilot** Output pane to recognize Copilot activity. Based on the user's settings, it notifies them by updating the taskbar button icon or sending Windows notifications, making it easier to multitask.
 
-Copilot Status Notifier monitors the GitHub Copilot Output pane in Visual Studio and helps you keep track of Copilot activity while multitasking. It can show status badges on the Visual Studio taskbar button and send Windows notifications, with separate notification settings for foreground and background use.
+![busy](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/busy.png) ![ask](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/ask.png) ![request](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/request.png) ![Succeeded](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/successeded.png) ![Cancelled](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/canceled.png) ![Failed](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/error.png)
 
-## Features
+See Detail: https://github.com/KHeresy/VSCopilotStatusNotifier
 
-- Recognizes Copilot work, answer and permission requests, and completion states.
-- Shows taskbar status icons and can flash the taskbar button.
-- Sends configurable Windows notifications.
-- Includes multi-session tracking and diagnostic logging.
+---
 
-## Requirements
+一個 Visual Studio 擴充套件（VSIX），會監看 **GitHub Copilot** Output 視窗中的輸出來辨識到 Copilot 的活動狀態，並根據使用者的設定透過修改工作列的圖示狀態、或發送系統通知來提醒使用者、方便多工時的操作。
 
-- Windows 10 or later
-- Visual Studio 2026, version 18.12 or later
-- The GitHub Copilot extension and its GitHub Copilot Output pane
 
-For installation details, configuration, and source code, visit the [GitHub repository](https://github.com/KHeresy/VSCopilotStatusNotifier).
+![busy](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/busy.png) ![ask](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/ask.png) ![request](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/request.png) ![Succeeded](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/successeded.png) ![Cancelled](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/canceled.png) ![Failed](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/dev/doc/images/error.png)
+
+詳細說明： https://github.com/KHeresy/VSCopilotStatusNotifier

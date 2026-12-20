@@ -124,26 +124,13 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: read
+      id-token: write
 
     steps:
       - name: Check out release tag
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.release.tag_name }}
-
-      - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 8.0.x
-
-      - name: Set up MSBuild
-        uses: microsoft/setup-msbuild@v3
-
-      - name: Build solution
-        run: MSBuild.exe .\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:minimal /nologo
-
-      - name: Run unit tests
-        run: dotnet test .\tests\CopilotStatusNotifier.Tests\CopilotStatusNotifier.Tests.csproj --configuration Release --no-restore --verbosity minimal
 
       - name: Download VSIX from published release
         shell: pwsh
@@ -165,31 +152,77 @@ jobs:
       - name: Publish to Visual Studio Marketplace
         shell: pwsh
         env:
-          AZURE_DEVOPS_TOKEN: ${{ secrets.AzureDevOpsToken }}
+          PUBLISHER_NAME: Heresy
+          # 18.13.1091 rejects every upload with VsixPub0029 / VS30063, so pin the last
+          # known-good VsixPublisher and do the OIDC token exchange ourselves.
+          VSIX_PUBLISHER_VERSION: 18.12.1606
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:AZURE_DEVOPS_TOKEN)) {
-            throw 'The AzureDevOpsToken repository secret is required to publish a release.'
-          }
+          $ErrorActionPreference = 'Stop'
 
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $vsixPublisher = $null
-          if (Test-Path $vswhere) {
-            $vsixPublisher = & $vswhere -latest -products '*' -find 'VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe' | Select-Object -First 1
+          # GitHub Actions OIDC token for the Marketplace audience.
+          $oidc = Invoke-RestMethod -Method Get `
+            -Uri "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=marketplace.visualstudio.com" `
+            -Headers @{ Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN"; Accept = 'application/json' }
+
+          # Exchange the OIDC token for a short-lived Marketplace credential (same contract as vsce).
+          $exchange = Invoke-RestMethod -Method Post `
+            -Uri 'https://marketplace.visualstudio.com/_apis/gallery/token?api-version=7.2-preview.1' `
+            -Headers @{ Authorization = "FederatedToken $($oidc.value)"; Accept = 'application/json' } `
+            -ContentType 'application/json' `
+            -Body (@{ publisherName = $env:PUBLISHER_NAME } | ConvertTo-Json)
+          if (-not $exchange.credential) {
+            throw 'The Marketplace OIDC token exchange did not return a credential.'
           }
-          if (-not $vsixPublisher -or -not (Test-Path $vsixPublisher)) {
-            $buildTools = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.vssdk.buildtools'
-            $vsixPublisher = Get-ChildItem $buildTools -Filter VsixPublisher.exe -Recurse -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -match '\\tools\\VSSDK\\bin\\VsixPublisher\.exe$' } |
-              Select-Object -First 1 -ExpandProperty FullName
+          Write-Host "::add-mask::$($exchange.credential)"
+
+          # VsixPublisher -oidc is broken in 18.13.1091, so download the pinned build.
+          $version = $env:VSIX_PUBLISHER_VERSION
+          $zip = Join-Path $env:RUNNER_TEMP "microsoft.vssdk.buildtools.$version.zip"
+          Invoke-WebRequest `
+            -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$version/microsoft.vssdk.buildtools.$version.nupkg" `
+            -OutFile $zip
+          $dest = Join-Path $env:RUNNER_TEMP "vssdk-buildtools-$version"
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          $vsixPublisher = Join-Path $dest 'tools\vssdk\bin\VsixPublisher.exe'
+          if (-not (Test-Path $vsixPublisher)) {
+            throw "Could not find VsixPublisher.exe in Microsoft.VSSDK.BuildTools $version."
           }
-          if (-not $vsixPublisher -or -not (Test-Path $vsixPublisher)) {
-            throw 'Could not find VsixPublisher.exe in Visual Studio or the restored VSSDK BuildTools package.'
+          Write-Host "Using $vsixPublisher ($((Get-Item $vsixPublisher).VersionInfo.FileVersion))"
+
+          # 18.12.1606 ships MSAL 4.87 but VsixPublisher.exe references 4.85.2 and its .config
+          # has no binding redirect for it, so add one (otherwise VsixPub0031 assembly error).
+          $msalPath = Join-Path (Split-Path $vsixPublisher -Parent) 'lib\Microsoft.Identity.Client.dll'
+          $msalVersion = [System.Reflection.AssemblyName]::GetAssemblyName($msalPath).Version.ToString()
+          $configPath = "$vsixPublisher.config"
+          $config = [xml](Get-Content -LiteralPath $configPath -Raw)
+          $asmNs = 'urn:schemas-microsoft-com:asm.v1'
+          $nsm = [System.Xml.XmlNamespaceManager]::new($config.NameTable)
+          $nsm.AddNamespace('asm', $asmNs)
+          $dependent = $config.SelectSingleNode("/configuration/runtime/asm:assemblyBinding/asm:dependentAssembly[asm:assemblyIdentity/@name='Microsoft.Identity.Client']", $nsm)
+          if (-not $dependent) {
+            $dependent = $config.CreateElement('dependentAssembly', $asmNs)
+            $identity = $config.CreateElement('assemblyIdentity', $asmNs)
+            $identity.SetAttribute('name', 'Microsoft.Identity.Client')
+            $identity.SetAttribute('publicKeyToken', '0a613f4dd989e8ae')
+            $identity.SetAttribute('culture', 'neutral')
+            [void]$dependent.AppendChild($identity)
+            $binding = $config.SelectSingleNode('/configuration/runtime/asm:assemblyBinding', $nsm)
+            [void]$binding.AppendChild($dependent)
           }
+          $redirect = $dependent.SelectSingleNode('asm:bindingRedirect', $nsm)
+          if (-not $redirect) {
+            $redirect = $config.CreateElement('bindingRedirect', $asmNs)
+            [void]$dependent.AppendChild($redirect)
+          }
+          $redirect.SetAttribute('oldVersion', "0.0.0.0-$msalVersion")
+          $redirect.SetAttribute('newVersion', $msalVersion)
+          $config.Save($configPath)
+          Write-Host "Configured Microsoft.Identity.Client binding redirect to $msalVersion"
 
           & $vsixPublisher publish `
             -payload '.\release-assets\CopilotStatusNotifier.vsix' `
             -publishManifest '.\vs-publish.json' `
-            -personalAccessToken $env:AZURE_DEVOPS_TOKEN
+            -personalAccessToken $exchange.credential
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }

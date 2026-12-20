@@ -27,7 +27,7 @@ vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\Copilot
 
 The build produces the VSIX at `CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix`.
 
-The GitHub Actions workflow at `.github/workflows/build.yml` builds and tests the solution on pushes and pull requests. It also supports manual runs and uploads the VSIX as a workflow artifact. Pushing a tag in the exact `vMAJOR.MINOR.PATCH` format (for example, `v1.2.3`) sets the VSIX version from the tag and creates a draft GitHub Release with the VSIX attached after the build and tests pass. Review the draft and publish it when ready; only then does the workflow publish that release asset to the Visual Studio Marketplace. Configure the repository secret `AzureDevOpsToken` with a Marketplace publishing PAT that has access to the `Heresy` publisher. Use a new version for each release.
+The GitHub Actions workflow at `.github/workflows/build.yml` builds and tests the solution on pushes and pull requests. It also supports manual runs and uploads the VSIX as a workflow artifact. Pushing a tag in the exact `vMAJOR.MINOR.PATCH` format (for example, `v1.2.3`) sets the VSIX version from the tag and creates a draft GitHub Release with the VSIX attached after the build and tests pass. Review the draft and publish it when ready; only then does the workflow publish that release asset to the Visual Studio Marketplace using GitHub OIDC trusted publishing. Configure the `Heresy` publisher's trusted publishing policy to authorize this repository and `.github/workflows/build.yml`; no Marketplace PAT secret is needed. Use a new version for each release.
 
 ## Project layout
 
