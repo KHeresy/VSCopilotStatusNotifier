@@ -237,6 +237,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         if (response.Result != SettingsWriteResponse.ResultCode.Success)
         {
+            await _jtf.SwitchToMainThreadAsync();
             OnSettingsMigrationFailed($"Settings write returned {response.Result}.");
             return;
         }
