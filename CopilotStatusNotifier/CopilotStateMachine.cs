@@ -76,7 +76,7 @@ internal sealed class CopilotStateMachine
     private static readonly TimeSpan DefaultErrorConfirmationDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultAbortConfirmationDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultStaleSessionTimeout = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan DefaultSendLivenessTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan DefaultSendLivenessTimeout = TimeSpan.FromMinutes(10);
 
     private readonly Dictionary<string, SessionState> _sessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly CopilotAttributionResolver _resolver = new();

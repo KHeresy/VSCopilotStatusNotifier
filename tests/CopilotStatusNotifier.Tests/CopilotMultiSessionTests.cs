@@ -414,6 +414,30 @@ public sealed class CopilotMultiSessionTests
     }
 
     [TestMethod]
+    public void MissingSendComplete_DefaultLivenessIsTenMinutesWithoutTerminal()
+    {
+        var machine = new CopilotStateMachine();
+        var diagnostics = CaptureDiagnostics(machine);
+        var terminals = CaptureTerminals(machine);
+
+        Process(machine, Start(Session1, Now));
+        var justBeforeTimeout = Now.AddMinutes(10) - TimeSpan.FromSeconds(1);
+        machine.Tick(justBeforeTimeout, false);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(justBeforeTimeout).Activity);
+        Assert.AreEqual(1, machine.GetSnapshot(justBeforeTimeout).ActiveSessionCount);
+
+        var timeout = Now.AddMinutes(10);
+        machine.Tick(timeout, false);
+
+        Assert.AreEqual(CopilotActivity.Idle, machine.GetSnapshot(timeout).Activity);
+        Assert.AreEqual(0, terminals.Count);
+        Assert.IsTrue(diagnostics.Any(diagnostic =>
+            diagnostic.Area == "SessionExpired" &&
+            diagnostic.Message.Contains("send liveness timeout")));
+    }
+
+    [TestMethod]
     public void MissingSendComplete_ConvergesByShortLivenessWithoutTerminal()
     {
         var machine = new CopilotStateMachine(sendLivenessTimeout: TimeSpan.FromSeconds(10));
@@ -553,8 +577,8 @@ public sealed class CopilotMultiSessionTests
         Assert.AreEqual(CopilotTerminalOutcome.Cancelled, terminals[0].Outcome);
         Assert.AreEqual(CopilotTerminalOutcome.Succeeded, terminals[terminals.Count - 1].Outcome);
 
-        machine.Tick(Now.AddMinutes(2), false);
-        var snapshot = machine.GetSnapshot(Now.AddMinutes(2));
+        machine.Tick(Now.AddMinutes(11), false);
+        var snapshot = machine.GetSnapshot(Now.AddMinutes(11));
         Assert.AreEqual(CopilotActivity.Succeeded, snapshot.Activity);
         Assert.AreEqual(0, snapshot.ActiveSessionCount);
         Assert.IsTrue(terminals.All(terminal => terminal.SessionId == Session1));
