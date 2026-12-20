@@ -383,6 +383,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         var isForegroundNow = IsVisualStudioForeground();
         _foregroundForCompletion = _wasForeground && isForegroundNow;
 
+        _stateMachine.BeginPoll();
         _monitor.Poll();
         _stateMachine.Tick(now, _foregroundForCompletion);
 

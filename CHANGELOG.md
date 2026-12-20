@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Waiting for permission now requires a pending permission or plan request to survive two additional output polls as well as the 500 ms minimum delay, preventing auto-approved requests split across poll batches from falsely showing the waiting overlay, flashing the taskbar, or sending a notification.
+
 ## [0.2.1] - 2026-12-20
 
 ### Fixed

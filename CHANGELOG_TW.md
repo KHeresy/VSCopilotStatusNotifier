@@ -5,6 +5,12 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [Unreleased]
+
+### 修正
+
+- Waiting for permission 現在要求待處理的權限或計畫請求在入庫後再撐過兩次輸出輪詢，且同時滿足 500 ms 時間下限，避免自動核准的請求因跨輪詢批次而被誤判，進而誤顯示等待 Overlay、閃爍工作列或送出通知。
+
 ## [0.2.1] - 2026-12-20
 
 ### 修正

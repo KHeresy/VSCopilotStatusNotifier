@@ -70,7 +70,8 @@ internal sealed class CopilotDiagnosticEventArgs : EventArgs
 
 internal sealed class CopilotStateMachine
 {
-    private static readonly TimeSpan DefaultPermissionGracePeriod = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan DefaultPermissionGracePeriod = TimeSpan.FromMilliseconds(500);
+    private const int DefaultPermissionConfirmationPolls = 2;
     private static readonly TimeSpan DefaultIdleWithoutCompletionTimeout = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan DefaultErrorConfirmationDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultAbortConfirmationDelay = TimeSpan.FromSeconds(2);
@@ -82,11 +83,13 @@ internal sealed class CopilotStateMachine
     private readonly CopilotEventPhaseTracker _phase = new();
     private readonly CopilotHistoryImporter _history = new();
     private readonly TimeSpan _permissionGracePeriod;
+    private readonly int _permissionConfirmationPolls;
     private readonly TimeSpan _idleWithoutCompletionTimeout;
     private readonly TimeSpan _errorConfirmationDelay;
     private readonly TimeSpan _abortConfirmationDelay;
     private readonly TimeSpan _staleSessionTimeout;
     private readonly TimeSpan _sendLivenessTimeout;
+    private long _pollSequence;
 
     public CopilotStateMachine(
         TimeSpan? permissionGracePeriod = null,
@@ -94,9 +97,11 @@ internal sealed class CopilotStateMachine
         TimeSpan? errorConfirmationDelay = null,
         TimeSpan? abortConfirmationDelay = null,
         TimeSpan? staleSessionTimeout = null,
-        TimeSpan? sendLivenessTimeout = null)
+        TimeSpan? sendLivenessTimeout = null,
+        int? permissionConfirmationPolls = null)
     {
         _permissionGracePeriod = permissionGracePeriod ?? DefaultPermissionGracePeriod;
+        _permissionConfirmationPolls = Math.Max(0, permissionConfirmationPolls ?? DefaultPermissionConfirmationPolls);
         _idleWithoutCompletionTimeout = idleWithoutCompletionTimeout ?? DefaultIdleWithoutCompletionTimeout;
         _errorConfirmationDelay = errorConfirmationDelay ?? DefaultErrorConfirmationDelay;
         _abortConfirmationDelay = abortConfirmationDelay ?? DefaultAbortConfirmationDelay;
@@ -111,6 +116,11 @@ internal sealed class CopilotStateMachine
     public int QuarantinedEventCount { get; private set; }
     public int HistoryImportedEventCount => _history.TotalImported;
     public int ReplayImportedEventCount { get; private set; }
+
+    public void BeginPoll()
+    {
+        _pollSequence++;
+    }
 
     public void Process(CopilotEvent copilotEvent, bool isForeground)
     {
@@ -313,7 +323,7 @@ internal sealed class CopilotStateMachine
             }
 
             if (session.IdleSince.HasValue &&
-                !HasPendingWait(session, now) &&
+                !HasPendingWait(session) &&
                 now - session.IdleSince.Value >= _idleWithoutCompletionTimeout)
             {
                 EmitDiagnostic(
@@ -323,7 +333,7 @@ internal sealed class CopilotStateMachine
                 continue;
             }
 
-            if (!HasPendingWait(session, now) &&
+            if (!HasPendingWait(session) &&
                 now - session.LastActivity >= _sendLivenessTimeout)
             {
                 EmitDiagnostic(
@@ -333,7 +343,7 @@ internal sealed class CopilotStateMachine
                 continue;
             }
 
-            if (!HasPendingWait(session, now) && now - session.LastActivity >= _staleSessionTimeout)
+            if (!HasPendingWait(session) && now - session.LastActivity >= _staleSessionTimeout)
             {
                 EmitDiagnostic("SessionExpired", $"session={ShortId(session.Id)}; reason=stale");
                 RemoveSession(session);
@@ -348,7 +358,7 @@ internal sealed class CopilotStateMachine
         {
             var activity = CopilotActivity.Busy;
 
-            if (activeSessions.Any(session => HasPendingPermission(session, now) || HasPendingPlan(session, now)))
+            if (activeSessions.Any(session => IsWaitingForPermission(session, now)))
             {
                 activity = CopilotActivity.WaitingForPermission;
             }
@@ -662,7 +672,8 @@ internal sealed class CopilotStateMachine
 
         session.Permissions[copilotEvent.RequestId] = new PendingPermission(
             copilotEvent.RequestId,
-            copilotEvent.Timestamp);
+            copilotEvent.Timestamp,
+            _pollSequence);
         session.LastActivity = copilotEvent.Timestamp;
         session.IdleSince = null;
         session.ErrorPending = false;
@@ -700,6 +711,7 @@ internal sealed class CopilotStateMachine
 
         session.PlanPending = true;
         session.PlanRequestedAt = copilotEvent.Timestamp;
+        session.PlanRequestedPoll = _pollSequence;
         session.LastActivity = copilotEvent.Timestamp;
         session.IdleSince = null;
         session.ErrorPending = false;
@@ -715,6 +727,7 @@ internal sealed class CopilotStateMachine
         }
 
         session.PlanPending = false;
+        session.PlanRequestedPoll = 0;
         session.PlanRequestedAt = null;
         session.LastActivity = copilotEvent.Timestamp;
         session.IdleSince = null;
@@ -801,6 +814,8 @@ internal sealed class CopilotStateMachine
         session.ErrorPending = false;
         session.AbortPendingSince = null;
         session.PlanPending = false;
+        session.PlanRequestedAt = null;
+        session.PlanRequestedPoll = 0;
         session.Permissions.Clear();
         session.Questions.Clear();
         _resolver.Index.RemoveSessionMappings(session.Id);
@@ -846,17 +861,19 @@ internal sealed class CopilotStateMachine
             .Select(session => session.Id)
             .ToList();
 
-    private bool HasPendingWait(SessionState session, DateTimeOffset now)
-        => HasPendingPermission(session, now) || HasPendingPlan(session, now) || HasWaitingQuestion(session);
+    private bool HasPendingWait(SessionState session)
+        => session.Permissions.Count > 0 || session.PlanPending || HasWaitingQuestion(session);
 
-    private bool HasPendingPermission(SessionState session, DateTimeOffset now)
+    private bool IsWaitingForPermission(SessionState session, DateTimeOffset now)
         => session.Permissions.Values.Any(
-            permission => now - permission.RequestedAt >= _permissionGracePeriod);
+               permission => IsPermissionConfirmed(permission.RequestedAt, permission.CreatedPoll, now)) ||
+           (session.PlanPending &&
+            session.PlanRequestedAt.HasValue &&
+            IsPermissionConfirmed(session.PlanRequestedAt.Value, session.PlanRequestedPoll, now));
 
-    private bool HasPendingPlan(SessionState session, DateTimeOffset now)
-        => session.PlanPending &&
-           session.PlanRequestedAt.HasValue &&
-           now - session.PlanRequestedAt.Value >= _permissionGracePeriod;
+    private bool IsPermissionConfirmed(DateTimeOffset requestedAt, long createdPoll, DateTimeOffset now)
+        => _pollSequence - createdPoll >= _permissionConfirmationPolls &&
+           now - requestedAt >= _permissionGracePeriod;
 
     private static bool HasWaitingQuestion(SessionState session)
         => session.Questions.Any(question => question.IsWaiting && !question.IsCompleted);
@@ -899,6 +916,7 @@ internal sealed class CopilotStateMachine
         public DateTimeOffset? AbortPendingSince { get; set; }
         public bool PlanPending { get; set; }
         public DateTimeOffset? PlanRequestedAt { get; set; }
+        public long PlanRequestedPoll { get; set; }
         public HashSet<string> ToolCalls { get; } = new(StringComparer.OrdinalIgnoreCase);
         public List<PendingQuestion> Questions { get; } = new();
         public Dictionary<string, PendingPermission> Permissions { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -919,13 +937,15 @@ internal sealed class CopilotStateMachine
 
     private sealed class PendingPermission
     {
-        public PendingPermission(string requestId, DateTimeOffset requestedAt)
+        public PendingPermission(string requestId, DateTimeOffset requestedAt, long createdPoll)
         {
             RequestId = requestId;
             RequestedAt = requestedAt;
+            CreatedPoll = createdPoll;
         }
 
         public string RequestId { get; }
         public DateTimeOffset RequestedAt { get; }
+        public long CreatedPoll { get; }
     }
 }
