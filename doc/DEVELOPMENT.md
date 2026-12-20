@@ -27,6 +27,8 @@ vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\Copilot
 
 The build produces the VSIX at `CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix`.
 
+The GitHub Actions workflow at `.github/workflows/build.yml` builds and tests the solution on pushes and pull requests. It also supports manual runs and uploads the VSIX as a workflow artifact.
+
 ## Project layout
 
 - `CopilotStatusNotifier/` — main VSIX project

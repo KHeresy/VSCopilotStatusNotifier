@@ -27,6 +27,8 @@ vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\Copilot
 
 建置完成後，VSIX 位於 `CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix`。
 
+GitHub Actions 流程位於 `.github/workflows/build.yml`，會在推送與 Pull Request 時建置並測試方案，也支援手動執行，並將 VSIX 上傳為 workflow artifact。
+
 ## 專案結構
 
 - `CopilotStatusNotifier/` — 主要 VSIX 專案
