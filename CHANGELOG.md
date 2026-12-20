@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-20
+
+### Fixed
+
+- Active Copilot sessions now refresh the send liveness timeout when attributable model-call, assistant-turn, reasoning, or message progress events are observed, preventing the Busy taskbar icon from clearing during ongoing work.
+- Copilot output events are now parsed whether or not they include an `HH:mm:ss:fff` timestamp prefix, preventing timestamped output from being ignored and the taskbar icon from failing to appear.
+- Clicking a system notification now activates Visual Studio after extension updates or reinstalls; the toast helper recreates its COM activator registration when its executable path changes instead of reusing a cached registration pointing at the previous extension folder.
+- The toast helper now runs as a Windows GUI executable, preventing a console window from appearing when showing or activating notifications.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

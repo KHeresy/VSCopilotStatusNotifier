@@ -7,6 +7,10 @@ internal sealed class CopilotEventParser
     private const string GuidPattern = @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
     private const RegexOptions Options = RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
+    private static readonly Regex TimestampPrefixRegex = new(
+        @"^\d{2}:\d{2}:\d{2}:\d{3}\s+",
+        Options);
+
     private static readonly Regex SessionOpenedRegex = new(
         @"^\[CliBackend Information\] \[session-open\] session=(" + GuidPattern + @")\b",
         Options);
@@ -148,6 +152,12 @@ internal sealed class CopilotEventParser
         if (string.IsNullOrEmpty(line))
         {
             return null;
+        }
+
+        var timestampPrefix = TimestampPrefixRegex.Match(line);
+        if (timestampPrefix.Success)
+        {
+            line = line.Substring(timestampPrefix.Length);
         }
 
         Match match;
@@ -326,6 +336,11 @@ internal sealed class CopilotEventParser
             return Enrich(CopilotEvent.Simple(CopilotEventKind.AssistantIdle, timestamp));
         }
 
+        if (envelope != null && IsProgressEvent(envelope.EventName))
+        {
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.ActivityObserved, timestamp));
+        }
+
         if (envelope != null)
         {
             return Enrich(CopilotEvent.ForEnvelope(timestamp));
@@ -333,6 +348,16 @@ internal sealed class CopilotEventParser
 
         return null;
     }
+
+    private static bool IsProgressEvent(string eventName)
+        => eventName is "ModelCallStartEvent" or
+            "ModelCallFinishedEvent" or
+            "AssistantTurnStart" or
+            "AssistantTurnEnd" or
+            "AssistantReasoningDelta" or
+            "AssistantMessageStart" or
+            "AssistantMessageDelta" or
+            "AssistantMessage(WHOLE)";
 
     private static EnvelopeInfo ParseEnvelope(string line)
     {

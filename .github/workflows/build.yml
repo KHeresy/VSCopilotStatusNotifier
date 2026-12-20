@@ -1,15 +1,18 @@
-name: Build
+name: Build and release
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.event_name != 'release'
     runs-on: windows-latest
 
     steps:
@@ -73,8 +76,93 @@ jobs:
           path: .\CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix
           if-no-files-found: error
 
+  create-draft-release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Download built VSIX
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download $env:GITHUB_RUN_ID --name CopilotStatusNotifier-vsix --dir .\release-assets
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Create or update draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $vsix = (Resolve-Path .\release-assets\CopilotStatusNotifier.vsix).Path
+          $isDraft = gh release view $tag --json isDraft --jq '.isDraft' 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            if ($isDraft -ne 'true') {
+              throw "Release $tag already exists and is published; refusing to replace it."
+            }
+            gh release upload $tag $vsix --clobber
+          }
+          else {
+            gh release create $tag $vsix --draft --verify-tag --title $tag --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+  publish-marketplace:
+    if: github.event_name == 'release' && github.event.action == 'published'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Build solution
+        run: MSBuild.exe .\CopilotStatusNotifier.slnx /restore /p:Configuration=Release /v:minimal /nologo
+
+      - name: Run unit tests
+        run: dotnet test .\tests\CopilotStatusNotifier.Tests\CopilotStatusNotifier.Tests.csproj --configuration Release --no-restore --verbosity minimal
+
+      - name: Download VSIX from published release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw "Release tags must use the vMAJOR.MINOR.PATCH format. Received: $env:RELEASE_TAG"
+          }
+          gh release download $env:RELEASE_TAG --pattern CopilotStatusNotifier.vsix --dir .\release-assets
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          if (-not (Test-Path .\release-assets\CopilotStatusNotifier.vsix)) {
+            throw 'The published GitHub Release does not contain CopilotStatusNotifier.vsix.'
+          }
+
       - name: Publish to Visual Studio Marketplace
-        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           AZURE_DEVOPS_TOKEN: ${{ secrets.AzureDevOpsToken }}
@@ -99,7 +187,7 @@ jobs:
           }
 
           & $vsixPublisher publish `
-            -payload '.\CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix' `
+            -payload '.\release-assets\CopilotStatusNotifier.vsix' `
             -publishManifest '.\vs-publish.json' `
             -personalAccessToken $env:AZURE_DEVOPS_TOKEN
           if ($LASTEXITCODE -ne 0) {

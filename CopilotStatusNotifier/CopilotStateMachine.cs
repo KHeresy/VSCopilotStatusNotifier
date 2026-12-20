@@ -222,6 +222,9 @@ internal sealed class CopilotStateMachine
             case CopilotEventKind.SessionStart:
             case CopilotEventKind.Envelope:
                 return;
+            case CopilotEventKind.ActivityObserved:
+                HandleActivityObserved(resolvedEvent);
+                return;
             case CopilotEventKind.SessionRewind:
                 HandleSessionRewind(resolvedEvent);
                 return;
@@ -766,6 +769,17 @@ internal sealed class CopilotStateMachine
 
         session.IdleSince = copilotEvent.Timestamp;
         session.LastActivity = copilotEvent.Timestamp;
+    }
+
+    private void HandleActivityObserved(CopilotEvent copilotEvent)
+    {
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
+        {
+            return;
+        }
+
+        session.LastActivity = copilotEvent.Timestamp;
+        session.IdleSince = null;
     }
 
     private void FinalizeSession(

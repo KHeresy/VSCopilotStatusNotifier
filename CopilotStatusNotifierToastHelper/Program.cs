@@ -1,8 +1,11 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.UI.Dispatching;
+using Microsoft.Win32;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
@@ -17,8 +20,32 @@ internal static class Program
     private const string VisualStudioProcessIdArgument = "visualStudioProcessId";
     private const string VisualStudioWindowHandleArgument = "visualStudioWindowHandle";
     private const string VisualStudioTitleEnvironmentVariable = "COPILOT_STATUS_VS_TITLE";
+    private const string NotificationActivationArgumentPrefix = "----AppNotificationActivated:";
+    private const string LocalServer32CommandSuffix = " ----AppNotificationActivated:";
+    private const string AppUserModelIdRegistryPath = @"Software\Classes\AppUserModelId\";
+    private const string ComClassRegistryPath = @"Software\Classes\CLSID\";
+    private const string ActivatorExecutablePathValueName = "CopilotStatusNotifierToastHelperPath";
+    private static readonly TimeSpan ActivationWaitTimeout = TimeSpan.FromSeconds(10);
     private const int ShowWindowRestore = 9;
+    private const uint QsAllInput = 0x04FF;
+    private const uint MwmoInputAvailable = 0x0004;
+    private const uint PmRemove = 0x0001;
+    private const uint WaitObject0 = 0x00000000;
+    private const uint WaitTimeout = 0x00000102;
     private static int _activationHandled;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMessage
+    {
+        public IntPtr WindowHandle;
+        public uint Message;
+        public UIntPtr WParam;
+        public IntPtr LParam;
+        public uint Time;
+        public int PointX;
+        public int PointY;
+        public uint Private;
+    }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SetCurrentProcessExplicitAppUserModelID(string appUserModelId);
@@ -32,7 +59,7 @@ internal static class Program
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -42,15 +69,58 @@ internal static class Program
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint MsgWaitForMultipleObjectsEx(
+        uint count,
+        IntPtr[] handles,
+        uint milliseconds,
+        uint wakeMask,
+        uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekMessage(
+        out NativeMessage message,
+        IntPtr windowHandle,
+        uint minimumMessage,
+        uint maximumMessage,
+        uint removeMessage);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TranslateMessage(ref NativeMessage message);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref NativeMessage message);
+
     [STAThread]
     private static int Main(string[] args)
     {
+        DispatcherQueueController? dispatcherQueueController = null;
         try
         {
             Marshal.ThrowExceptionForHR(SetCurrentProcessExplicitAppUserModelID(GetAppUserModelId()));
+            dispatcherQueueController = DispatcherQueueController.CreateOnCurrentThread();
 
             var manager = AppNotificationManager.Default;
-            manager.NotificationInvoked += OnNotificationInvoked;
+            var notificationActivationCompleted = new ManualResetEventSlim();
+            var notificationActivationExitCode = 0;
+            manager.NotificationInvoked += (_, notificationArgs) =>
+            {
+                try
+                {
+                    HandleActivation(notificationArgs);
+                }
+                catch (Exception exception)
+                {
+                    Console.Error.WriteLine($"Notification activation failed: {exception.GetType().Name}; HRESULT=0x{exception.HResult:X8}.");
+                    notificationActivationExitCode = 2;
+                }
+                finally
+                {
+                    notificationActivationCompleted.Set();
+                }
+            };
             RegisterNotifications(manager);
 
             var activatedArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
@@ -61,15 +131,35 @@ internal static class Program
                 return 0;
             }
 
+            if (args.Any(static argument => argument.StartsWith(
+                    NotificationActivationArgumentPrefix,
+                    StringComparison.Ordinal)))
+            {
+                if (!WaitForNotificationActivation(notificationActivationCompleted, ActivationWaitTimeout))
+                {
+                    Console.Error.WriteLine("Timed out waiting for the notification activation event.");
+                    manager.Unregister();
+                    return 3;
+                }
+
+                manager.Unregister();
+                return notificationActivationExitCode;
+            }
+
             if (args.Length == 1 && string.Equals(args[0], "--unregister", StringComparison.Ordinal))
             {
                 manager.Unregister();
                 return 0;
             }
 
+            if (args.Length == 1 && string.Equals(args[0], "--repair", StringComparison.Ordinal))
+            {
+                return 0;
+            }
+
             if (args.Length != 5 || !string.Equals(args[0], "--notify", StringComparison.Ordinal))
             {
-                Console.Error.WriteLine("Expected --notify <activity> <devenv-path> <process-id> <window-handle> or --unregister.");
+                Console.Error.WriteLine("Expected --notify <activity> <devenv-path> <process-id> <window-handle>, --repair, or --unregister.");
                 return 1;
             }
 
@@ -112,13 +202,54 @@ internal static class Program
             Console.Error.WriteLine($"{exception.GetType().Name}; HRESULT=0x{exception.HResult:X8}.");
             return 2;
         }
+        finally
+        {
+            dispatcherQueueController?.ShutdownQueue();
+        }
     }
 
-    private static void OnNotificationInvoked(
-        AppNotificationManager sender,
-        AppNotificationActivatedEventArgs args)
+    private static bool WaitForNotificationActivation(ManualResetEventSlim completed, TimeSpan timeout)
     {
-        HandleActivation(args);
+        var stopwatch = Stopwatch.StartNew();
+        var handles = new[] { completed.WaitHandle.SafeWaitHandle.DangerousGetHandle() };
+        while (!completed.IsSet)
+        {
+            var remaining = timeout - stopwatch.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+            {
+                return false;
+            }
+
+            var waitMilliseconds = (uint)Math.Ceiling(remaining.TotalMilliseconds);
+            var waitResult = MsgWaitForMultipleObjectsEx(
+                1,
+                handles,
+                waitMilliseconds,
+                QsAllInput,
+                MwmoInputAvailable);
+            if (waitResult == WaitObject0)
+            {
+                return true;
+            }
+
+            if (waitResult == WaitTimeout)
+            {
+                return completed.IsSet;
+            }
+
+            if (waitResult != WaitObject0 + 1)
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+
+            while (PeekMessage(out var message, IntPtr.Zero, 0, 0, PmRemove))
+            {
+                TranslateMessage(ref message);
+                DispatchMessage(ref message);
+            }
+        }
+
+        return true;
     }
 
     private static void HandleActivation(AppNotificationActivatedEventArgs args)
@@ -196,13 +327,13 @@ internal static class Program
                 // which would change the Visual Studio window size when activating from a notification.
                 if (IsIconic(windowHandle))
                 {
-                    ShowWindowAsync(windowHandle, ShowWindowRestore);
+                    ShowWindow(windowHandle, ShowWindowRestore);
                 }
 
-                SetForegroundWindow(windowHandle);
+                return SetForegroundWindow(windowHandle);
             }
 
-            return true;
+            return false;
         }
     }
 
@@ -214,6 +345,28 @@ internal static class Program
 
     private static void RegisterNotifications(AppNotificationManager manager)
     {
+        var executablePath = Environment.ProcessPath;
+        if (!string.IsNullOrWhiteSpace(executablePath))
+        {
+            try
+            {
+                // Continuous deployment and extension updates unpack the helper into a new
+                // random extension directory. Windows App SDK reuses the CLSID persisted in the
+                // AUMID registration even when LocalServer32 still points at a previous folder,
+                // and rewrite updates to LocalServer32 alone do not refresh COM's cached server path.
+                // Recreating the activator through a fresh CLSID is therefore required when the
+                // helper executable path changes.
+                if (NeedsActivatorRecreation(executablePath))
+                {
+                    DeleteRegisteredActivator();
+                }
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine($"Unable to inspect the notification activator path: {exception.GetType().Name}.");
+            }
+        }
+
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "CopilotStatusNotifier.ico");
         if (File.Exists(iconPath))
         {
@@ -223,6 +376,62 @@ internal static class Program
         {
             manager.Register();
         }
+
+        if (!string.IsNullOrWhiteSpace(executablePath))
+        {
+            try
+            {
+                using var appKey = Registry.CurrentUser.OpenSubKey(
+                    AppUserModelIdRegistryPath + GetAppUserModelId(),
+                    writable: true);
+                appKey?.SetValue(ActivatorExecutablePathValueName, executablePath, RegistryValueKind.String);
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine($"Unable to persist the notification activator path: {exception.GetType().Name}.");
+            }
+        }
+    }
+
+    private static bool NeedsActivatorRecreation(string executablePath)
+    {
+        using var appKey = Registry.CurrentUser.OpenSubKey(AppUserModelIdRegistryPath + GetAppUserModelId());
+        if (appKey == null)
+        {
+            return false;
+        }
+
+        var comActivatorGuid = appKey.GetValue("CustomActivator") as string;
+        if (string.IsNullOrWhiteSpace(comActivatorGuid))
+        {
+            return false;
+        }
+
+        var recordedExecutablePath = appKey.GetValue(ActivatorExecutablePathValueName) as string;
+        if (!string.Equals(recordedExecutablePath, executablePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        using var localServerKey = Registry.CurrentUser.OpenSubKey(
+            ComClassRegistryPath + comActivatorGuid + @"\LocalServer32");
+        var expectedCommand = $"\"{executablePath}\"{LocalServer32CommandSuffix}";
+        var actualCommand = localServerKey?.GetValue(string.Empty) as string;
+        return !string.Equals(actualCommand, expectedCommand, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void DeleteRegisteredActivator()
+    {
+        using var appKey = Registry.CurrentUser.OpenSubKey(AppUserModelIdRegistryPath + GetAppUserModelId());
+        var comActivatorGuid = appKey?.GetValue("CustomActivator") as string;
+        if (string.IsNullOrWhiteSpace(comActivatorGuid) || !Guid.TryParse(comActivatorGuid, out _))
+        {
+            return;
+        }
+
+        Registry.CurrentUser.DeleteSubKeyTree(
+            ComClassRegistryPath + comActivatorGuid,
+            throwOnMissingSubKey: false);
     }
 
     private static string GetAppUserModelId()

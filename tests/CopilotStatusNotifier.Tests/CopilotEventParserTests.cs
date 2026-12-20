@@ -23,6 +23,24 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
+    public void ParseLine_SendStart_AcceptsTimestampedAndPlainLines()
+    {
+        var timestamped = _parser.ParseLine(
+            $"19:33:46:162\t[CliBackend Information] Send start. session={SessionId}, promptChars=31",
+            Timestamp);
+        var plain = _parser.ParseLine(
+            $"[CliBackend Information] Send start. session={SessionId}, promptChars=31",
+            Timestamp);
+
+        Assert.IsNotNull(timestamped);
+        Assert.AreEqual(CopilotEventKind.SendStarted, timestamped.Kind);
+        Assert.AreEqual(SessionId, timestamped.SessionId);
+        Assert.IsNotNull(plain);
+        Assert.AreEqual(CopilotEventKind.SendStarted, plain.Kind);
+        Assert.AreEqual(SessionId, plain.SessionId);
+    }
+
+    [TestMethod]
     public void ParseLine_SendComplete_ExtractsSessionId()
     {
         var result = _parser.ParseLine(
@@ -106,6 +124,37 @@ public sealed class CopilotEventParserTests
         Assert.IsNotNull(result);
         Assert.AreEqual(CopilotEventKind.AskQuestionCompleted, result.Kind);
         Assert.AreEqual("toolu_123", result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_AssistantProgress_IsRecognizedWithoutCapturingContent()
+    {
+        var progress = _parser.ParseLine(
+            "[CliBackend Information] << [id=97a38650 parent=ff867f25 agent=- ephemeral] AssistantReasoningDelta reasoningId=83b15b5a-2c92-475d-a81a-2a6268fb2d3c +\"private response text\"",
+            Timestamp);
+        var unrelated = _parser.ParseLine(
+            "[CliBackend Information] << [id=1805d93c parent=ff867f25 agent=- ephemeral] SessionToolsUpdatedEvent (type=session.tools_updated)",
+            Timestamp);
+
+        Assert.IsNotNull(progress);
+        Assert.AreEqual(CopilotEventKind.ActivityObserved, progress.Kind);
+        Assert.AreEqual("97a38650", progress.EventId);
+        Assert.AreEqual("ff867f25", progress.ParentId);
+        Assert.AreEqual(CopilotEventKind.Envelope, unrelated.Kind);
+    }
+
+    [TestMethod]
+    public void ParseLine_TimestampedEnvelope_RetainsEventAttribution()
+    {
+        var result = _parser.ParseLine(
+            "19:33:46:162\t[CliBackend Information] << [id=97a38650 parent=ff867f25 agent=- ephemeral] ModelCallStartEvent (type=model.call_start)",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.ActivityObserved, result.Kind);
+        Assert.AreEqual("97a38650", result.EventId);
+        Assert.AreEqual("ff867f25", result.ParentId);
+        Assert.IsTrue(result.IsEphemeral);
     }
 
     [TestMethod]
