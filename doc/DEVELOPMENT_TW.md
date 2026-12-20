@@ -27,7 +27,7 @@ vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\Copilot
 
 建置完成後，VSIX 位於 `CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix`。
 
-GitHub Actions 流程位於 `.github/workflows/build.yml`，會在推送與 Pull Request 時建置並測試方案，也支援手動執行，並將 VSIX 上傳為 workflow artifact。
+GitHub Actions 流程位於 `.github/workflows/build.yml`，會在推送與 Pull Request 時建置並測試方案，也支援手動執行，並將 VSIX 上傳為 workflow artifact。推送符合 `vMAJOR.MINOR.PATCH` 格式（例如 `v1.2.3`）的 tag 時，流程會將 tag 版本套用至 VSIX，並在建置與測試成功後發佈到 Visual Studio Marketplace。請在 repository secret `AzureDevOpsToken` 設定可發佈至 `Heresy` publisher 的 Marketplace PAT；每次發佈請使用新版本號。
 
 ## 專案結構
 
