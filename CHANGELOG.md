@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The default send liveness timeout is now 10 minutes instead of 60 seconds, preventing active sessions from being cleared during long periods without recognized progress events before real completion or failure events arrive.
+
 ### Fixed
 
 - Waiting for permission now requires a pending permission or plan request to survive two additional output polls as well as the 500 ms minimum delay, preventing auto-approved requests split across poll batches from falsely showing the waiting overlay, flashing the taskbar, or sending a notification.
