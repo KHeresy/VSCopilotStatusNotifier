@@ -106,12 +106,20 @@ public sealed class CopilotStateMachineTests
     public void PermissionRequest_ShowsWaitingOnlyAfterGracePeriod()
     {
         var machine = new CopilotStateMachine();
+        machine.BeginPoll();
         machine.Process(Start(Session1, Now), true);
         machine.Process(
             CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
             true);
 
         Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+
+        machine.BeginPoll();
+        Assert.AreEqual(
+            CopilotActivity.Busy,
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+
+        machine.BeginPoll();
         Assert.AreEqual(
             CopilotActivity.WaitingForPermission,
             machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
@@ -121,6 +129,56 @@ public sealed class CopilotStateMachineTests
             true);
 
         Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+    }
+
+    [TestMethod]
+    public void PermissionRequest_RequiresMinimumDelayAfterPollConfirmation()
+    {
+        var machine = new CopilotStateMachine();
+        machine.BeginPoll();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
+            true);
+        machine.BeginPoll();
+        machine.BeginPoll();
+
+        Assert.AreEqual(
+            CopilotActivity.Busy,
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(499)).Activity);
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+    }
+
+    [TestMethod]
+    public void AutoApprovedPermission_SplitAcrossPolls_DoesNotShowWaiting()
+    {
+        var machine = new CopilotStateMachine();
+        machine.BeginPoll();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "read", "toolu_1"),
+            true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+
+        machine.BeginPoll();
+        Assert.AreEqual(
+            CopilotActivity.Busy,
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(600)).Activity);
+
+        machine.BeginPoll();
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(
+                Now.AddSeconds(1) + TimeSpan.FromMilliseconds(600),
+                "req_1",
+                "approved"),
+            true);
+
+        Assert.AreEqual(
+            CopilotActivity.Busy,
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(600)).Activity);
     }
 
     [TestMethod]
@@ -143,10 +201,18 @@ public sealed class CopilotStateMachineTests
     public void ExitPlanMode_ShowsWaitingAfterGraceAndClearsOnCompleted()
     {
         var machine = new CopilotStateMachine();
+        machine.BeginPoll();
         machine.Process(Start(Session1, Now), true);
         machine.Process(CopilotEvent.Simple(CopilotEventKind.ExitPlanModeRequested, Now.AddSeconds(1)), true);
 
         Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+
+        machine.BeginPoll();
+        Assert.AreEqual(
+            CopilotActivity.Busy,
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+
+        machine.BeginPoll();
         Assert.AreEqual(
             CopilotActivity.WaitingForPermission,
             machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
@@ -532,12 +598,15 @@ public sealed class CopilotStateMachineTests
     public void PermissionContinuationAfterModelFailure_ClearsPendingFailure()
     {
         var machine = new CopilotStateMachine();
+        machine.BeginPoll();
         machine.Process(Start(Session1, Now), true);
         machine.Process(CopilotEvent.Simple(CopilotEventKind.ModelCallFailed, Now.AddSeconds(1)), true);
         machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(1)), true);
         machine.Process(
             CopilotEvent.ForPermissionRequest(Now.AddSeconds(2), "req_1", "shell", "toolu_1"),
             true);
+        machine.BeginPoll();
+        machine.BeginPoll();
         machine.Tick(Now.AddSeconds(5), true);
 
         Assert.AreEqual(
@@ -563,10 +632,13 @@ public sealed class CopilotStateMachineTests
     public void WaitingPermission_IsNotRemovedByStaleSessionTimeout()
     {
         var machine = new CopilotStateMachine();
+        machine.BeginPoll();
         machine.Process(Start(Session1, Now), true);
         machine.Process(
             CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
             true);
+        machine.BeginPoll();
+        machine.BeginPoll();
         machine.Tick(Now.AddMinutes(31), true);
 
         Assert.AreEqual(
