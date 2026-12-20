@@ -77,6 +77,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
                 _windowProvider.GetHandle,
                 _log,
                 _jtf);
+            _notifications.RepairRegistration();
         }
 
         VisualStudioExtensibility extensibility = null;

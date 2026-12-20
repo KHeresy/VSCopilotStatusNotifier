@@ -64,6 +64,42 @@ internal sealed class CopilotToastNotificationController : IDisposable
         }
     }
 
+    public void RepairRegistration()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_disposed || !File.Exists(_helperPath))
+        {
+            return;
+        }
+
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(_helperPath, "--repair")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            });
+
+            if (process == null)
+            {
+                _log.NotificationUnavailable("The toast helper process could not be started to refresh the notification registration.");
+            }
+        }
+        catch (Win32Exception exception)
+        {
+            _log.Error("Toast notification registration repair", exception);
+        }
+        catch (InvalidOperationException exception)
+        {
+            _log.Error("Toast notification registration repair", exception);
+        }
+        catch (ArgumentException exception)
+        {
+            _log.Error("Toast notification registration repair", exception);
+        }
+    }
+
     public void Dispose()
     {
         ThreadHelper.ThrowIfNotOnUIThread();

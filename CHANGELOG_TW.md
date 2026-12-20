@@ -5,12 +5,14 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
-## [0.2.1] - 2026-12-19
+## [0.2.1] - 2026-12-20
 
 ### 修正
 
 - 可歸屬至進行中 Copilot session 的模型呼叫、助理回合、推理與訊息進度事件，現在會刷新 send liveness 逾時計時，避免工作仍在進行時 Busy 工作列圖示被提前清除。
 - Copilot 輸出事件現在可正確解析有無 `HH:mm:ss:fff` 時戳前綴的格式，避免帶時戳的輸出遭忽略而導致工作列圖示未顯示。
+- 擴充套件更新或重新安裝後，點選系統通知現在可正常帶出 Visual Studio；Toast helper 會在執行檔路徑變更時重建 COM 啟用器註冊，不再沿用快取中指向舊擴充套件資料夾的註冊。
+- Toast helper 改以 Windows GUI 執行檔執行，顯示或啟用通知時不再出現主控台視窗。
 
 ## [0.2.0] - 2026-12-19
 
