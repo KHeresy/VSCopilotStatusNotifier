@@ -166,6 +166,11 @@ internal sealed class CopilotSourceCoordinator : IDisposable
         var args = new CopilotSourceTransitionEventArgs(generation, copilotEvent, transition);
         foreach (EventHandler<CopilotSourceTransitionEventArgs> handler in handlers.GetInvocationList())
         {
+            if (!IsCurrentGeneration(generation) || _role == CopilotSourceRole.Shadow)
+            {
+                return;
+            }
+
             try
             {
                 handler(this, args);
@@ -220,6 +225,11 @@ internal sealed class CopilotSourceCoordinator : IDisposable
 
         foreach (EventHandler<CopilotSourceStatusEventArgs> handler in handlers.GetInvocationList())
         {
+            if (!IsCurrentGeneration(e.Generation))
+            {
+                return;
+            }
+
             try
             {
                 handler(this, e);

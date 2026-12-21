@@ -6,6 +6,7 @@ internal sealed class CopilotOutputSourceAdapter : ICopilotSourceAdapter
 {
     private readonly CopilotOutputMonitor _monitor;
     private readonly ICopilotClock _clock;
+    private readonly CopilotStatusNotifierLog _log;
     private readonly CopilotSourceHealthTracker _sourceHealth = new();
     private long _generation;
     private bool _isRunning;
@@ -13,10 +14,12 @@ internal sealed class CopilotOutputSourceAdapter : ICopilotSourceAdapter
 
     public CopilotOutputSourceAdapter(
         CopilotOutputMonitor monitor,
-        ICopilotClock clock = null)
+        ICopilotClock clock = null,
+        CopilotStatusNotifierLog log = null)
     {
         _monitor = monitor ?? throw new ArgumentNullException(nameof(monitor));
         _clock = clock ?? SystemCopilotClock.Instance;
+        _log = log;
         _monitor.EventsReceived += OnMonitorEventsReceived;
         _monitor.SourceAvailable += OnMonitorSourceAvailable;
         _monitor.SourceReset += OnMonitorSourceReset;
@@ -109,26 +112,87 @@ internal sealed class CopilotOutputSourceAdapter : ICopilotSourceAdapter
 
     private void OnMonitorEventsReceived(object sender, CopilotEventsReceivedEventArgs e)
     {
-        if (_isRunning && !_disposed)
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (!_isRunning || _disposed)
         {
-            EventsReceived?.Invoke(this, new CopilotSourceEventsEventArgs(_generation, e.Events));
+            return;
+        }
+
+        var handlers = EventsReceived;
+        if (handlers == null)
+        {
+            return;
+        }
+
+        var args = new CopilotSourceEventsEventArgs(_generation, e.Events);
+        foreach (EventHandler<CopilotSourceEventsEventArgs> handler in handlers.GetInvocationList())
+        {
+            if (!IsCurrentGeneration(args.Generation))
+            {
+                return;
+            }
+
+            try
+            {
+                handler(this, args);
+            }
+            catch (Exception ex)
+            {
+                _log?.Error("Copilot source adapter event dispatch", ex);
+            }
         }
     }
 
     private void OnMonitorSourceAvailable(object sender, EventArgs e)
-        => OnMonitorStatus(CopilotSourceStatus.Available);
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        OnMonitorStatus(CopilotSourceStatus.Available);
+    }
 
     private void OnMonitorSourceReset(object sender, EventArgs e)
-        => OnMonitorStatus(CopilotSourceStatus.Reset);
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        OnMonitorStatus(CopilotSourceStatus.Reset);
+    }
 
     private void OnMonitorSourceUnavailable(object sender, EventArgs e)
-        => OnMonitorStatus(CopilotSourceStatus.Unavailable);
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        OnMonitorStatus(CopilotSourceStatus.Unavailable);
+    }
 
     private void OnMonitorStatus(CopilotSourceStatus status)
     {
-        if (_isRunning && !_disposed)
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (!_isRunning || _disposed)
         {
-            StatusChanged?.Invoke(this, new CopilotSourceStatusEventArgs(_generation, status));
+            return;
+        }
+
+        var handlers = StatusChanged;
+        if (handlers == null)
+        {
+            return;
+        }
+
+        var args = new CopilotSourceStatusEventArgs(_generation, status);
+        foreach (EventHandler<CopilotSourceStatusEventArgs> handler in handlers.GetInvocationList())
+        {
+            if (!IsCurrentGeneration(args.Generation))
+            {
+                return;
+            }
+
+            try
+            {
+                handler(this, args);
+            }
+            catch (Exception ex)
+            {
+                _log?.Error("Copilot source adapter status dispatch", ex);
+            }
         }
     }
 

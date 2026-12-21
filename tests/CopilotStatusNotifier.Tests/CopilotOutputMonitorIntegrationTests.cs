@@ -60,6 +60,121 @@ public sealed class CopilotOutputMonitorIntegrationTests
     }
 
     [TestMethod]
+    public void OutputAdapter_EventSubscriberException_DoesNotSkipCoordinator()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var clock = new FakeCopilotClock(Now);
+        var monitor = new CopilotOutputMonitor(source.Dte, log, clock);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var adapter = new CopilotOutputSourceAdapter(monitor, clock, log);
+        adapter.EventsReceived += (_, _) => throw new InvalidOperationException("Diagnostic subscriber failed.");
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
+        var observed = new List<CopilotEvent>();
+        coordinator.TransitionReceived += (_, e) => observed.Add(e.Event);
+        coordinator.Start();
+        coordinator.Poll(isForeground: false);
+        source.AppendLine(SendStart(Session1));
+
+        coordinator.Poll(isForeground: false);
+
+        Assert.AreEqual(1, observed.Count);
+        Assert.AreEqual(CopilotEventKind.SendStarted, observed[0].Kind);
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(Now).Activity);
+        Assert.AreEqual(1, log.Errors.Count);
+        Assert.AreEqual("Copilot source adapter event dispatch", log.Errors[0].Area);
+    }
+
+    [TestMethod]
+    public void OutputAdapter_StatusSubscriberException_DoesNotSkipCoordinator()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var clock = new FakeCopilotClock(Now);
+        var monitor = new CopilotOutputMonitor(source.Dte, log, clock);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var adapter = new CopilotOutputSourceAdapter(monitor, clock, log);
+        adapter.StatusChanged += (_, _) => throw new InvalidOperationException("Diagnostic subscriber failed.");
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
+        var statuses = new List<CopilotSourceStatus>();
+        coordinator.StatusChanged += (_, e) => statuses.Add(e.Status);
+        coordinator.Start();
+
+        coordinator.Poll(isForeground: false);
+
+        Assert.AreEqual(CopilotSourceHealth.Healthy, coordinator.Health);
+        CollectionAssert.AreEqual(new[] { CopilotSourceStatus.Available }, statuses.ToArray());
+        Assert.AreEqual(1, log.Errors.Count);
+        Assert.AreEqual("Copilot source adapter status dispatch", log.Errors[0].Area);
+    }
+
+    [TestMethod]
+    public void OutputAdapter_EventSubscriberRestart_DoesNotPublishStaleEventToLaterSubscribers()
+    {
+        var source = new FakeCopilotOutputSource();
+        var clock = new FakeCopilotClock(Now);
+        using var adapter = new CopilotOutputSourceAdapter(
+            new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
+            clock);
+        var restart = true;
+        var laterGenerations = new List<long>();
+        adapter.EventsReceived += (_, _) =>
+        {
+            if (restart)
+            {
+                restart = false;
+                adapter.Stop();
+                adapter.Start(2);
+            }
+        };
+        adapter.EventsReceived += (_, e) => laterGenerations.Add(e.Generation);
+        adapter.Start(1);
+        adapter.Poll(isForeground: false);
+        source.AppendLine(SendStart(Session1));
+
+        adapter.Poll(isForeground: false);
+
+        Assert.AreEqual(0, laterGenerations.Count);
+
+        adapter.Poll(isForeground: false);
+        source.AppendLine(SendStart(Session2));
+        adapter.Poll(isForeground: false);
+
+        CollectionAssert.AreEqual(new[] { 2L }, laterGenerations.ToArray());
+    }
+
+    [TestMethod]
+    public void OutputAdapter_StatusSubscriberRestart_DoesNotPublishStaleStatusToLaterSubscribers()
+    {
+        var source = new FakeCopilotOutputSource();
+        var clock = new FakeCopilotClock(Now);
+        using var adapter = new CopilotOutputSourceAdapter(
+            new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
+            clock);
+        var restart = true;
+        var laterGenerations = new List<long>();
+        adapter.StatusChanged += (_, _) =>
+        {
+            if (restart)
+            {
+                restart = false;
+                adapter.Stop();
+                adapter.Start(2);
+            }
+        };
+        adapter.StatusChanged += (_, e) => laterGenerations.Add(e.Generation);
+        adapter.Start(1);
+
+        adapter.Poll(isForeground: false);
+
+        Assert.AreEqual(0, laterGenerations.Count);
+
+        adapter.Poll(isForeground: false);
+
+        CollectionAssert.AreEqual(new[] { 2L }, laterGenerations.ToArray());
+    }
+
+    [TestMethod]
     public void Poll_SourceAvailableSubscriberComException_DoesNotMarkSourceUnavailable()
     {
         var source = new FakeCopilotOutputSource();
@@ -346,6 +461,119 @@ public sealed class CopilotOutputMonitorIntegrationTests
         Assert.AreEqual(2, observed.Count);
         Assert.AreEqual(CopilotEventKind.SendCompleted, observed[1].Kind);
         Assert.AreEqual(0, terminals.Count);
+    }
+
+    [TestMethod]
+    public void Poll_CrLfAppendAndIdlePoll_DoNotResetOrReplayEvents()
+    {
+        var source = new FakeCopilotOutputSource();
+        var monitor = new CopilotOutputMonitor(
+            source.Dte,
+            new CopilotStatusNotifierLog(),
+            new FakeCopilotClock(Now));
+        var observed = new List<CopilotEvent>();
+        var resetCount = 0;
+        monitor.SourceReset += (_, _) => resetCount++;
+        monitor.EventsReceived += (_, e) => observed.AddRange(e.Events);
+        monitor.Poll();
+        source.AppendLine(SendStart(Session1));
+        monitor.Poll();
+        source.AppendLine(SendComplete(Session1));
+
+        monitor.Poll();
+        monitor.Poll();
+
+        Assert.IsTrue(monitor.IsAttached);
+        Assert.AreEqual(0, resetCount);
+        Assert.AreEqual(2, observed.Count);
+        Assert.AreEqual(CopilotEventKind.SendStarted, observed[0].Kind);
+        Assert.AreEqual(CopilotEventKind.SendCompleted, observed[1].Kind);
+    }
+
+    [TestMethod]
+    public void OutputAdapter_EqualLengthReplacementResetsAndReadsNewBatch()
+    {
+        var source = new FakeCopilotOutputSource();
+        var clock = new FakeCopilotClock(Now);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var adapter = new CopilotOutputSourceAdapter(
+            new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
+            clock);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
+        var observed = new List<CopilotEvent>();
+        var statuses = new List<CopilotSourceStatus>();
+        coordinator.TransitionReceived += (_, e) => observed.Add(e.Event);
+        coordinator.StatusChanged += (_, e) => statuses.Add(e.Status);
+        coordinator.Start();
+        coordinator.Poll(isForeground: false);
+        source.AppendLine(SendStart(Session1));
+        coordinator.Poll(isForeground: false);
+        var replacement = SendStart(Session2) + "\r\n";
+        Assert.AreEqual(SendStart(Session1).Length + 2, replacement.Length);
+
+        source.ReplaceText(replacement);
+        coordinator.Poll(isForeground: false);
+
+        Assert.AreEqual(CopilotActivity.Idle, core.GetSnapshot(Now).Activity);
+        Assert.AreEqual(1, observed.Count);
+        Assert.AreEqual(1, adapter.ResetCount);
+        CollectionAssert.AreEqual(
+            new[] { CopilotSourceStatus.Available, CopilotSourceStatus.Reset },
+            statuses.ToArray());
+
+        coordinator.Poll(isForeground: false);
+
+        Assert.AreEqual(2, observed.Count);
+        Assert.AreEqual(CopilotEventKind.SendStarted, observed[1].Kind);
+        Assert.AreEqual(Session2, observed[1].SessionId);
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(Now).Activity);
+    }
+
+    [TestMethod]
+    public void OutputAdapter_LongerReplacementResetsAndReadsFirstNewEvents()
+    {
+        var source = new FakeCopilotOutputSource();
+        var clock = new FakeCopilotClock(Now);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var adapter = new CopilotOutputSourceAdapter(
+            new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
+            clock);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
+        var observed = new List<CopilotEvent>();
+        var terminals = new List<CopilotTerminalEventArgs>();
+        coordinator.TransitionReceived += (_, e) =>
+        {
+            observed.Add(e.Event);
+            terminals.AddRange(e.Transition.Outputs
+                .Where(output => output.Kind == CopilotStateCoreOutputKind.TerminalReached)
+                .Select(output => output.Terminal));
+        };
+        coordinator.Start();
+        coordinator.Poll(isForeground: false);
+        source.AppendLine(SendStart(Session1));
+        coordinator.Poll(isForeground: false);
+        var replacement = SendStart(Session2) + "\r\n" + SendComplete(Session2) + "\r\n";
+        Assert.IsTrue(replacement.Length > SendStart(Session1).Length + 2);
+
+        source.ReplaceText(replacement);
+        coordinator.Poll(isForeground: false);
+
+        Assert.AreEqual(CopilotActivity.Idle, core.GetSnapshot(Now).Activity);
+        Assert.AreEqual(1, observed.Count);
+        Assert.AreEqual(0, terminals.Count);
+        Assert.AreEqual(1, adapter.ResetCount);
+
+        coordinator.Poll(isForeground: false);
+        coordinator.Poll(isForeground: false);
+
+        Assert.AreEqual(3, observed.Count);
+        Assert.AreEqual(CopilotEventKind.SendStarted, observed[1].Kind);
+        Assert.AreEqual(CopilotEventKind.SendCompleted, observed[2].Kind);
+        Assert.AreEqual(Session2, observed[1].SessionId);
+        Assert.AreEqual(Session2, observed[2].SessionId);
+        Assert.AreEqual(1, terminals.Count);
+        Assert.AreEqual(Session2, terminals[0].SessionId);
+        Assert.AreEqual(CopilotActivity.Succeeded, core.GetSnapshot(Now).Activity);
     }
 
     [TestMethod]
@@ -644,7 +872,7 @@ public sealed class CopilotOutputMonitorIntegrationTests
         public bool IsAvailable { get; set; } = true;
         public TextPoint StartPoint => new FakeTextPoint(this, 1);
         public TextPoint EndPoint => IsAvailable
-            ? new FakeTextPoint(this, _text.Length + 1)
+            ? new FakeTextPoint(this, GetEndOffset())
             : throw new COMException("The Output pane is unavailable.");
 
         public void Append(string text)
@@ -665,15 +893,54 @@ public sealed class CopilotOutputMonitorIntegrationTests
                 throw new ArgumentException("The end offset must not precede the start offset.");
             }
 
-            return _text.ToString(startOffset - 1, endOffset - startOffset);
+            var startIndex = GetStringIndex(startOffset);
+            var endIndex = GetStringIndex(endOffset);
+            return _text.ToString(startIndex, endIndex - startIndex);
         }
 
         public void ValidateOffset(int offset)
         {
-            if (offset < 1 || offset > _text.Length + 1)
+            if (offset < 1 || offset > GetEndOffset())
             {
                 throw new ArgumentOutOfRangeException(nameof(offset));
             }
+        }
+
+        private int GetEndOffset()
+        {
+            var offset = 1;
+            for (var index = 0; index < _text.Length; index++)
+            {
+                if (_text[index] == '\r' && index + 1 < _text.Length && _text[index + 1] == '\n')
+                {
+                    index++;
+                }
+
+                offset++;
+            }
+
+            return offset;
+        }
+
+        private int GetStringIndex(int offset)
+        {
+            var currentOffset = 1;
+            var index = 0;
+            while (currentOffset < offset)
+            {
+                if (_text[index] == '\r' && index + 1 < _text.Length && _text[index + 1] == '\n')
+                {
+                    index += 2;
+                }
+                else
+                {
+                    index++;
+                }
+
+                currentOffset++;
+            }
+
+            return index;
         }
     }
 

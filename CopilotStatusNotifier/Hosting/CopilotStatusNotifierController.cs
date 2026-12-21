@@ -45,7 +45,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _notificationSettings = CopilotNotificationSettingsStore.Current;
         _log = new CopilotStatusNotifierLog(dte);
         var monitor = new CopilotOutputMonitor(dte, _log, _clock);
-        var sourceAdapter = new CopilotOutputSourceAdapter(monitor, _clock);
+        var sourceAdapter = new CopilotOutputSourceAdapter(monitor, _clock, _log);
         _sourceCoordinator = new CopilotSourceCoordinator(sourceAdapter, stateCore, log: _log);
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -491,7 +491,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
     private void ResetNotificationState()
     {
-        // The adapter has already cleared the projection without a terminal outcome.
+        // The coordinator has already cleared the projection without a terminal outcome.
         _notificationCoordinator?.Reset();
     }
 

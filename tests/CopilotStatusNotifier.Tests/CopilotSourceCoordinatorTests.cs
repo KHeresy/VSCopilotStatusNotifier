@@ -113,6 +113,70 @@ public sealed class CopilotSourceCoordinatorTests
     }
 
     [TestMethod]
+    public void TransitionSubscriberRestart_DoesNotPublishStaleTransitionToLaterSubscribers()
+    {
+        var adapter = new FakeSourceAdapter();
+        var clock = new FakeClock();
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
+        var restart = true;
+        var laterGenerations = new List<long>();
+        coordinator.TransitionReceived += (_, _) =>
+        {
+            if (restart)
+            {
+                restart = false;
+                coordinator.Stop();
+                coordinator.Start();
+            }
+        };
+        coordinator.TransitionReceived += (_, e) => laterGenerations.Add(e.Generation);
+        var firstGeneration = coordinator.Start();
+
+        adapter.Emit(firstGeneration, Start(Session1));
+
+        Assert.AreEqual(0, laterGenerations.Count);
+        Assert.AreEqual(2, adapter.StartCount);
+
+        var secondGeneration = coordinator.Generation;
+        adapter.Emit(secondGeneration, Start(Session2));
+
+        CollectionAssert.AreEqual(new[] { secondGeneration }, laterGenerations.ToArray());
+    }
+
+    [TestMethod]
+    public void StatusSubscriberRestart_DoesNotPublishStaleStatusToLaterSubscribers()
+    {
+        var adapter = new FakeSourceAdapter();
+        var clock = new FakeClock();
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
+        var restart = true;
+        var laterGenerations = new List<long>();
+        coordinator.StatusChanged += (_, _) =>
+        {
+            if (restart)
+            {
+                restart = false;
+                coordinator.Stop();
+                coordinator.Start();
+            }
+        };
+        coordinator.StatusChanged += (_, e) => laterGenerations.Add(e.Generation);
+        var firstGeneration = coordinator.Start();
+
+        adapter.EmitStatus(firstGeneration, CopilotSourceStatus.Available);
+
+        Assert.AreEqual(0, laterGenerations.Count);
+        Assert.AreEqual(2, adapter.StartCount);
+
+        var secondGeneration = coordinator.Generation;
+        adapter.EmitStatus(secondGeneration, CopilotSourceStatus.Available);
+
+        CollectionAssert.AreEqual(new[] { secondGeneration }, laterGenerations.ToArray());
+    }
+
+    [TestMethod]
     public void ShadowSource_DoesNotProcessOrPublishLiveTransitions()
     {
         var adapter = new FakeSourceAdapter();

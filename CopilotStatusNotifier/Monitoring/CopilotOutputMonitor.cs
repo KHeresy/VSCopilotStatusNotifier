@@ -22,6 +22,7 @@ internal sealed class CopilotOutputMonitor
     private const int MaxCharsPerPoll = 128 * 1024;
     private const int MaxLineLength = 4096;
     private const int FirstOffset = 1;
+    private const int ReadAnchorLength = 256;
 
     private readonly DTE2 _dte;
     private readonly CopilotStatusNotifierLog _log;
@@ -31,6 +32,9 @@ internal sealed class CopilotOutputMonitor
     private OutputWindowPane _pane;
     private TextDocument _textDocument;
     private int _nextOffset;
+    private int _readAnchorStartOffset;
+    private int _readAnchorEndOffset;
+    private ulong _readAnchorHash;
     private bool _isAttached;
     private bool _isDiscardingLongLine;
     private bool _availabilityKnown;
@@ -61,7 +65,8 @@ internal sealed class CopilotOutputMonitor
             if (TryEnsureAttached(out status))
             {
                 var endOffset = _textDocument.EndPoint.AbsoluteCharOffset;
-                if (endOffset < _nextOffset)
+                // Clearing and rewriting the pane between polls need not shrink its end offset.
+                if (endOffset < _nextOffset || !ReadAnchorMatches())
                 {
                     ResetReader();
                     status = CopilotSourceStatus.Reset;
@@ -69,12 +74,8 @@ internal sealed class CopilotOutputMonitor
                 else if (endOffset > _nextOffset)
                 {
                     var readEnd = Math.Min(endOffset, _nextOffset + MaxCharsPerPoll);
-                    var startPoint = _textDocument.StartPoint.CreateEditPoint();
-                    startPoint.MoveToAbsoluteOffset(_nextOffset);
-                    var endPoint = _textDocument.StartPoint.CreateEditPoint();
-                    endPoint.MoveToAbsoluteOffset(readEnd);
-
-                    var text = startPoint.GetText(endPoint);
+                    var text = ReadText(_textDocument, _nextOffset, readEnd);
+                    CaptureReadAnchor(_textDocument, readEnd);
                     _nextOffset = readEnd;
 
                     events = ParseText(text, _clock.Now);
@@ -169,6 +170,7 @@ internal sealed class CopilotOutputMonitor
         _pane = copilotPane;
         _textDocument = textDocument;
         _nextOffset = textDocument.EndPoint.AbsoluteCharOffset;
+        CaptureReadAnchor(textDocument, _nextOffset);
         _lineBuffer.Clear();
         _isDiscardingLongLine = false;
         _isAttached = true;
@@ -204,8 +206,71 @@ internal sealed class CopilotOutputMonitor
     private void ResetReader()
     {
         _nextOffset = FirstOffset;
+        _readAnchorStartOffset = 0;
+        _readAnchorEndOffset = 0;
+        _readAnchorHash = 0;
         _lineBuffer.Clear();
         _isDiscardingLongLine = false;
+    }
+
+    private string ReadText(TextDocument textDocument, int startOffset, int endOffset)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        var startPoint = textDocument.StartPoint.CreateEditPoint();
+        startPoint.MoveToAbsoluteOffset(startOffset);
+        var endPoint = textDocument.StartPoint.CreateEditPoint();
+        endPoint.MoveToAbsoluteOffset(endOffset);
+        return startPoint.GetText(endPoint);
+    }
+
+    private void CaptureReadAnchor(TextDocument textDocument, int endOffset)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        // DTE offsets count a newline sequence as one position; string.Length does not.
+        var startOffset = Math.Max(FirstOffset, endOffset - ReadAnchorLength);
+        if (startOffset == endOffset)
+        {
+            _readAnchorStartOffset = 0;
+            _readAnchorEndOffset = 0;
+            _readAnchorHash = 0;
+            return;
+        }
+
+        var text = ReadText(textDocument, startOffset, endOffset);
+        _readAnchorStartOffset = startOffset;
+        _readAnchorEndOffset = endOffset;
+        _readAnchorHash = ComputeReadAnchorHash(text, 0, text.Length);
+    }
+
+    private bool ReadAnchorMatches()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_readAnchorStartOffset == 0)
+        {
+            return true;
+        }
+
+        var text = ReadText(_textDocument, _readAnchorStartOffset, _readAnchorEndOffset);
+        return ComputeReadAnchorHash(text, 0, text.Length) == _readAnchorHash;
+    }
+
+    private static ulong ComputeReadAnchorHash(string text, int startIndex, int length)
+    {
+        const ulong offsetBasis = 14695981039346656037;
+        const ulong prime = 1099511628211;
+        var hash = offsetBasis;
+        unchecked
+        {
+            for (var index = startIndex; index < startIndex + length; index++)
+            {
+                hash = (hash ^ text[index]) * prime;
+            }
+        }
+
+        return hash;
     }
 
     private void PublishStatus(CopilotSourceStatus status)

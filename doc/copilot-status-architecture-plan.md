@@ -307,7 +307,7 @@ CopilotStatusNotifier/
 
 **完成條件：** Output adapter 可獨立測試；來源中斷不會偽造終態；套件卸載可解除所有來源資源。
 
-**實作與驗證：** `CopilotOutputSourceAdapter` 封裝 `CopilotOutputMonitor`、來源事件與健康追蹤，不直接持有或操作 `ICopilotStateCore`；`CopilotSourceCoordinator` 統一持有核心，負責 Start／Stop／Poll、BeginPoll、事件 Process、Tick、snapshot、terminal acknowledgement、reset 與 Dispose，以及 Primary／Shadow 路由和 generation。Coordinator 在事件進入 State Core 前驗證 generation，舊 generation 與 Shadow 事件不會更新正式狀態；來源 status 也經同一路由。reset／unavailable 只清除 projection，不偽造終態；重連從目前 Output 尾端開始，避免 backlog 重播。事件與狀態發布均逐一隔離訂閱者例外，狀態回呼不再位於來源 I/O 例外邊界內。卸載時解除 monitor 訂閱並由 Coordinator 釋放 State Core。目前 Shadow 僅提供隔離契約，尚未接入替代來源或差異比較。完整 CLI 測試為 **167 passed、0 failed、0 skipped**，包含重啟後重新發布 Available、截斷後首批事件、同批事件發布失敗及三種狀態回呼例外隔離的回歸測試；主專案及 Release VSIX 重建成功，未出現 `VSTHRD010`。
+**實作與驗證：** `CopilotOutputSourceAdapter` 封裝 `CopilotOutputMonitor`、來源事件與健康追蹤，不直接持有或操作 `ICopilotStateCore`；`CopilotSourceCoordinator` 統一持有核心，負責 Start／Stop／Poll、BeginPoll、事件 Process、Tick、snapshot、terminal acknowledgement、reset 與 Dispose，以及 Primary／Shadow 路由和 generation。Coordinator 在事件進入 State Core 前驗證 generation，舊 generation 與 Shadow 事件不會更新正式狀態；來源 status 也經同一路由。reset／unavailable 只清除 projection，不偽造終態；重連從目前 Output 尾端開始，避免 backlog 重播。事件與狀態發布均逐一隔離訂閱者例外，狀態回呼不再位於來源 I/O 例外邊界內。卸載時解除 monitor 訂閱並由 Coordinator 釋放 State Core。目前 Shadow 僅提供隔離契約，尚未接入替代來源或差異比較。完整 CLI 測試為 **176 passed、0 failed、0 skipped**，包含重啟後重新發布 Available、截斷與快速替換後首批事件、CRLF 追加、同批事件發布失敗、狀態回呼例外隔離及重入世代隔離的回歸測試；主專案及 Release VSIX 重建成功，未出現 `VSTHRD010`。
 
 **P3 後續審查與修正（2026-12-21，程式已完成，實機驗收待完成）：**
 
@@ -316,7 +316,22 @@ CopilotStatusNotifier/
 3. **中：狀態回呼仍位於來源 I/O 例外邊界內——已修正。** Available／Reset／Unavailable 先由 monitor 暫存，離開來源 I/O `try/catch` 後再發布；各狀態訂閱者及事件訂閱者分別隔離例外，避免訂閱者的 `COMException` 觸發錯誤的 `MarkUnavailable`。三種狀態與多訂閱者情境均有回歸測試。
 4. **設計債：State Core 生命週期責任與目標邊界不完全一致——已收斂。** `CopilotSourceCoordinator` 統一持有並操作 State Core 的 BeginPoll、Process、Tick、snapshot、terminal acknowledgement、reset 與 Dispose；`CopilotOutputSourceAdapter` 不再接收核心或處理核心事件，Controller 也不再直接呼叫核心。正式狀態規則仍由既有 `CopilotStateMachine` 與 `CopilotStateCoreAdapter` 負責，未重寫 reducer。
 
-上述四項均已完成程式修正與自動回歸；目前 **167 passed、0 failed、0 skipped**，主專案及 Release VSIX 重建成功且無 `VSTHRD010`。這些結果不代表真實 DTE 或 Visual Studio Experimental Instance 驗收已完成，待辦與後續驗收記錄於 [TODO.md](../TODO.md)。
+上述四項均已完成程式修正與自動回歸；該次驗證為 **167 passed、0 failed、0 skipped**，主專案及 Release VSIX 重建成功且無 `VSTHRD010`。
+
+**P3 二次審查與修正（2026-12-21，程式已完成，實機驗收待完成）：**
+
+1. **中：Output 清空後快速寫回可能漏讀——已修正。** `CopilotOutputMonitor` 保存已讀尾端最多 256 個 DTE offset 位置的 FNV-1a 雜湊與起始／結束 offset，不保存原始 Output。每次 Poll 在文件尾端未縮短時也比對錨點，因此當錨點內容改變時，等長替換及從舊 offset 開始的變長替換都會觸發 Reset；偵測替換的該次 Poll 不直接發布新事件，下一次 Poll 才從 1-based 起點讀取首批新內容。等長與變長案例均有回歸測試，變長案例也驗證終態只通知一次。此錨點是實務上的替換偵測，不是完整文件版本機制；真實 DTE 的快速清空／寫回仍待 Experimental Instance 驗證。
+2. **低：回呼中重啟來源後仍發布舊世代回呼——已修正。** `CopilotSourceCoordinator` 在每位 transition／status 訂閱者呼叫前重新檢查 generation。第一位訂閱者在回呼中 Stop／Start 後，後續訂閱者不會收到舊世代資料，新世代回呼仍可正常發布；兩種回呼均有重入回歸測試。
+3. **低：Adapter 訂閱者例外可能阻斷同層訂閱者——已修正。** `CopilotOutputSourceAdapter` 的 EventsReceived／StatusChanged 使用 invocation list 逐一發布並隔離例外，錯誤分別記錄於 `Copilot source adapter event dispatch` 與 `Copilot source adapter status dispatch`；事件與狀態各有一個 Coordinator 仍收到資料的回歸測試。Controller 的 projection 清除責任註解也同步改為 Coordinator。
+
+第二輪修正後完整 Release 測試為 **173 passed、0 failed、0 skipped**，主專案及 Release VSIX 重建成功且無 `VSTHRD010`。這些結果不代表真實 DTE 或 Visual Studio Experimental Instance 驗收已完成，待辦與後續驗收記錄於 [TODO.md](../TODO.md)。
+
+**P3 三次審查與修正（2026-12-21，程式已完成，實機驗收待完成）：**
+
+1. **高：DTE newline offset 與 .NET 字串長度混用——已修正。** DTE 將 CRLF 等 newline sequence 視為一個 offset 位置，但 `GetText()` 回傳的 .NET 字串可能包含兩個 UTF-16 code units。`CopilotOutputMonitor` 現在保存錨點的 DTE 起始／結束 offset，重新讀取同一 DTE 範圍並比對實際文字雜湊，不再以 `string.Length` 反推 DTE 起點。整合測試 fake `TextDocument` 模擬此契約，新增連續 CRLF 追加及 idle poll 不 Reset、不重播事件的回歸測試。錨點仍不是完整文件版本機制，真實 DTE 的換行與快速清空／寫回行為仍待 Experimental Instance 驗證。
+2. **低：Adapter 直接訂閱者仍可能收到舊世代回呼——已修正。** `CopilotOutputSourceAdapter` 在 EventsReceived／StatusChanged 的每位訂閱者呼叫前重新檢查 generation；第一位訂閱者在回呼中 Stop／Start／Dispose 後，後續訂閱者不會收到舊世代資料。測試也驗證重新 attach 後新世代事件與狀態仍能發布。
+
+第三輪修正後完整 Release 測試為 **176 passed、0 failed、0 skipped**，主專案及 Release VSIX 重建成功且無 `VSTHRD010`。真實 DTE 與 Visual Studio Experimental Instance 驗收仍未完成。
 
 ### Phase 4：新增替代來源的 Shadow 驗證
 
