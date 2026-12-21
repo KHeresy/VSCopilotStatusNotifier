@@ -26,6 +26,7 @@ internal static class CopilotStateCoreEventAdapter
             source.ParentId,
             source.EventName,
             source.IsEphemeral,
+            source.IsUserActionWait,
             source.Origin);
     }
 
@@ -52,6 +53,7 @@ internal static class CopilotStateCoreEventAdapter
             parentId: source.HasEnvelope ? source.ParentId : null,
             eventName: source.EventName,
             isEphemeral: source.IsEphemeral,
+            isUserActionWait: source.IsUserActionWait,
             origin: source.Origin);
     }
 }

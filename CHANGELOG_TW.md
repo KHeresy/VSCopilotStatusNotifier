@@ -5,6 +5,13 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [Unreleased]
+
+### 新增
+
+- 新增獨立的「等待使用者操作」狀態，辨識 `debugger_wait` 且 `waitMode=WaitUI` 的工具呼叫，提供青綠色滑鼠指標工作列 Overlay、持續閃爍、繁中 Toast 訊息與可設定的通知。
+- 舊版六列通知設定會保留原有選擇，並自動補入新狀態的預設值。
+
 ## [0.2.2] - 2026-12-21
 
 ### 變更

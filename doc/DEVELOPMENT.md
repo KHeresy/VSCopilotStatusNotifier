@@ -81,7 +81,7 @@ The architecture keeps event parsing, session attribution, state reduction, and 
 
 P2 adds an explicit State Core boundary with `CopilotStateCoreEvent`, `CopilotStateCoreTick`, `CopilotStateCoreTransition`, and `ICopilotStateCore`. `CopilotStateCoreAdapter` wraps the existing `CopilotStateMachine`; the controller consumes its snapshots and ordered diagnostic/terminal outputs, then publishes those outputs outside state reduction. Notification dispatch remains in the P1 coordinator, and the core contracts have no notification or VS SDK dependency. `CopilotStateCoreParityTests` compares legacy and adapter results with a fixed clock across replay, quarantine, waits, multi-session terminal transitions, timeout, reset, and session reuse.
 
-Multi-session presentation uses one aggregate state instead of cycling icons between sessions: with any active session, the taskbar shows Waiting for permission > Waiting for an answer > Working; with only terminal sessions, it shows Failed > Cancelled > Succeeded. Terminal toasts are emitted per session so the aggregate priority cannot hide another session's result.
+Multi-session presentation uses one aggregate state instead of cycling icons between sessions: with any active session, the taskbar shows Waiting for permission > Waiting for an answer > Waiting for user action > Working; with only terminal sessions, it shows Failed > Cancelled > Succeeded. Terminal toasts are emitted per session so the aggregate priority cannot hide another session's result.
 
 ## Debugging and diagnostics
 

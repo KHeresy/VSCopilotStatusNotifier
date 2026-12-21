@@ -13,6 +13,7 @@ public sealed class TaskbarAttentionPolicyTests
         Assert.IsNull(policy.Update(CopilotActivity.Busy, false));
         Assert.IsNull(policy.Update(CopilotActivity.WaitingForAnswer, false));
         Assert.IsNull(policy.Update(CopilotActivity.WaitingForPermission, false));
+        Assert.IsNull(policy.Update(CopilotActivity.WaitingForAction, false));
         Assert.IsNull(policy.Update(CopilotActivity.Succeeded, false));
         Assert.IsNull(policy.Update(CopilotActivity.Cancelled, false));
         Assert.IsNull(policy.Update(CopilotActivity.Failed, false));
@@ -42,6 +43,19 @@ public sealed class TaskbarAttentionPolicyTests
         Assert.IsTrue(request.HasValue);
         Assert.AreEqual(0x0000000Fu, request.Value.Flags);
         Assert.AreEqual(0u, request.Value.Count);
+    }
+
+    [TestMethod]
+    public void WaitingForAction_WhenFlashEnabled_StartsContinuousFlash()
+    {
+        var policy = new TaskbarAttentionPolicy();
+
+        var request = policy.Update(CopilotActivity.WaitingForAction, true);
+
+        Assert.IsTrue(request.HasValue);
+        Assert.AreEqual(0x0000000Fu, request.Value.Flags);
+        Assert.AreEqual(0u, request.Value.Count);
+        Assert.IsNull(policy.Update(CopilotActivity.WaitingForAction, true));
     }
 
     [TestMethod]

@@ -69,6 +69,7 @@ internal sealed class CopilotStateCoreEvent
         string parentId = null,
         string eventName = null,
         bool isEphemeral = false,
+        bool isUserActionWait = false,
         CopilotEventOrigin origin = CopilotEventOrigin.Live)
     {
         Kind = kind;
@@ -87,6 +88,7 @@ internal sealed class CopilotStateCoreEvent
         ParentId = parentId;
         EventName = eventName;
         IsEphemeral = isEphemeral;
+        IsUserActionWait = isUserActionWait;
         Origin = origin;
     }
 
@@ -96,6 +98,7 @@ internal sealed class CopilotStateCoreEvent
     public string SessionId { get; }
     public string ToolCallId { get; }
     public string ToolName { get; }
+    public bool IsUserActionWait { get; }
     public string RequestId { get; }
     public string PermissionKind { get; }
     public string Result { get; }

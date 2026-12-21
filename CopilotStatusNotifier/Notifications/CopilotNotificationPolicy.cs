@@ -18,7 +18,7 @@ internal readonly struct CopilotNotificationRow
 
 internal sealed class CopilotNotificationSettings
 {
-    private const int ConfigurableStateCount = 6;
+    private const int ConfigurableStateCount = 7;
 
     private static readonly int TableSize = Enum.GetValues(typeof(CopilotActivity)).Length;
 
@@ -49,6 +49,40 @@ internal sealed class CopilotNotificationSettings
         settings = new CopilotNotificationSettings(foreground, background);
         error = null;
         return true;
+    }
+
+    public static CopilotNotificationRow[] MigrateLegacyRows(
+        IEnumerable<CopilotNotificationRow> rows,
+        bool isForeground,
+        out bool changed)
+    {
+        var originalRows = rows.ToArray();
+        var migratedRows = originalRows
+            .Where(row => !string.Equals(row.State, "Idle", StringComparison.Ordinal))
+            .ToList();
+        changed = migratedRows.Count != originalRows.Length;
+
+        if (IsCompleteLegacyTable(migratedRows))
+        {
+            var userActionRow = new CopilotNotificationRow(
+                "Waiting for user action",
+                overlay: true,
+                flash: true,
+                toast: !isForeground);
+            var succeededIndex = migratedRows.FindIndex(row => row.State == "Succeeded");
+            if (succeededIndex >= 0)
+            {
+                migratedRows.Insert(succeededIndex, userActionRow);
+            }
+            else
+            {
+                migratedRows.Add(userActionRow);
+            }
+
+            changed = true;
+        }
+
+        return migratedRows.ToArray();
     }
 
     public bool IsOverlayEnabled(CopilotActivity activity, bool isForeground)
@@ -107,6 +141,21 @@ internal sealed class CopilotNotificationSettings
             count++;
         }
 
+        if (count == ConfigurableStateCount - 1 &&
+            !seen[(int)CopilotActivity.WaitingForAction])
+        {
+            // Versions before WaitingForAction persisted six rows; retain their choices
+            // and supply the new row's normal defaults.
+            var defaults = CreateDefault();
+            var defaultTable = string.Equals(tableName, "foreground", StringComparison.Ordinal)
+                ? defaults._foreground
+                : defaults._background;
+            var index = (int)CopilotActivity.WaitingForAction;
+            table[index] = defaultTable[index];
+            seen[index] = true;
+            count++;
+        }
+
         if (count != ConfigurableStateCount)
         {
             error = $"Expected settings for {ConfigurableStateCount} Copilot states in the {tableName} notification settings, but received {count}.";
@@ -123,11 +172,34 @@ internal sealed class CopilotNotificationSettings
             "Working" => CopilotActivity.Busy,
             "Waiting for an answer" => CopilotActivity.WaitingForAnswer,
             "Waiting for permission" => CopilotActivity.WaitingForPermission,
+            "Waiting for user action" => CopilotActivity.WaitingForAction,
             "Succeeded" => CopilotActivity.Succeeded,
             "Cancelled" => CopilotActivity.Cancelled,
             "Failed" => CopilotActivity.Failed,
             _ => null,
         };
+
+    private static bool IsCompleteLegacyTable(IReadOnlyCollection<CopilotNotificationRow> rows)
+    {
+        if (rows.Count != ConfigurableStateCount - 1)
+        {
+            return false;
+        }
+
+        var seen = new HashSet<CopilotActivity>();
+        foreach (var row in rows)
+        {
+            var activity = ParseState(row.State);
+            if (!activity.HasValue ||
+                activity == CopilotActivity.WaitingForAction ||
+                !seen.Add(activity.Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static string Describe(ChannelSettings[] table)
     {
@@ -148,7 +220,8 @@ internal sealed class CopilotNotificationSettings
         {
             var overlay = activity != CopilotActivity.Idle;
             var waitingForUser = activity == CopilotActivity.WaitingForAnswer ||
-                                 activity == CopilotActivity.WaitingForPermission;
+                                 activity == CopilotActivity.WaitingForPermission ||
+                                 activity == CopilotActivity.WaitingForAction;
             var failed = activity == CopilotActivity.Failed;
             foreground[(int)activity] = new ChannelSettings(overlay, waitingForUser, failed);
             background[(int)activity] = new ChannelSettings(overlay, waitingForUser || failed, waitingForUser || failed);

@@ -22,7 +22,7 @@
 ### 非目標
 
 - 本計畫不宣稱實驗性 Copilot API 已足以取代現有 Output 來源，也不預設多個來源可無條件融合。
-- 不重新定義六種使用者可見狀態、通知設定、狀態優先序或現有逾時規則；若需調整，應另立需求並更新規格與測試。
+- 不重新定義現有使用者可見狀態、通知設定、狀態優先序或現有逾時規則；若需調整，應另立需求並更新規格與測試。
 - 不新增 Chat UI、inline completion/NES 監控，亦不要求導入資料庫、雲端服務、通用訊息匯流排或動態外掛機制。
 - 不要求第一階段就新增專案或大規模改寫現有狀態機。
 
@@ -129,11 +129,11 @@ Source sink / update
 
 ### 狀態模型建議
 
-保留現有六種使用者可見狀態與 Idle 語意，不直接把來源健康加入這個 enum。核心資料概念分為：
+保留現有七種使用者可見狀態（包含 Waiting for user action）與 Idle 語意，不直接把來源健康加入這個 enum。核心資料概念分為：
 
 - **Session**：Copilot 對話/Agent session 的生命週期、活動時間、來源關聯與已知終態。
 - **Work**：若來源可辨識一次 request/turn/工作，追蹤它的狀態及關聯識別碼；來源無法可靠辨識時，沿用 session 層級模型，不能硬造 WorkId。
-- **Wait item**：提問、權限請求、計畫確認等可獨立解除的等待；使用其對應識別碼與 session/work 關聯。
+- **Wait item**：提問、權限請求、計畫確認、使用者操作等待等可獨立解除的等待；使用其對應識別碼與 session/work 關聯。
 - **Source health**：由 Coordinator 管理，與 Session/Work Store 分開；Projection 可讀取健康度，但狀態 reducer 不將來源失聯當作工作終態。
 - **Transition**：由 Store/reducer 在狀態真正改變時產生，用於逐 session/work 的終態通知與診斷，避免每次輪詢都重複觸發。
 
@@ -159,7 +159,7 @@ Source update
 
 ### 聚合及 Projection
 
-聚合狀態僅由核心狀態投影產生，不由 Overlay Controller 或 Toast Controller 各自計算。沿用既有規則：有 active 工作時 Waiting for permission > Waiting for an answer > Working；無 active 工作時 Failed > Cancelled > Succeeded；完全無 session/terminal 時為 Idle。若來源未知或失聯，健康狀態另行呈現/診斷，不覆蓋此排序並假裝已知無工作。
+聚合狀態僅由核心狀態投影產生，不由 Overlay Controller 或 Toast Controller 各自計算。沿用既有規則：有 active 工作時 Waiting for permission > Waiting for an answer > Waiting for user action > Working；無 active 工作時 Failed > Cancelled > Succeeded；完全無 session/terminal 時為 Idle。若來源未知或失聯，健康狀態另行呈現/診斷，不覆蓋此排序並假裝已知無工作。
 
 Projection 至少區分：
 
@@ -271,6 +271,8 @@ CopilotStatusNotifier/
 
 **P2（已完成）：** 新增 `CopilotStateCoreEvent`、`CopilotStateCoreTick`、`CopilotStateCoreTransition` 與 `ICopilotStateCore`，由 `CopilotStateCoreAdapter` 包住既有 `CopilotStateMachine`，不重寫正式狀態規則。Controller 透過 core boundary 處理 poll、event、Tick、snapshot、terminal acknowledgement 與 reset，並在 reducer 外依序發布 diagnostic／terminal outputs；通知仍由 P1 coordinator 執行，核心沒有通知或 VS SDK 依賴。`CopilotStateCoreParityTests` 以固定時鐘比對舊／新入口的 snapshot、ordered outputs、replay、quarantine、多 session、等待、timeout、reset 與 session reuse，並驗證 event metadata round-trip。完整 CLI 測試為 **119 passed、0 failed、0 skipped**，主 VSIX 建置成功；Visual Studio Experimental Instance 的實機驗收仍待完成。
 
+**P2 後續整合（已完成）：** 合併 `10-debugger_wait` 後，`CopilotStateCoreEvent` 與 adapter 補上 `IsUserActionWait` 雙向映射，避免正式 Controller 路徑遺失 `debugger_wait`／`WaitUI` metadata；新增 State Core WaitUI parity 回歸測試。目前完整 CLI 測試為 **135 passed、0 failed、0 skipped**，主 VSIX Release 完整重建成功且未出現 `VSTHRD010`；Visual Studio Experimental Instance 的實機驗收仍待完成。
+
 ### Phase 3：正式化 Output Source adapter 與健康管理
 
 - 將 Output 讀取、phase/replay 判定、解析、歸屬和來源健康訊號封裝為一個 adapter；Source Coordinator 管理啟停與 generation。
@@ -297,7 +299,7 @@ CopilotStatusNotifier/
 
 ## 11. 全域驗收條件
 
-- 現有六種可設定狀態、Idle 清除、多 session 聚合順序、終態逐 session 通知及前景/背景策略皆有回歸測試。
+- 現有七種可設定狀態、Idle 清除、多 session 聚合順序、終態逐 session 通知及前景/背景策略皆有回歸測試。
 - Source、State Core、Projection、Notification Policy 的依賴方向符合本計畫；平台與 VS SDK 呼叫只在 adapter/host/dispatcher 邊界。
 - 任一來源失效或格式未知時，不推定成功、取消或已知 Idle；目前相容政策可清除視覺投影，但來源健康須獨立診斷，恢復時能安全重新同步。
 - Primary/Shadow/fallback 有明確權威性；舊 generation 事件不能污染新狀態；重複事件不重複產生終態通知。

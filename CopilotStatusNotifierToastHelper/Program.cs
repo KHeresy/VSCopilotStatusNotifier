@@ -455,6 +455,7 @@ internal static class Program
             "Busy" => "busy.png",
             "WaitingForAnswer" => "ask.png",
             "WaitingForPermission" => "request.png",
+            "WaitingForAction" => "action.png",
             "Failed" => "error.png",
             "Succeeded" => "successeded.png",
             "Cancelled" => "canceled.png",
@@ -484,6 +485,9 @@ internal static class Program
             "WaitingForPermission" => isTraditionalChinese
                 ? "Copilot 正在等待權限核准。"
                 : "Copilot is waiting for permission.",
+            "WaitingForAction" => isTraditionalChinese
+                ? "Copilot 正在等待你執行操作。"
+                : "Copilot is waiting for you to perform an action.",
             "Failed" => isTraditionalChinese
                 ? "Copilot 工作失敗。"
                 : "Copilot encountered an error.",

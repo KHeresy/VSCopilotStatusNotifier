@@ -240,6 +240,7 @@ public sealed class CopilotNotificationCoordinatorTests
             (CopilotActivity.Busy, "Working"),
             (CopilotActivity.WaitingForAnswer, "Waiting for an answer"),
             (CopilotActivity.WaitingForPermission, "Waiting for permission"),
+            (CopilotActivity.WaitingForAction, "Waiting for user action"),
             (CopilotActivity.Succeeded, "Succeeded"),
             (CopilotActivity.Cancelled, "Cancelled"),
             (CopilotActivity.Failed, "Failed"),

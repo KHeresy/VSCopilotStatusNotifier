@@ -202,42 +202,49 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         if (_foregroundNotificationItems != null && _backgroundNotificationItems != null)
         {
-            await RemoveLegacyIdleRowsAsync(settings, cancellationToken);
+            await MigrateNotificationRowsAsync(settings, cancellationToken);
         }
 
         TryApplyNotificationSettings();
     }
 
-    private async Task RemoveLegacyIdleRowsAsync(
+    private async Task MigrateNotificationRowsAsync(
         SettingsExtensibility settings,
         CancellationToken cancellationToken)
     {
         var foregroundItems = _foregroundNotificationItems;
         var backgroundItems = _backgroundNotificationItems;
-        var foregroundWithoutIdle = foregroundItems.Where(item => !string.Equals(item.State, "Idle", StringComparison.Ordinal)).ToArray();
-        var backgroundWithoutIdle = backgroundItems.Where(item => !string.Equals(item.State, "Idle", StringComparison.Ordinal)).ToArray();
-        var foregroundChanged = foregroundWithoutIdle.Length != foregroundItems.Count;
-        var backgroundChanged = backgroundWithoutIdle.Length != backgroundItems.Count;
+        var foregroundRows = CopilotNotificationSettings.MigrateLegacyRows(
+            foregroundItems.Select(item => item.ToRow()),
+            isForeground: true,
+            out var foregroundChanged);
+        var backgroundRows = CopilotNotificationSettings.MigrateLegacyRows(
+            backgroundItems.Select(item => item.ToRow()),
+            isForeground: false,
+            out var backgroundChanged);
 
         if (!foregroundChanged && !backgroundChanged)
         {
             return;
         }
 
+        var migratedForegroundItems = ToSettingItems(foregroundRows);
+        var migratedBackgroundItems = ToSettingItems(backgroundRows);
+
         var response = await settings.WriteAsync(
             batch =>
             {
                 if (foregroundChanged)
                 {
-                    batch.WriteSetting(CopilotObjectArraySettingDefinitions.NotificationsForeground, foregroundWithoutIdle);
+                    batch.WriteSetting(CopilotObjectArraySettingDefinitions.NotificationsForeground, migratedForegroundItems);
                 }
 
                 if (backgroundChanged)
                 {
-                    batch.WriteSetting(CopilotObjectArraySettingDefinitions.NotificationsBackground, backgroundWithoutIdle);
+                    batch.WriteSetting(CopilotObjectArraySettingDefinitions.NotificationsBackground, migratedBackgroundItems);
                 }
             },
-            "Remove obsolete Idle notification rows",
+            "Migrate notification rows for the current states",
             cancellationToken);
 
         if (response.Result != SettingsWriteResponse.ResultCode.Success)
@@ -247,9 +254,25 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             return;
         }
 
-        _foregroundNotificationItems = foregroundWithoutIdle;
-        _backgroundNotificationItems = backgroundWithoutIdle;
+        if (foregroundChanged)
+        {
+            _foregroundNotificationItems = migratedForegroundItems;
+        }
+
+        if (backgroundChanged)
+        {
+            _backgroundNotificationItems = migratedBackgroundItems;
+        }
     }
+
+    private static CopilotNotificationSettingItem[] ToSettingItems(IEnumerable<CopilotNotificationRow> rows)
+        => rows.Select(row => new CopilotNotificationSettingItem
+        {
+            State = row.State,
+            Overlay = row.Overlay,
+            Flash = row.Flash,
+            Toast = row.Toast,
+        }).ToArray();
 
     private async Task SubscribeToSettingsAsync(
         VisualStudioExtensibility extensibility,

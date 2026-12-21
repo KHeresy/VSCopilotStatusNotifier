@@ -71,6 +71,10 @@ internal sealed class CopilotEventParser
         @"^\[CliBackend Information\] << \[[^\]]*\] ToolExecutionStart toolCallId=(\S+) name=(\S+)",
         Options);
 
+    private static readonly Regex UserActionWaitRegex = new(
+        @"(?:^|\s)args=.*?\\?""waitMode\\?""\s*:\s*\\?""WaitUI\\?""",
+        Options);
+
     private static readonly Regex ToolCompleteRegex = new(
         @"^\[CliBackend Information\] << \[[^\]]*\] ToolExecutionComplete toolCallId=(\S+) success=(True|False)\b",
         Options);
@@ -261,7 +265,14 @@ internal sealed class CopilotEventParser
 
         if ((match = ToolStartRegex.Match(line)).Success)
         {
-            return Enrich(CopilotEvent.ForToolStart(timestamp, match.Groups[1].Value, match.Groups[2].Value));
+            var toolName = match.Groups[2].Value;
+            var isUserActionWait = string.Equals(toolName, "debugger_wait", StringComparison.Ordinal) &&
+                                   UserActionWaitRegex.IsMatch(line);
+            return Enrich(CopilotEvent.ForToolStart(
+                timestamp,
+                match.Groups[1].Value,
+                toolName,
+                isUserActionWait));
         }
 
         if ((match = ToolCompleteRegex.Match(line)).Success)

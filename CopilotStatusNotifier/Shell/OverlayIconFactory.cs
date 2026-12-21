@@ -58,6 +58,7 @@ internal sealed class OverlayIconFactory : IDisposable
             CopilotActivity.Busy => Color.FromArgb(255, 0, 120, 212),
             CopilotActivity.WaitingForAnswer => Color.FromArgb(255, 135, 100, 184),
             CopilotActivity.WaitingForPermission => Color.FromArgb(255, 255, 193, 7),
+            CopilotActivity.WaitingForAction => Color.FromArgb(255, 0, 151, 167),
             CopilotActivity.Succeeded => Color.FromArgb(255, 16, 124, 16),
             CopilotActivity.Cancelled => Color.FromArgb(255, 121, 119, 117),
             CopilotActivity.Failed => Color.FromArgb(255, 209, 52, 56),
@@ -104,6 +105,18 @@ internal sealed class OverlayIconFactory : IDisposable
             case CopilotActivity.WaitingForPermission:
                 graphics.DrawLine(foregroundPen, 8, 5, 8, 9.5f);
                 graphics.FillEllipse(foregroundBrush, 7.1f, 11, 1.8f, 1.8f);
+                break;
+            case CopilotActivity.WaitingForAction:
+                graphics.FillPolygon(foregroundBrush, new[]
+                {
+                    new PointF(3.25f, 2.25f),
+                    new PointF(3.25f, 12.5f),
+                    new PointF(6.0f, 9.75f),
+                    new PointF(8.0f, 13.5f),
+                    new PointF(10.25f, 12.5f),
+                    new PointF(8.25f, 8.75f),
+                    new PointF(12.5f, 8.75f),
+                });
                 break;
             case CopilotActivity.Failed:
                 DrawCenteredText(graphics, "!", foregroundBrush);

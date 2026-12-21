@@ -113,6 +113,29 @@ public sealed class CopilotStateCoreParityTests
     }
 
     [TestMethod]
+    public void UserActionWait_PassesThroughStateCoreAdapter()
+    {
+        using var harness = new ParityHarness();
+
+        harness.Process(Start(Session1, Now), true, Now);
+        harness.Process(
+            CopilotEvent.ForToolStart(
+                Now.AddSeconds(1),
+                "toolu_wait",
+                "debugger_wait",
+                isUserActionWait: true),
+            true,
+            Now.AddSeconds(1));
+        harness.AssertSnapshot(Now.AddSeconds(1), CopilotActivity.WaitingForAction);
+
+        harness.Process(
+            CopilotEvent.ForToolComplete(Now.AddSeconds(2), "toolu_wait", success: true),
+            true,
+            Now.AddSeconds(2));
+        harness.AssertSnapshot(Now.AddSeconds(2), CopilotActivity.Busy);
+    }
+
+    [TestMethod]
     public void EventAdapter_RoundTripsSourceAndAttributionMetadata()
     {
         var input = new CopilotStateCoreEvent(
@@ -132,6 +155,7 @@ public sealed class CopilotStateCoreParityTests
             parentId: "parent_1",
             eventName: "PermissionRequestedEvent",
             isEphemeral: true,
+            isUserActionWait: true,
             origin: CopilotEventOrigin.Replay);
 
         var legacy = CopilotStateCoreEventAdapter.ToCopilotEvent(input);
@@ -153,6 +177,7 @@ public sealed class CopilotStateCoreParityTests
         Assert.AreEqual(input.ParentId, roundTrip.ParentId);
         Assert.AreEqual(input.EventName, roundTrip.EventName);
         Assert.AreEqual(input.IsEphemeral, roundTrip.IsEphemeral);
+        Assert.AreEqual(input.IsUserActionWait, roundTrip.IsUserActionWait);
         Assert.AreEqual(input.Origin, roundTrip.Origin);
         Assert.IsTrue(roundTrip.HasEnvelope);
     }

@@ -90,6 +90,37 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
+    public void ParseLine_DebuggerWaitUI_MarksUserActionWaitAndPreservesMetadata()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=21a42413 parent=d1c3df69 agent=-] ToolExecutionStart toolCallId=call_336fb1d240ef42848c72f86f name=debugger_wait args=\"{\"temporaryBreakpoints\":[],\"waitMode\":\"WaitUI\",\"waitReason\":\"IssueReproduction\",\"logpointCount\":0}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.ToolStarted, result.Kind);
+        Assert.AreEqual("debugger_wait", result.ToolName);
+        Assert.IsTrue(result.IsUserActionWait);
+        Assert.IsTrue(result.WithSession(SessionId).IsUserActionWait);
+        Assert.IsTrue(result.WithOrigin(CopilotEventOrigin.Replay).IsUserActionWait);
+    }
+
+    [TestMethod]
+    public void ParseLine_DebuggerWaitWithoutWaitUI_OrAnotherTool_DoesNotMarkUserActionWait()
+    {
+        var otherWaitMode = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_1 name=debugger_wait args=\"{\"waitMode\":\"WaitForBreakpoint\"}\"",
+            Timestamp);
+        var unrelatedTool = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_2 name=other_tool args=\"{\"waitMode\":\"WaitUI\"}\"",
+            Timestamp);
+
+        Assert.IsNotNull(otherWaitMode);
+        Assert.IsFalse(otherWaitMode.IsUserActionWait);
+        Assert.IsNotNull(unrelatedTool);
+        Assert.IsFalse(unrelatedTool.IsUserActionWait);
+    }
+
+    [TestMethod]
     public void ParseLine_ToolComplete_ExtractsSuccess()
     {
         var result = _parser.ParseLine(

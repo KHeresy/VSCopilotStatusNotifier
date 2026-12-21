@@ -14,6 +14,7 @@ public sealed class CopilotNotificationPolicyTests
         Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Busy, isForeground: true, settings));
         Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForAnswer, isForeground: true, settings));
         Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForPermission, isForeground: true, settings));
+        Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForAction, isForeground: true, settings));
         Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Succeeded, isForeground: true, settings));
         Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Cancelled, isForeground: true, settings));
         Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Failed, isForeground: true, settings));
@@ -22,6 +23,7 @@ public sealed class CopilotNotificationPolicyTests
         Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Busy, isForeground: false, settings));
         Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForAnswer, isForeground: false, settings));
         Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForPermission, isForeground: false, settings));
+        Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.WaitingForAction, isForeground: false, settings));
         Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Succeeded, isForeground: false, settings));
         Assert.IsFalse(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Cancelled, isForeground: false, settings));
         Assert.IsTrue(CopilotNotificationPolicy.ShouldNotify(CopilotActivity.Failed, isForeground: false, settings));
@@ -54,6 +56,7 @@ public sealed class CopilotNotificationPolicyTests
         Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Busy, isForeground: true));
         Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAnswer, isForeground: true));
         Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForPermission, isForeground: true));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAction, isForeground: true));
         Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Succeeded, isForeground: true));
         Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Cancelled, isForeground: true));
         Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Failed, isForeground: true));
@@ -62,6 +65,7 @@ public sealed class CopilotNotificationPolicyTests
         Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Busy, isForeground: false));
         Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAnswer, isForeground: false));
         Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForPermission, isForeground: false));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAction, isForeground: false));
         Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Succeeded, isForeground: false));
         Assert.IsFalse(settings.IsFlashEnabled(CopilotActivity.Cancelled, isForeground: false));
         Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.Failed, isForeground: false));
@@ -75,6 +79,7 @@ public sealed class CopilotNotificationPolicyTests
             CopilotActivity.Busy => (false, false, false),
             CopilotActivity.WaitingForAnswer => (true, false, false),
             CopilotActivity.WaitingForPermission => (false, true, true),
+            CopilotActivity.WaitingForAction => (true, true, false),
             CopilotActivity.Succeeded => (true, true, false),
             CopilotActivity.Cancelled => (false, false, true),
             CopilotActivity.Failed => (true, false, true),
@@ -85,6 +90,7 @@ public sealed class CopilotNotificationPolicyTests
             CopilotActivity.Busy => (true, true, true),
             CopilotActivity.WaitingForAnswer => (false, true, false),
             CopilotActivity.WaitingForPermission => (true, false, true),
+            CopilotActivity.WaitingForAction => (true, true, false),
             CopilotActivity.Succeeded => (false, false, true),
             CopilotActivity.Cancelled => (true, true, false),
             CopilotActivity.Failed => (false, true, true),
@@ -99,6 +105,8 @@ public sealed class CopilotNotificationPolicyTests
         Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForPermission, isForeground: true));
         Assert.IsFalse(settings.IsToastEnabled(CopilotActivity.Idle, isForeground: true));
         Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.WaitingForPermission, isForeground: true));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAction, isForeground: true));
+        Assert.IsFalse(settings.IsToastEnabled(CopilotActivity.WaitingForAction, isForeground: true));
         Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Cancelled, isForeground: true));
         Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Failed, isForeground: true));
         Assert.IsFalse(settings.IsToastEnabled(CopilotActivity.Busy, isForeground: true));
@@ -110,6 +118,8 @@ public sealed class CopilotNotificationPolicyTests
         Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.Failed, isForeground: false));
         Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Busy, isForeground: false));
         Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.WaitingForPermission, isForeground: false));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAction, isForeground: false));
+        Assert.IsFalse(settings.IsToastEnabled(CopilotActivity.WaitingForAction, isForeground: false));
         Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Succeeded, isForeground: false));
         Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.Failed, isForeground: false));
         Assert.IsFalse(settings.IsToastEnabled(CopilotActivity.Idle, isForeground: false));
@@ -122,6 +132,8 @@ public sealed class CopilotNotificationPolicyTests
 
         Assert.IsFalse(CopilotNotificationSettings.TryCreate(validRows.Take(5), validRows, out _, out _));
         Assert.IsFalse(CopilotNotificationSettings.TryCreate(validRows, validRows.Take(5), out _, out _));
+        var missingFailed = validRows.Where(row => row.State != "Failed").ToArray();
+        Assert.IsFalse(CopilotNotificationSettings.TryCreate(missingFailed, validRows, out _, out _));
         Assert.IsFalse(CopilotNotificationSettings.TryCreate(
             validRows.Append(new CopilotNotificationRow("Other", false, false, false)), validRows, out _, out _));
         Assert.IsFalse(CopilotNotificationSettings.TryCreate(
@@ -130,6 +142,73 @@ public sealed class CopilotNotificationPolicyTests
             validRows.Append(new CopilotNotificationRow("Working", true, true, true)), validRows, out _, out _));
         Assert.IsFalse(CopilotNotificationSettings.TryCreate(
             validRows, validRows.Append(new CopilotNotificationRow("Working", true, true, true)), out _, out _));
+    }
+
+    [TestMethod]
+    public void TryCreate_LegacySixRowTables_AddDefaultUserActionWaitRow()
+    {
+        var legacyRows = CreateRows(_ => (false, false, false))
+            .Where(row => row.State != "Waiting for user action")
+            .ToArray();
+
+        Assert.IsTrue(CopilotNotificationSettings.TryCreate(
+            legacyRows,
+            legacyRows,
+            out var settings,
+            out var error), error);
+
+        Assert.IsTrue(settings.IsOverlayEnabled(CopilotActivity.WaitingForAction, isForeground: true));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAction, isForeground: true));
+        Assert.IsFalse(settings.IsToastEnabled(CopilotActivity.WaitingForAction, isForeground: true));
+        Assert.IsTrue(settings.IsOverlayEnabled(CopilotActivity.WaitingForAction, isForeground: false));
+        Assert.IsTrue(settings.IsFlashEnabled(CopilotActivity.WaitingForAction, isForeground: false));
+        Assert.IsTrue(settings.IsToastEnabled(CopilotActivity.WaitingForAction, isForeground: false));
+        Assert.IsFalse(settings.IsOverlayEnabled(CopilotActivity.Busy, isForeground: true));
+    }
+
+    [TestMethod]
+    public void MigrateLegacyRows_PersistsNewStateAndPreservesExistingChoices()
+    {
+        var legacyRows = CreateRows(activity => (activity != CopilotActivity.Busy, activity == CopilotActivity.Failed, activity == CopilotActivity.Succeeded))
+            .Where(row => row.State != "Waiting for user action")
+            .Append(new CopilotNotificationRow("Idle", true, true, true))
+            .ToArray();
+
+        var migratedRows = CopilotNotificationSettings.MigrateLegacyRows(legacyRows, isForeground: true, out var changed);
+
+        Assert.IsTrue(changed);
+        Assert.AreEqual(7, migratedRows.Length);
+        Assert.IsFalse(migratedRows.Any(row => row.State == "Idle"));
+        var migratedActionIndex = Array.FindIndex(migratedRows, row => row.State == "Waiting for user action");
+        var succeededIndex = Array.FindIndex(migratedRows, row => row.State == "Succeeded");
+        Assert.IsTrue(migratedActionIndex >= 0 && migratedActionIndex < succeededIndex);
+        Assert.IsTrue(migratedRows[migratedActionIndex].Overlay);
+        Assert.IsTrue(migratedRows[migratedActionIndex].Flash);
+        Assert.IsFalse(migratedRows[migratedActionIndex].Toast);
+        Assert.IsFalse(migratedRows.Single(row => row.State == "Working").Overlay);
+        Assert.IsTrue(migratedRows.Single(row => row.State == "Failed").Flash);
+
+        var repeatedMigration = CopilotNotificationSettings.MigrateLegacyRows(migratedRows, isForeground: true, out var changedAgain);
+
+        Assert.IsFalse(changedAgain);
+        CollectionAssert.AreEqual(migratedRows, repeatedMigration);
+    }
+
+    [TestMethod]
+    public void MigrateLegacyRows_AddsBackgroundToastAndDoesNotRepairIncompleteTables()
+    {
+        var legacyRows = CreateRows(_ => (false, false, false))
+            .Where(row => row.State != "Waiting for user action")
+            .ToArray();
+
+        var migratedRows = CopilotNotificationSettings.MigrateLegacyRows(legacyRows, isForeground: false, out var changed);
+        Assert.IsTrue(changed);
+        Assert.IsTrue(migratedRows.Single(row => row.State == "Waiting for user action").Toast);
+
+        var incompleteRows = legacyRows.Take(5).ToArray();
+        var unchangedRows = CopilotNotificationSettings.MigrateLegacyRows(incompleteRows, isForeground: false, out var incompleteChanged);
+        Assert.IsFalse(incompleteChanged);
+        Assert.AreEqual(5, unchangedRows.Length);
     }
 
     [TestMethod]
@@ -247,6 +326,7 @@ public sealed class CopilotNotificationPolicyTests
             CopilotActivity.Busy => "Working",
             CopilotActivity.WaitingForAnswer => "Waiting for an answer",
             CopilotActivity.WaitingForPermission => "Waiting for permission",
+            CopilotActivity.WaitingForAction => "Waiting for user action",
             CopilotActivity.Succeeded => "Succeeded",
             CopilotActivity.Cancelled => "Cancelled",
             CopilotActivity.Failed => "Failed",
