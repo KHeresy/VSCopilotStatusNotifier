@@ -5,21 +5,17 @@ namespace CopilotStatusNotifier;
 internal sealed class CopilotOutputSourceAdapter : ICopilotSourceAdapter
 {
     private readonly CopilotOutputMonitor _monitor;
-    private readonly ICopilotStateCore _stateCore;
     private readonly ICopilotClock _clock;
     private readonly CopilotSourceHealthTracker _sourceHealth = new();
     private long _generation;
-    private bool _isForeground;
     private bool _isRunning;
     private bool _disposed;
 
     public CopilotOutputSourceAdapter(
         CopilotOutputMonitor monitor,
-        ICopilotStateCore stateCore,
         ICopilotClock clock = null)
     {
         _monitor = monitor ?? throw new ArgumentNullException(nameof(monitor));
-        _stateCore = stateCore ?? throw new ArgumentNullException(nameof(stateCore));
         _clock = clock ?? SystemCopilotClock.Instance;
         _monitor.EventsReceived += OnMonitorEventsReceived;
         _monitor.SourceAvailable += OnMonitorSourceAvailable;
@@ -44,7 +40,6 @@ internal sealed class CopilotOutputSourceAdapter : ICopilotSourceAdapter
 
         _generation = generation;
         _monitor.Reset();
-        _stateCore.Reset();
         _sourceHealth.Reset();
         _isRunning = true;
     }
@@ -57,20 +52,7 @@ internal sealed class CopilotOutputSourceAdapter : ICopilotSourceAdapter
         }
 
         ThreadHelper.ThrowIfNotOnUIThread();
-        _isForeground = isForeground;
-        _stateCore.BeginPoll();
         _monitor.Poll();
-    }
-
-    public CopilotStateCoreTransition ProcessEvent(long generation, CopilotEvent copilotEvent)
-    {
-        if (!IsCurrentGeneration(generation) || copilotEvent == null)
-        {
-            return null;
-        }
-
-        return _stateCore.Process(
-            CopilotStateCoreEventAdapter.FromCopilotEvent(copilotEvent, _isForeground));
     }
 
     public bool ProcessStatus(long generation, CopilotSourceStatus status)
@@ -87,11 +69,9 @@ internal sealed class CopilotOutputSourceAdapter : ICopilotSourceAdapter
                 break;
             case CopilotSourceStatus.Reset:
                 _sourceHealth.MarkReset(_clock.Now);
-                _stateCore.Reset();
                 break;
             case CopilotSourceStatus.Unavailable:
                 _sourceHealth.MarkUnavailable(_clock.Now);
-                _stateCore.Reset();
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(status));
@@ -109,7 +89,6 @@ internal sealed class CopilotOutputSourceAdapter : ICopilotSourceAdapter
 
         _isRunning = false;
         _monitor.Reset();
-        _stateCore.Reset();
         _sourceHealth.Reset();
     }
 
@@ -126,7 +105,6 @@ internal sealed class CopilotOutputSourceAdapter : ICopilotSourceAdapter
         _monitor.SourceAvailable -= OnMonitorSourceAvailable;
         _monitor.SourceReset -= OnMonitorSourceReset;
         _monitor.SourceUnavailable -= OnMonitorSourceUnavailable;
-        _stateCore.Dispose();
     }
 
     private void OnMonitorEventsReceived(object sender, CopilotEventsReceivedEventArgs e)

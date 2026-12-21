@@ -13,7 +13,9 @@ public sealed class CopilotSourceCoordinatorTests
     public void StartStopRestart_RejectsStaleEventsAndStatusesBeforeStateProcessing()
     {
         var adapter = new FakeSourceAdapter();
-        using var coordinator = new CopilotSourceCoordinator(adapter);
+        var clock = new FakeClock();
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
         var transitions = new List<CopilotSourceTransitionEventArgs>();
         var statuses = new List<CopilotSourceStatusEventArgs>();
         coordinator.TransitionReceived += (_, e) => transitions.Add(e);
@@ -24,37 +26,36 @@ public sealed class CopilotSourceCoordinatorTests
         Assert.AreEqual(1, adapter.StartCount);
 
         adapter.Emit(firstGeneration, Start(Session1));
-        Assert.AreEqual(1, adapter.ProcessEventCount);
         Assert.AreEqual(1, transitions.Count);
-        Assert.AreEqual(CopilotActivity.Busy, adapter.StateCore.GetSnapshot(Now).Activity);
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(Now).Activity);
 
         coordinator.Stop();
         coordinator.Stop();
         Assert.AreEqual(1, adapter.StopCount);
-        Assert.AreEqual(CopilotActivity.Idle, adapter.StateCore.GetSnapshot(Now).Activity);
+        Assert.AreEqual(CopilotActivity.Idle, core.GetSnapshot(Now).Activity);
 
         var secondGeneration = coordinator.Start();
         Assert.AreNotEqual(firstGeneration, secondGeneration);
         adapter.Emit(firstGeneration, CopilotEvent.ForSession(CopilotEventKind.SendFailed, Now, Session1));
         adapter.EmitStatus(firstGeneration, CopilotSourceStatus.Unavailable);
 
-        Assert.AreEqual(1, adapter.ProcessEventCount);
         Assert.AreEqual(0, adapter.ProcessStatusCount);
         Assert.AreEqual(1, transitions.Count);
         Assert.AreEqual(0, statuses.Count);
-        Assert.AreEqual(CopilotActivity.Idle, adapter.StateCore.GetSnapshot(Now).Activity);
+        Assert.AreEqual(CopilotActivity.Idle, core.GetSnapshot(Now).Activity);
 
         adapter.Emit(secondGeneration, Start(Session2));
-        Assert.AreEqual(2, adapter.ProcessEventCount);
         Assert.AreEqual(2, transitions.Count);
-        Assert.AreEqual(CopilotActivity.Busy, adapter.StateCore.GetSnapshot(Now).Activity);
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(Now).Activity);
     }
 
     [TestMethod]
     public void Dispose_UnsubscribesAndReleasesSourceResources()
     {
         var adapter = new FakeSourceAdapter();
-        var coordinator = new CopilotSourceCoordinator(adapter);
+        var clock = new FakeClock();
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        var coordinator = new CopilotSourceCoordinator(adapter, core);
         var statusCount = 0;
         coordinator.StatusChanged += (_, _) => statusCount++;
         var generation = coordinator.Start();
@@ -75,10 +76,49 @@ public sealed class CopilotSourceCoordinatorTests
     }
 
     [TestMethod]
+    public void TransitionSubscriberException_DoesNotSkipLaterEventsInSameBatch()
+    {
+        var adapter = new FakeSourceAdapter();
+        var clock = new FakeClock();
+        var log = new CopilotStatusNotifierLog();
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core, log: log);
+        var transitionCount = 0;
+        var terminals = new List<CopilotTerminalEventArgs>();
+        coordinator.TransitionReceived += (_, e) =>
+        {
+            transitionCount++;
+            if (transitionCount == 1)
+            {
+                throw new InvalidOperationException("Transition subscriber failed.");
+            }
+
+            terminals.AddRange(e.Transition.Outputs
+                .Where(output => output.Kind == CopilotStateCoreOutputKind.TerminalReached)
+                .Select(output => output.Terminal));
+        };
+        var generation = coordinator.Start();
+
+        adapter.EmitBatch(
+            generation,
+            Start(Session1),
+            CopilotEvent.ForSession(CopilotEventKind.SendCompleted, Now, Session1));
+
+        Assert.AreEqual(2, transitionCount);
+        Assert.AreEqual(1, terminals.Count);
+        Assert.AreEqual(Session1, terminals[0].SessionId);
+        Assert.AreEqual(CopilotActivity.Succeeded, core.GetSnapshot(Now).Activity);
+        Assert.AreEqual(1, log.Errors.Count);
+        Assert.AreEqual("Copilot source transition dispatch", log.Errors[0].Area);
+    }
+
+    [TestMethod]
     public void ShadowSource_DoesNotProcessOrPublishLiveTransitions()
     {
         var adapter = new FakeSourceAdapter();
-        using var coordinator = new CopilotSourceCoordinator(adapter, CopilotSourceRole.Shadow);
+        var clock = new FakeClock();
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core, CopilotSourceRole.Shadow);
         var transitionCount = 0;
         var statusCount = 0;
         coordinator.TransitionReceived += (_, _) => transitionCount++;
@@ -89,11 +129,10 @@ public sealed class CopilotSourceCoordinatorTests
         adapter.Emit(generation, CopilotEvent.ForSession(CopilotEventKind.SendFailed, Now, Session1));
         adapter.EmitStatus(generation, CopilotSourceStatus.Available);
 
-        Assert.AreEqual(0, adapter.ProcessEventCount);
         Assert.AreEqual(0, transitionCount);
         Assert.AreEqual(1, statusCount);
         Assert.AreEqual(CopilotSourceHealth.Healthy, coordinator.Health);
-        Assert.AreEqual(CopilotActivity.Idle, adapter.StateCore.GetSnapshot(Now).Activity);
+        Assert.AreEqual(CopilotActivity.Idle, core.GetSnapshot(Now).Activity);
     }
 
     private static CopilotEvent Start(string sessionId)
@@ -101,24 +140,16 @@ public sealed class CopilotSourceCoordinatorTests
 
     private sealed class FakeSourceAdapter : ICopilotSourceAdapter
     {
-        private readonly FakeClock _clock = new();
         private long _generation;
-
-        public FakeSourceAdapter()
-        {
-            StateCore = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: _clock), _clock);
-        }
 
         public event EventHandler<CopilotSourceEventsEventArgs> EventsReceived;
         public event EventHandler<CopilotSourceStatusEventArgs> StatusChanged;
 
-        public ICopilotStateCore StateCore { get; }
         public CopilotSourceHealth Health { get; private set; } = CopilotSourceHealth.Unknown;
         public int StartCount { get; private set; }
         public int StopCount { get; private set; }
         public int DisposeCount { get; private set; }
         public int PollCount { get; private set; }
-        public int ProcessEventCount { get; private set; }
         public int ProcessStatusCount { get; private set; }
         public bool HasSubscribers => EventsReceived != null || StatusChanged != null;
 
@@ -127,24 +158,11 @@ public sealed class CopilotSourceCoordinatorTests
             _generation = generation;
             StartCount++;
             Health = CopilotSourceHealth.Unknown;
-            StateCore.Reset();
         }
 
         public void Poll(bool isForeground)
         {
             PollCount++;
-            StateCore.BeginPoll();
-        }
-
-        public CopilotStateCoreTransition ProcessEvent(long generation, CopilotEvent copilotEvent)
-        {
-            if (generation != _generation)
-            {
-                return null;
-            }
-
-            ProcessEventCount++;
-            return StateCore.Process(CopilotStateCoreEventAdapter.FromCopilotEvent(copilotEvent, false));
         }
 
         public bool ProcessStatus(long generation, CopilotSourceStatus status)
@@ -158,11 +176,6 @@ public sealed class CopilotSourceCoordinatorTests
             Health = status == CopilotSourceStatus.Unavailable
                 ? CopilotSourceHealth.Unavailable
                 : CopilotSourceHealth.Healthy;
-            if (status != CopilotSourceStatus.Available)
-            {
-                StateCore.Reset();
-            }
-
             return true;
         }
 
@@ -170,7 +183,6 @@ public sealed class CopilotSourceCoordinatorTests
         {
             StopCount++;
             Health = CopilotSourceHealth.Unknown;
-            StateCore.Reset();
         }
 
         public void Dispose()
@@ -182,11 +194,13 @@ public sealed class CopilotSourceCoordinatorTests
 
             Stop();
             DisposeCount++;
-            StateCore.Dispose();
         }
 
         public void Emit(long generation, CopilotEvent copilotEvent)
-            => EventsReceived?.Invoke(this, new CopilotSourceEventsEventArgs(generation, new[] { copilotEvent }));
+            => EmitBatch(generation, copilotEvent);
+
+        public void EmitBatch(long generation, params CopilotEvent[] copilotEvents)
+            => EventsReceived?.Invoke(this, new CopilotSourceEventsEventArgs(generation, copilotEvents));
 
         public void EmitStatus(long generation, CopilotSourceStatus status)
             => StatusChanged?.Invoke(this, new CopilotSourceStatusEventArgs(generation, status));

@@ -21,6 +21,7 @@ internal sealed class CopilotOutputMonitor
     public const string CopilotPaneName = "GitHub Copilot";
     private const int MaxCharsPerPoll = 128 * 1024;
     private const int MaxLineLength = 4096;
+    private const int FirstOffset = 1;
 
     private readonly DTE2 _dte;
     private readonly CopilotStatusNotifierLog _log;
@@ -54,48 +55,50 @@ internal sealed class CopilotOutputMonitor
         ThreadHelper.ThrowIfNotOnUIThread();
 
         List<CopilotEvent> events = null;
+        CopilotSourceStatus? status = null;
         try
         {
-            if (!TryEnsureAttached())
+            if (TryEnsureAttached(out status))
             {
-                return;
+                var endOffset = _textDocument.EndPoint.AbsoluteCharOffset;
+                if (endOffset < _nextOffset)
+                {
+                    ResetReader();
+                    status = CopilotSourceStatus.Reset;
+                }
+                else if (endOffset > _nextOffset)
+                {
+                    var readEnd = Math.Min(endOffset, _nextOffset + MaxCharsPerPoll);
+                    var startPoint = _textDocument.StartPoint.CreateEditPoint();
+                    startPoint.MoveToAbsoluteOffset(_nextOffset);
+                    var endPoint = _textDocument.StartPoint.CreateEditPoint();
+                    endPoint.MoveToAbsoluteOffset(readEnd);
+
+                    var text = startPoint.GetText(endPoint);
+                    _nextOffset = readEnd;
+
+                    events = ParseText(text, _clock.Now);
+                }
             }
-
-            var endOffset = _textDocument.EndPoint.AbsoluteCharOffset;
-            if (endOffset < _nextOffset)
-            {
-                ResetReader();
-                SourceReset?.Invoke(this, EventArgs.Empty);
-                return;
-            }
-
-            if (endOffset == _nextOffset)
-            {
-                return;
-            }
-
-            var readEnd = Math.Min(endOffset, _nextOffset + MaxCharsPerPoll);
-            var startPoint = _textDocument.StartPoint.CreateEditPoint();
-            startPoint.MoveToAbsoluteOffset(_nextOffset);
-            var endPoint = _textDocument.StartPoint.CreateEditPoint();
-            endPoint.MoveToAbsoluteOffset(readEnd);
-
-            var text = startPoint.GetText(endPoint);
-            _nextOffset = readEnd;
-
-            events = ParseText(text, _clock.Now);
         }
         catch (COMException ex)
         {
-            HandlePollError(ex);
+            status = HandlePollError(ex);
         }
         catch (InvalidCastException ex)
         {
-            HandlePollError(ex);
+            status = HandlePollError(ex);
         }
         catch (ArgumentException ex)
         {
-            HandlePollError(ex);
+            status = HandlePollError(ex);
+        }
+
+        // Source callbacks are outside the I/O exception boundary. A subscriber
+        // failure must not turn a healthy Output pane into an unavailable source.
+        if (status.HasValue)
+        {
+            PublishStatus(status.Value);
         }
 
         if (events == null || events.Count == 0)
@@ -103,18 +106,10 @@ internal sealed class CopilotOutputMonitor
             return;
         }
 
-        try
-        {
-            EventsReceived?.Invoke(this, new CopilotEventsReceivedEventArgs(events));
-        }
-        catch (Exception ex)
-        {
-            // Subscriber failures are not Output source failures.
-            _log?.Error("Copilot Output event dispatch", ex);
-        }
+        PublishEvents(events);
     }
 
-    private void HandlePollError(Exception exception)
+    private CopilotSourceStatus? HandlePollError(Exception exception)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
@@ -123,7 +118,7 @@ internal sealed class CopilotOutputMonitor
             _log?.Error("Copilot Output polling", exception);
         }
 
-        MarkUnavailable();
+        return MarkUnavailable();
     }
 
     public void Reset()
@@ -136,9 +131,10 @@ internal sealed class CopilotOutputMonitor
         ResetReader();
     }
 
-    private bool TryEnsureAttached()
+    private bool TryEnsureAttached(out CopilotSourceStatus? status)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
+        status = null;
 
         if (_isAttached && _pane != null && _textDocument != null)
         {
@@ -159,14 +155,14 @@ internal sealed class CopilotOutputMonitor
 
         if (copilotPane == null)
         {
-            MarkUnavailable();
+            status = MarkUnavailable();
             return false;
         }
 
         var textDocument = copilotPane.TextDocument;
         if (textDocument == null)
         {
-            MarkUnavailable();
+            status = MarkUnavailable();
             return false;
         }
 
@@ -177,17 +173,17 @@ internal sealed class CopilotOutputMonitor
         _isDiscardingLongLine = false;
         _isAttached = true;
 
-                if (!_availabilityKnown || !_isAvailable)
-                {
-                    _availabilityKnown = true;
-                    _isAvailable = true;
-                    SourceAvailable?.Invoke(this, EventArgs.Empty);
-                }
+        if (!_availabilityKnown || !_isAvailable)
+        {
+            _availabilityKnown = true;
+            _isAvailable = true;
+            status = CopilotSourceStatus.Available;
+        }
 
-                return true;
-            }
+        return true;
+    }
 
-    private void MarkUnavailable()
+    private CopilotSourceStatus? MarkUnavailable()
     {
         var wasAvailable = _isAttached || (_availabilityKnown && _isAvailable);
         _pane = null;
@@ -199,15 +195,84 @@ internal sealed class CopilotOutputMonitor
         {
             _availabilityKnown = true;
             _isAvailable = false;
-            SourceUnavailable?.Invoke(this, EventArgs.Empty);
+            return CopilotSourceStatus.Unavailable;
         }
+
+        return null;
     }
 
     private void ResetReader()
     {
-        _nextOffset = 0;
+        _nextOffset = FirstOffset;
         _lineBuffer.Clear();
         _isDiscardingLongLine = false;
+    }
+
+    private void PublishStatus(CopilotSourceStatus status)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        EventHandler handlers;
+        string area;
+        switch (status)
+        {
+            case CopilotSourceStatus.Available:
+                handlers = SourceAvailable;
+                area = "Copilot Output available dispatch";
+                break;
+            case CopilotSourceStatus.Reset:
+                handlers = SourceReset;
+                area = "Copilot Output reset dispatch";
+                break;
+            case CopilotSourceStatus.Unavailable:
+                handlers = SourceUnavailable;
+                area = "Copilot Output unavailable dispatch";
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(status));
+        }
+
+        if (handlers == null)
+        {
+            return;
+        }
+
+        foreach (EventHandler handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(this, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                _log?.Error(area, ex);
+            }
+        }
+    }
+
+    private void PublishEvents(IReadOnlyList<CopilotEvent> events)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        var handlers = EventsReceived;
+        if (handlers == null)
+        {
+            return;
+        }
+
+        var args = new CopilotEventsReceivedEventArgs(events);
+        foreach (EventHandler<CopilotEventsReceivedEventArgs> handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(this, args);
+            }
+            catch (Exception ex)
+            {
+                // Subscriber failures are not Output source failures.
+                _log?.Error("Copilot Output event dispatch", ex);
+            }
+        }
     }
 
     private List<CopilotEvent> ParseText(string text, DateTimeOffset timestamp)

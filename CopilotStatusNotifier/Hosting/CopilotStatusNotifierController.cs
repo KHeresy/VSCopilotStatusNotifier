@@ -18,7 +18,6 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
     private readonly DTE2 _dte;
     private readonly CopilotSourceCoordinator _sourceCoordinator;
-    private readonly ICopilotStateCore _stateCore;
     private readonly ICopilotClock _clock;
     private readonly CopilotStatusNotifierLog _log;
     private readonly DispatcherTimer _timer;
@@ -42,12 +41,12 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     {
         _dte = dte;
         _clock = clock ?? SystemCopilotClock.Instance;
-        _stateCore = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: _clock), _clock);
+        var stateCore = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: _clock), _clock);
         _notificationSettings = CopilotNotificationSettingsStore.Current;
         _log = new CopilotStatusNotifierLog(dte);
         var monitor = new CopilotOutputMonitor(dte, _log, _clock);
-        var sourceAdapter = new CopilotOutputSourceAdapter(monitor, _stateCore, _clock);
-        _sourceCoordinator = new CopilotSourceCoordinator(sourceAdapter);
+        var sourceAdapter = new CopilotOutputSourceAdapter(monitor, _clock);
+        _sourceCoordinator = new CopilotSourceCoordinator(sourceAdapter, stateCore, log: _log);
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = PollInterval,
@@ -411,14 +410,14 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _foregroundForCompletion = _wasForeground && isForegroundNow;
 
         _sourceCoordinator.Poll(_foregroundForCompletion);
-        var tickTransition = _stateCore.Tick(new CopilotStateCoreTick(now, _foregroundForCompletion));
+        var tickTransition = _sourceCoordinator.Tick(new CopilotStateCoreTick(now, _foregroundForCompletion));
         PublishTransition(tickTransition);
 
         var snapshot = tickTransition.Snapshot;
         if (isForegroundNow && snapshot.HasUnacknowledgedTerminal)
         {
-            _stateCore.AcknowledgeTerminal(now, TerminalVisibleDuration);
-            snapshot = _stateCore.GetSnapshot(now);
+            _sourceCoordinator.AcknowledgeTerminal(now, TerminalVisibleDuration);
+            snapshot = _sourceCoordinator.GetSnapshot(now);
         }
 
         var activityChanged = _lastLoggedActivity != snapshot.Activity;
@@ -553,7 +552,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
 
         _notificationSettings = settings;
-        var currentActivity = _stateCore.GetSnapshot(_clock.Now).Activity;
+        var currentActivity = _sourceCoordinator.GetSnapshot(_clock.Now).Activity;
         _notificationCoordinator?.ApplySettings(currentActivity);
         _log.NotificationSettingsApplied(settings);
         _log.NotificationDecision(currentActivity, IsVisualStudioForeground(), "suppressed because notification settings were applied");

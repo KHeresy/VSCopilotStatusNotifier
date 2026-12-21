@@ -21,6 +21,7 @@ public sealed class CopilotOutputMonitorIntegrationTests
         var log = new CopilotStatusNotifierLog();
         var monitor = new CopilotOutputMonitor(source.Dte, log, new FakeCopilotClock(Now));
         var observed = new List<CopilotEvent>();
+        var secondSubscriberObserved = new List<CopilotEvent>();
         var unavailableCount = 0;
         var throwOnNextEvent = true;
         monitor.SourceUnavailable += (_, _) => unavailableCount++;
@@ -33,6 +34,7 @@ public sealed class CopilotOutputMonitorIntegrationTests
                 throw new COMException("Notification subscriber failed.");
             }
         };
+        monitor.EventsReceived += (_, e) => secondSubscriberObserved.AddRange(e.Events);
 
         monitor.Poll();
         source.AppendLine(SendStart(Session1));
@@ -41,6 +43,7 @@ public sealed class CopilotOutputMonitorIntegrationTests
         Assert.IsTrue(monitor.IsAttached);
         Assert.AreEqual(0, unavailableCount);
         Assert.AreEqual(1, observed.Count);
+        Assert.AreEqual(1, secondSubscriberObserved.Count);
         Assert.AreEqual(CopilotEventKind.SendStarted, observed[0].Kind);
         Assert.AreEqual(1, log.Errors.Count);
         Assert.AreEqual("Copilot Output event dispatch", log.Errors[0].Area);
@@ -52,7 +55,91 @@ public sealed class CopilotOutputMonitorIntegrationTests
         Assert.IsTrue(monitor.IsAttached);
         Assert.AreEqual(0, unavailableCount);
         Assert.AreEqual(2, observed.Count);
+        Assert.AreEqual(2, secondSubscriberObserved.Count);
         Assert.AreEqual(CopilotEventKind.SendCompleted, observed[1].Kind);
+    }
+
+    [TestMethod]
+    public void Poll_SourceAvailableSubscriberComException_DoesNotMarkSourceUnavailable()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var monitor = new CopilotOutputMonitor(source.Dte, log, new FakeCopilotClock(Now));
+        var observed = new List<CopilotEvent>();
+        var unavailableCount = 0;
+        monitor.SourceAvailable += (_, _) => throw new COMException("Available subscriber failed.");
+        monitor.SourceUnavailable += (_, _) => unavailableCount++;
+        monitor.EventsReceived += (_, e) => observed.AddRange(e.Events);
+
+        monitor.Poll();
+        source.AppendLine(SendStart(Session1));
+        monitor.Poll();
+
+        Assert.IsTrue(monitor.IsAttached);
+        Assert.AreEqual(0, unavailableCount);
+        Assert.AreEqual(1, observed.Count);
+        Assert.AreEqual(CopilotEventKind.SendStarted, observed[0].Kind);
+        Assert.AreEqual(1, log.Errors.Count);
+        Assert.AreEqual("Copilot Output available dispatch", log.Errors[0].Area);
+    }
+
+    [TestMethod]
+    public void Poll_SourceResetSubscriberComException_ReadsFirstNewBatch()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var monitor = new CopilotOutputMonitor(source.Dte, log, new FakeCopilotClock(Now));
+        var observed = new List<CopilotEvent>();
+        var resetCount = 0;
+        var unavailableCount = 0;
+        monitor.SourceReset += (_, _) =>
+        {
+            resetCount++;
+            throw new COMException("Reset subscriber failed.");
+        };
+        monitor.SourceUnavailable += (_, _) => unavailableCount++;
+        monitor.EventsReceived += (_, e) => observed.AddRange(e.Events);
+
+        monitor.Poll();
+        source.AppendLine(SendStart(Session1));
+        monitor.Poll();
+        observed.Clear();
+        source.ReplaceText(SendComplete(Session1) + "\r\n");
+        monitor.Poll();
+        Assert.AreEqual(0, observed.Count);
+        monitor.Poll();
+
+        Assert.IsTrue(monitor.IsAttached);
+        Assert.AreEqual(1, resetCount);
+        Assert.AreEqual(0, unavailableCount);
+        Assert.AreEqual(1, observed.Count);
+        Assert.AreEqual(CopilotEventKind.SendCompleted, observed[0].Kind);
+        Assert.AreEqual(1, log.Errors.Count);
+        Assert.AreEqual("Copilot Output reset dispatch", log.Errors[0].Area);
+    }
+
+    [TestMethod]
+    public void Poll_SourceUnavailableSubscriberComException_IsContained()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var monitor = new CopilotOutputMonitor(source.Dte, log, new FakeCopilotClock(Now));
+        var unavailableCount = 0;
+        monitor.SourceUnavailable += (_, _) =>
+        {
+            unavailableCount++;
+            throw new COMException("Unavailable subscriber failed.");
+        };
+
+        monitor.Poll();
+        source.RemovePane();
+        monitor.Poll();
+
+        Assert.IsFalse(monitor.IsAttached);
+        Assert.AreEqual(1, unavailableCount);
+        Assert.AreEqual(2, log.Errors.Count);
+        Assert.AreEqual("Copilot Output polling", log.Errors[0].Area);
+        Assert.AreEqual("Copilot Output unavailable dispatch", log.Errors[1].Area);
     }
 
     [TestMethod]
@@ -63,8 +150,8 @@ public sealed class CopilotOutputMonitorIntegrationTests
         var clock = new FakeCopilotClock(Now);
         var monitor = new CopilotOutputMonitor(source.Dte, log, clock);
         using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
-        using var adapter = new CopilotOutputSourceAdapter(monitor, core, clock);
-        using var sourceCoordinator = new CopilotSourceCoordinator(adapter);
+        using var adapter = new CopilotOutputSourceAdapter(monitor, clock);
+        using var sourceCoordinator = new CopilotSourceCoordinator(adapter, core);
         var dispatcher = new ThrowingToastDispatcher();
         using var notificationCoordinator = new CopilotNotificationCoordinator(dispatcher);
         var settings = CreateSettings();
@@ -177,9 +264,8 @@ public sealed class CopilotOutputMonitorIntegrationTests
         using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
         using var adapter = new CopilotOutputSourceAdapter(
             new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
-            core,
             clock);
-        using var coordinator = new CopilotSourceCoordinator(adapter);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
         var observed = new List<CopilotEvent>();
         var availableCount = 0;
         coordinator.TransitionReceived += (_, e) => observed.Add(e.Event);
@@ -224,9 +310,8 @@ public sealed class CopilotOutputMonitorIntegrationTests
         using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
         using var adapter = new CopilotOutputSourceAdapter(
             new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
-            core,
             clock);
-        using var coordinator = new CopilotSourceCoordinator(adapter);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
         var observed = new List<CopilotEvent>();
         var terminals = new List<CopilotTerminalEventArgs>();
         var statuses = new List<CopilotSourceStatus>();
@@ -271,9 +356,8 @@ public sealed class CopilotOutputMonitorIntegrationTests
         using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
         using var adapter = new CopilotOutputSourceAdapter(
             new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
-            core,
             clock);
-        using var coordinator = new CopilotSourceCoordinator(adapter);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
         var observed = new List<CopilotEvent>();
         var terminals = new List<CopilotTerminalEventArgs>();
         var statuses = new List<CopilotSourceStatus>();
@@ -333,9 +417,8 @@ public sealed class CopilotOutputMonitorIntegrationTests
         using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
         using var adapter = new CopilotOutputSourceAdapter(
             new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
-            core,
             clock);
-        using var coordinator = new CopilotSourceCoordinator(adapter);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
         var dispatcher = new RecordingToastDispatcher();
         using var notificationCoordinator = new CopilotNotificationCoordinator(dispatcher);
         var settings = CreateSettings();
@@ -559,9 +642,9 @@ public sealed class CopilotOutputMonitorIntegrationTests
         private readonly StringBuilder _text = new();
 
         public bool IsAvailable { get; set; } = true;
-        public TextPoint StartPoint => new FakeTextPoint(this, 0);
+        public TextPoint StartPoint => new FakeTextPoint(this, 1);
         public TextPoint EndPoint => IsAvailable
-            ? new FakeTextPoint(this, _text.Length)
+            ? new FakeTextPoint(this, _text.Length + 1)
             : throw new COMException("The Output pane is unavailable.");
 
         public void Append(string text)
@@ -574,7 +657,24 @@ public sealed class CopilotOutputMonitorIntegrationTests
         }
 
         public string GetText(int startOffset, int endOffset)
-            => _text.ToString(startOffset, endOffset - startOffset);
+        {
+            ValidateOffset(startOffset);
+            ValidateOffset(endOffset);
+            if (endOffset < startOffset)
+            {
+                throw new ArgumentException("The end offset must not precede the start offset.");
+            }
+
+            return _text.ToString(startOffset - 1, endOffset - startOffset);
+        }
+
+        public void ValidateOffset(int offset)
+        {
+            if (offset < 1 || offset > _text.Length + 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(offset));
+            }
+        }
     }
 
     private abstract class FakeTextPointBase : TextPoint
@@ -608,7 +708,10 @@ public sealed class CopilotOutputMonitorIntegrationTests
         }
 
         public void MoveToAbsoluteOffset(int offset)
-            => AbsoluteCharOffset = offset;
+        {
+            Document.ValidateOffset(offset);
+            AbsoluteCharOffset = offset;
+        }
 
         public string GetText(TextPoint endPoint)
         {

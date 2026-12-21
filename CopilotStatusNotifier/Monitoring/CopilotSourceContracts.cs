@@ -63,7 +63,6 @@ internal interface ICopilotSourceAdapter : IDisposable
 
     void Start(long generation);
     void Poll(bool isForeground);
-    CopilotStateCoreTransition ProcessEvent(long generation, CopilotEvent copilotEvent);
     bool ProcessStatus(long generation, CopilotSourceStatus status);
     void Stop();
 }
