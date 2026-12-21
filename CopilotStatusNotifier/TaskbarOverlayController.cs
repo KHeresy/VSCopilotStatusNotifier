@@ -120,6 +120,7 @@ internal sealed class TaskbarOverlayController : IDisposable
             CopilotActivity.Busy => "GitHub Copilot is working",
             CopilotActivity.WaitingForAnswer => "GitHub Copilot is waiting for your answer",
             CopilotActivity.WaitingForPermission => "GitHub Copilot is waiting for approval",
+            CopilotActivity.WaitingForAction => "GitHub Copilot is waiting for you to perform an action",
             CopilotActivity.Succeeded => "GitHub Copilot completed",
             CopilotActivity.Cancelled => "GitHub Copilot cancelled",
             CopilotActivity.Failed => "GitHub Copilot failed",

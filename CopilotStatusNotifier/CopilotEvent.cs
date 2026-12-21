@@ -60,6 +60,7 @@ internal sealed class CopilotEvent
         string parentId = null,
         string eventName = null,
         bool isEphemeral = false,
+        bool isUserActionWait = false,
         CopilotEventOrigin origin = CopilotEventOrigin.Live)
     {
         Kind = kind;
@@ -67,6 +68,7 @@ internal sealed class CopilotEvent
         SessionId = sessionId;
         ToolCallId = toolCallId;
         ToolName = toolName;
+        IsUserActionWait = isUserActionWait;
         RequestId = requestId;
         PermissionKind = permissionKind;
         Result = result;
@@ -85,6 +87,7 @@ internal sealed class CopilotEvent
     public string SessionId { get; }
     public string ToolCallId { get; }
     public string ToolName { get; }
+    public bool IsUserActionWait { get; }
     public string RequestId { get; }
     public string PermissionKind { get; }
     public string Result { get; }
@@ -119,8 +122,17 @@ internal sealed class CopilotEvent
     public static CopilotEvent ForSession(CopilotEventKind kind, DateTimeOffset timestamp, string sessionId)
         => new(kind, timestamp, sessionId: sessionId);
 
-    public static CopilotEvent ForToolStart(DateTimeOffset timestamp, string toolCallId, string toolName)
-        => new(CopilotEventKind.ToolStarted, timestamp, toolCallId: toolCallId, toolName: toolName);
+    public static CopilotEvent ForToolStart(
+        DateTimeOffset timestamp,
+        string toolCallId,
+        string toolName,
+        bool isUserActionWait = false)
+        => new(
+            CopilotEventKind.ToolStarted,
+            timestamp,
+            toolCallId: toolCallId,
+            toolName: toolName,
+            isUserActionWait: isUserActionWait);
 
     public static CopilotEvent ForToolComplete(DateTimeOffset timestamp, string toolCallId, bool success)
         => new(CopilotEventKind.ToolCompleted, timestamp, toolCallId: toolCallId, success: success);
@@ -187,6 +199,7 @@ internal sealed class CopilotEvent
             parentId: HasEnvelope ? ParentId : null,
             eventName: EventName,
             isEphemeral: IsEphemeral,
+            isUserActionWait: IsUserActionWait,
             origin: Origin);
     }
 
@@ -213,6 +226,7 @@ internal sealed class CopilotEvent
             parentId: HasEnvelope ? ParentId : null,
             eventName: EventName,
             isEphemeral: IsEphemeral,
+            isUserActionWait: IsUserActionWait,
             origin: origin);
     }
 }

@@ -14,6 +14,7 @@
   "CopilotStatusNotifier.Settings.State.Working": "Working",
   "CopilotStatusNotifier.Settings.State.WaitingForAnswer": "Waiting for an answer",
   "CopilotStatusNotifier.Settings.State.WaitingForPermission": "Waiting for permission",
+  "CopilotStatusNotifier.Settings.State.WaitingForAction": "Waiting for user action",
   "CopilotStatusNotifier.Settings.State.Succeeded": "Succeeded",
   "CopilotStatusNotifier.Settings.State.Cancelled": "Cancelled",
   "CopilotStatusNotifier.Settings.State.Failed": "Failed"

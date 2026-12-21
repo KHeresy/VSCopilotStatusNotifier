@@ -73,7 +73,7 @@ AttributionResolver ◄── EventIndex (eventId, parentId, toolCallId, request
 
 The architecture keeps event parsing, session attribution, state reduction, and presentation separate; the implementation is split across `CopilotEventParser`, `CopilotEventPhaseTracker`, `CopilotAttributionResolver`/`CopilotEventIndex`, `CopilotStateMachine`, `CopilotHistoryImporter`, and `CopilotStatusNotifierController`. Events are attributed to sessions using explicit session IDs, tool/request mappings, and the `parentId` event chain; unattributed events are quarantined and reported diagnostically instead of being guessed. Replay events build history only and do not affect live state or notifications; a rewind resets the rewound session.
 
-Multi-session presentation uses one aggregate state instead of cycling icons between sessions: with any active session, the taskbar shows Waiting for permission > Waiting for an answer > Working; with only terminal sessions, it shows Failed > Cancelled > Succeeded. Terminal toasts are emitted per session so the aggregate priority cannot hide another session's result.
+Multi-session presentation uses one aggregate state instead of cycling icons between sessions: with any active session, the taskbar shows Waiting for permission > Waiting for an answer > Waiting for user action > Working; with only terminal sessions, it shows Failed > Cancelled > Succeeded. Terminal toasts are emitted per session so the aggregate priority cannot hide another session's result.
 
 ## Debugging and diagnostics
 

@@ -103,6 +103,61 @@ public sealed class CopilotStateMachineTests
     }
 
     [TestMethod]
+    public void DebuggerWaitUI_WaitsForActionThenResumesBusyOnToolCompletion()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "call_wait", "debugger_wait", isUserActionWait: true), true);
+
+        Assert.AreEqual(CopilotActivity.WaitingForAction, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+
+        machine.Process(CopilotEvent.ForToolComplete(Now.AddSeconds(2), "call_wait", true), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+    }
+
+    [TestMethod]
+    public void DebuggerWaitWithoutWaitUI_RemainsBusy()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "call_wait", "debugger_wait"), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+    }
+
+    [TestMethod]
+    public void WaitingForAction_IsNotClearedByIdleOrStaleTimeouts()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "call_wait", "debugger_wait", isUserActionWait: true), true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, Now.AddSeconds(2)), true);
+        machine.Tick(Now.AddSeconds(20), true);
+
+        Assert.AreEqual(CopilotActivity.WaitingForAction, machine.GetSnapshot(Now.AddSeconds(20)).Activity);
+
+        machine.Tick(Now.AddMinutes(31), true);
+
+        Assert.AreEqual(CopilotActivity.WaitingForAction, machine.GetSnapshot(Now.AddMinutes(31)).Activity);
+    }
+
+    [TestMethod]
+    public void WaitingForAction_FinalizationAndResetClearTheWait()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(CopilotEvent.ForToolStart(Now.AddSeconds(1), "call_wait", "debugger_wait", isUserActionWait: true), true);
+        machine.Process(Complete(Session1, Now.AddSeconds(2)), true);
+
+        Assert.AreEqual(CopilotActivity.Succeeded, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+
+        machine.Reset();
+
+        Assert.AreEqual(CopilotActivity.Idle, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+    }
+
+    [TestMethod]
     public void PermissionRequest_ShowsWaitingOnlyAfterGracePeriod()
     {
         var machine = new CopilotStateMachine();

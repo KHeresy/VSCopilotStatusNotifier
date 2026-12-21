@@ -6,6 +6,7 @@ internal enum CopilotActivity
     Busy,
     WaitingForAnswer,
     WaitingForPermission,
+    WaitingForAction,
     Succeeded,
     Cancelled,
     Failed,
@@ -366,6 +367,10 @@ internal sealed class CopilotStateMachine
             {
                 activity = CopilotActivity.WaitingForAnswer;
             }
+            else if (activeSessions.Any(HasUserActionWait))
+            {
+                activity = CopilotActivity.WaitingForAction;
+            }
 
             return new CopilotStatusNotifierSnapshot(activity, activeSessions.Count, false, null);
         }
@@ -588,6 +593,11 @@ internal sealed class CopilotStateMachine
                 question.ToolCallId = copilotEvent.ToolCallId;
             }
         }
+
+        if (copilotEvent.IsUserActionWait)
+        {
+            session.UserActionWaits.Add(copilotEvent.ToolCallId);
+        }
     }
 
     private void HandleToolCompleted(CopilotEvent copilotEvent)
@@ -604,6 +614,7 @@ internal sealed class CopilotStateMachine
         }
 
         session.ToolCalls.Remove(copilotEvent.ToolCallId);
+        session.UserActionWaits.Remove(copilotEvent.ToolCallId);
         session.Questions.RemoveAll(question => question.ToolCallId == copilotEvent.ToolCallId);
         session.LastActivity = copilotEvent.Timestamp;
         session.IdleSince = null;
@@ -818,6 +829,7 @@ internal sealed class CopilotStateMachine
         session.PlanRequestedPoll = 0;
         session.Permissions.Clear();
         session.Questions.Clear();
+        session.UserActionWaits.Clear();
         _resolver.Index.RemoveSessionMappings(session.Id);
 
         TerminalReached?.Invoke(
@@ -862,7 +874,13 @@ internal sealed class CopilotStateMachine
             .ToList();
 
     private bool HasPendingWait(SessionState session)
-        => session.Permissions.Count > 0 || session.PlanPending || HasWaitingQuestion(session);
+        => session.Permissions.Count > 0 ||
+           session.PlanPending ||
+           HasWaitingQuestion(session) ||
+           HasUserActionWait(session);
+
+    private static bool HasUserActionWait(SessionState session)
+        => session.UserActionWaits.Count > 0;
 
     private bool IsWaitingForPermission(SessionState session, DateTimeOffset now)
         => session.Permissions.Values.Any(
@@ -918,6 +936,7 @@ internal sealed class CopilotStateMachine
         public DateTimeOffset? PlanRequestedAt { get; set; }
         public long PlanRequestedPoll { get; set; }
         public HashSet<string> ToolCalls { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> UserActionWaits { get; } = new(StringComparer.OrdinalIgnoreCase);
         public List<PendingQuestion> Questions { get; } = new();
         public Dictionary<string, PendingPermission> Permissions { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
