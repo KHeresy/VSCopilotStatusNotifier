@@ -32,12 +32,18 @@ GitHub Actions 流程位於 `.github/workflows/build.yml`，會在推送與 Pull
 ## 專案結構
 
 - `CopilotStatusNotifier/` — 主要 VSIX 專案
+  - `Hosting/` — Package、Controller、記錄與設定整合
+  - `Monitoring/` — Output 監看、事件解析、歷史匯入與來源健康狀態
+  - `State/` — 事件／State Core 合約、歸屬、階段追蹤與狀態機
+  - `Notifications/` — 通知政策、協調、dispatch 與 Toast 整合
+  - `Shell/` — 工作列、Overlay、Windows 原生 API 與 Visual Studio 視窗整合
 - `CopilotStatusNotifierToastHelper/` — Windows 系統通知 helper
+- `Deployment/` — Visual Studio Marketplace 發佈 manifest 與 overview
 - `tests/CopilotStatusNotifier.Tests/` — 單元測試
 - `CopilotStatusNotifier/CopilotStatusNotifier.md` — 設計細節與驗證狀態
 - `TODO.md` — 尚未完成的驗證項目
 
-專案檔已逐一列出 `Compile` 項目（`EnableDefaultItems` 已停用）。新增 `.cs` 檔案時，請同時加入對應的 `.csproj`；SDK-style 專案不支援 `.csproj.filters`。
+專案檔已逐一列出 `Compile` 項目（`EnableDefaultItems` 已停用）。新增 `.cs` 檔案時，請同時加入對應的 `.csproj`；SDK-style 專案不支援 `.csproj.filters`。這些資料夾只分類實體檔案，所有既有類別仍維持 `CopilotStatusNotifier` namespace。
 
 ## 架構
 

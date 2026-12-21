@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.VisualStudio.Sdk.Build">
+﻿<Project Sdk="Microsoft.VisualStudio.Sdk.Build">
   <PropertyGroup>
     <TargetFrameworks>vs18_12</TargetFrameworks>
     <Version>0.2.1</Version>
@@ -21,32 +21,32 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="CopilotClock.cs" />
-    <Compile Include="CopilotEvent.cs" />
-    <Compile Include="CopilotEventAttribution.cs" />
-    <Compile Include="CopilotEventParser.cs" />
-    <Compile Include="CopilotEventPhaseTracker.cs" />
-    <Compile Include="CopilotHistoryImporter.cs" />
-    <Compile Include="CopilotNotificationCoordinator.cs" />
-    <Compile Include="CopilotNotificationDispatcher.cs" />
-    <Compile Include="CopilotNotificationPolicy.cs" />
-    <Compile Include="CopilotObjectArraySettingsPrototype.cs" />
-    <Compile Include="CopilotOutputMonitor.cs" />
-    <Compile Include="CopilotSourceHealth.cs" />
-    <Compile Include="CopilotStateCore.cs" />
-    <Compile Include="CopilotStateCoreAdapter.cs" />
-    <Compile Include="CopilotStateMachine.cs" />
-    <Compile Include="CopilotStatusNotifierController.cs" />
-    <Compile Include="CopilotStatusNotifierLog.cs" />
-    <Compile Include="CopilotStatusNotifierPackage.cs" />
-    <Compile Include="CopilotToastCoordinator.cs" />
-    <Compile Include="CopilotToastNotificationController.cs" />
-    <Compile Include="NativeMethods.cs" />
-    <Compile Include="OverlayIconFactory.cs" />
-    <Compile Include="TaskbarAttentionController.cs" />
-    <Compile Include="TaskbarAttentionPolicy.cs" />
-    <Compile Include="TaskbarOverlayController.cs" />
-    <Compile Include="VisualStudioWindowProvider.cs" />
+    <Compile Include="State\CopilotClock.cs" />
+    <Compile Include="State\CopilotEvent.cs" />
+    <Compile Include="State\CopilotEventAttribution.cs" />
+    <Compile Include="Monitoring\CopilotEventParser.cs" />
+    <Compile Include="State\CopilotEventPhaseTracker.cs" />
+    <Compile Include="Monitoring\CopilotHistoryImporter.cs" />
+    <Compile Include="Notifications\CopilotNotificationCoordinator.cs" />
+    <Compile Include="Notifications\CopilotNotificationDispatcher.cs" />
+    <Compile Include="Notifications\CopilotNotificationPolicy.cs" />
+    <Compile Include="Hosting\CopilotObjectArraySettingsPrototype.cs" />
+    <Compile Include="Monitoring\CopilotOutputMonitor.cs" />
+    <Compile Include="Monitoring\CopilotSourceHealth.cs" />
+    <Compile Include="State\CopilotStateCore.cs" />
+    <Compile Include="State\CopilotStateCoreAdapter.cs" />
+    <Compile Include="State\CopilotStateMachine.cs" />
+    <Compile Include="Hosting\CopilotStatusNotifierController.cs" />
+    <Compile Include="Hosting\CopilotStatusNotifierLog.cs" />
+    <Compile Include="Hosting\CopilotStatusNotifierPackage.cs" />
+    <Compile Include="Notifications\CopilotToastCoordinator.cs" />
+    <Compile Include="Notifications\CopilotToastNotificationController.cs" />
+    <Compile Include="Shell\NativeMethods.cs" />
+    <Compile Include="Shell\OverlayIconFactory.cs" />
+    <Compile Include="Shell\TaskbarAttentionController.cs" />
+    <Compile Include="Shell\TaskbarAttentionPolicy.cs" />
+    <Compile Include="Shell\TaskbarOverlayController.cs" />
+    <Compile Include="Shell\VisualStudioWindowProvider.cs" />
   </ItemGroup>
 
   <ItemGroup>

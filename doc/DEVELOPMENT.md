@@ -32,12 +32,18 @@ The GitHub Actions workflow at `.github/workflows/build.yml` builds and tests th
 ## Project layout
 
 - `CopilotStatusNotifier/` — main VSIX project
+  - `Hosting/` — package, controller, logging, and settings integration
+  - `Monitoring/` — output monitoring, event parsing, history import, and source health
+  - `State/` — event/state core contracts, attribution, phase tracking, and state machine
+  - `Notifications/` — notification policy, coordination, dispatch, and toast integration
+  - `Shell/` — taskbar, overlay, native Windows, and Visual Studio window integration
 - `CopilotStatusNotifierToastHelper/` — Windows toast notification helper
+- `Deployment/` — Visual Studio Marketplace publish manifest and overview
 - `tests/CopilotStatusNotifier.Tests/` — unit tests
 - `CopilotStatusNotifier/CopilotStatusNotifier.md` — design details and validation status
 - `TODO.md` — outstanding verification items
 
-The project files explicitly list their `Compile` items (`EnableDefaultItems` is disabled). When adding a `.cs` file, add it to the corresponding `.csproj` as well; SDK-style projects do not support `.csproj.filters`.
+The project files explicitly list their `Compile` items (`EnableDefaultItems` is disabled). When adding a `.cs` file, add it to the corresponding `.csproj` as well; SDK-style projects do not support `.csproj.filters`. Source folders organize the physical files only; all existing classes retain the `CopilotStatusNotifier` namespace.
 
 ## Architecture
 
