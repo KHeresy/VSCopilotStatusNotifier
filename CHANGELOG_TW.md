@@ -5,7 +5,7 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
-## [Unreleased]
+## [0.2.2] - 2026-12-21
 
 ### 變更
 
