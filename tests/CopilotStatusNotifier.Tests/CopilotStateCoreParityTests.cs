@@ -45,7 +45,9 @@ public sealed class CopilotStateCoreParityTests
             Now.AddSeconds(6));
         harness.BeginPoll(Now.AddSeconds(6.1));
         harness.BeginPoll(Now.AddSeconds(6.2));
-        harness.AssertSnapshot(Now.AddSeconds(6.5), CopilotActivity.WaitingForPermission);
+        harness.BeginPoll(Now.AddSeconds(6.3));
+        harness.BeginPoll(Now.AddSeconds(6.4));
+        harness.AssertSnapshot(Now.AddSeconds(7), CopilotActivity.WaitingForPermission);
 
         harness.Process(
             CopilotEvent.ForPermissionComplete(Now.AddSeconds(7), "req_1", "approved"),

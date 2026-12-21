@@ -71,7 +71,7 @@
 
 | 狀態 | 條件 |
 | --- | --- |
-| Waiting for permission | 任一 active session 的權限請求或計畫等待，自入庫後已歷經至少 2 次輪詢（`BeginPoll`）且超過 500 ms 時間下限 |
+| Waiting for permission | 任一 active session 的權限請求或計畫等待，自入庫後已歷經至少 4 次輪詢（`BeginPoll`）且已達 1 秒時間下限 |
 | Waiting for an answer | 未達上述條件，且任一 active session 有 `IsWaiting` 且未完成的提問（無寬限期） |
 | Working（Busy） | 其餘情況；包含寬限期內的權限／計畫請求與一般工具執行 |
 
@@ -103,7 +103,7 @@ session 只在以下情況進入終態：
 - 無 `Send complete` 的閒置：有 `IdleSince`、目前沒有待處理等待，且閒置滿 6 秒 → 直接移除 session，不產生終態（回到 Idle 或只剩其他 session）。
 - 過期保護：非等待中且距最後一次已辨識活動滿 10 分鐘（600 秒；send liveness timeout）→ 移除 session，不產生終態；可歸屬的模型／助理進度事件（模型呼叫、回合開始／結束、助理輸出增量）會刷新活動時間，避免工作持續輸出時仍因沒有完成事件而誤清 Working。另有 30 分鐘 stale 保護。
 - 等待中的 session（已過寬限期的權限／計畫等待，或待回答提問）不被上述 6 秒閒置、10 分鐘 liveness 或 30 分鐘過期清除。
-- 輪詢間隔 250 ms；權限／計畫寬限期 500 ms；錯誤與取消確認延遲各 2 秒；前景終態最短顯示 1 秒；send liveness 10 分鐘；stale 30 分鐘。
+- 輪詢間隔 250 ms；權限／計畫寬限期 1 秒；錯誤與取消確認延遲各 2 秒；前景終態最短顯示 1 秒；send liveness 10 分鐘；stale 30 分鐘。
 - 來源重設或不可用時呼叫 `Reset()`，清除所有 session、索引、重播階段與關聯，不推定任何結果；這是相容性投影清理，來源健康不由六種工作狀態表示。
 - `BeginPoll()` 是權限／計畫等待確認的必要輪詢邊界，不能由單純時間 Tick 取代。Controller、Output monitor 與 State Machine 使用可注入的 `ICopilotClock` 取得觀察時間；Output 事件時間仍代表觀察時間，不是來源保證的發生時間。
 

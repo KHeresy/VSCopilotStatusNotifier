@@ -117,12 +117,14 @@ public sealed class CopilotStateMachineTests
         machine.BeginPoll();
         Assert.AreEqual(
             CopilotActivity.Busy,
-            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1000)).Activity);
 
+        machine.BeginPoll();
+        machine.BeginPoll();
         machine.BeginPoll();
         Assert.AreEqual(
             CopilotActivity.WaitingForPermission,
-            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1000)).Activity);
 
         machine.Process(
             CopilotEvent.ForPermissionComplete(Now.AddSeconds(2), "req_1", "approved"),
@@ -142,13 +144,15 @@ public sealed class CopilotStateMachineTests
             true);
         machine.BeginPoll();
         machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
 
         Assert.AreEqual(
             CopilotActivity.Busy,
-            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(499)).Activity);
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(999)).Activity);
         Assert.AreEqual(
             CopilotActivity.WaitingForPermission,
-            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1000)).Activity);
     }
 
     [TestMethod]
@@ -166,19 +170,25 @@ public sealed class CopilotStateMachineTests
         machine.BeginPoll();
         Assert.AreEqual(
             CopilotActivity.Busy,
-            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(600)).Activity);
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1100)).Activity);
+
+        machine.BeginPoll();
+        machine.BeginPoll();
+        Assert.AreEqual(
+            CopilotActivity.Busy,
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1100)).Activity);
 
         machine.BeginPoll();
         machine.Process(
             CopilotEvent.ForPermissionComplete(
-                Now.AddSeconds(1) + TimeSpan.FromMilliseconds(600),
+                Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1100),
                 "req_1",
                 "approved"),
             true);
 
         Assert.AreEqual(
             CopilotActivity.Busy,
-            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(600)).Activity);
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1100)).Activity);
     }
 
     [TestMethod]
@@ -210,12 +220,14 @@ public sealed class CopilotStateMachineTests
         machine.BeginPoll();
         Assert.AreEqual(
             CopilotActivity.Busy,
-            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1000)).Activity);
 
+        machine.BeginPoll();
+        machine.BeginPoll();
         machine.BeginPoll();
         Assert.AreEqual(
             CopilotActivity.WaitingForPermission,
-            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(500)).Activity);
+            machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1000)).Activity);
 
         machine.Process(CopilotEvent.Simple(CopilotEventKind.ExitPlanModeCompleted, Now.AddSeconds(2)), true);
 
@@ -607,6 +619,8 @@ public sealed class CopilotStateMachineTests
             true);
         machine.BeginPoll();
         machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
         machine.Tick(Now.AddSeconds(5), true);
 
         Assert.AreEqual(
@@ -637,6 +651,8 @@ public sealed class CopilotStateMachineTests
         machine.Process(
             CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
             true);
+        machine.BeginPoll();
+        machine.BeginPoll();
         machine.BeginPoll();
         machine.BeginPoll();
         machine.Tick(Now.AddMinutes(31), true);

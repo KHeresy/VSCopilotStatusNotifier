@@ -70,8 +70,8 @@ internal sealed class CopilotDiagnosticEventArgs : EventArgs
 
 internal sealed class CopilotStateMachine
 {
-    private static readonly TimeSpan DefaultPermissionGracePeriod = TimeSpan.FromMilliseconds(500);
-    private const int DefaultPermissionConfirmationPolls = 2;
+    private static readonly TimeSpan DefaultPermissionGracePeriod = TimeSpan.FromSeconds(1);
+    private const int DefaultPermissionConfirmationPolls = 4;
     private static readonly TimeSpan DefaultIdleWithoutCompletionTimeout = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan DefaultErrorConfirmationDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultAbortConfirmationDelay = TimeSpan.FromSeconds(2);

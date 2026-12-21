@@ -163,7 +163,9 @@ public sealed class CopilotP0ContractTests
             CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
             false);
 
-        clock.Now = Now.AddSeconds(1.5);
+        clock.Now = Now.AddSeconds(2);
+        machine.BeginPoll();
+        machine.BeginPoll();
         machine.BeginPoll();
         Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot().Activity);
         machine.BeginPoll();
