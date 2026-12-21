@@ -51,6 +51,40 @@ internal sealed class CopilotNotificationSettings
         return true;
     }
 
+    public static CopilotNotificationRow[] MigrateLegacyRows(
+        IEnumerable<CopilotNotificationRow> rows,
+        bool isForeground,
+        out bool changed)
+    {
+        var originalRows = rows.ToArray();
+        var migratedRows = originalRows
+            .Where(row => !string.Equals(row.State, "Idle", StringComparison.Ordinal))
+            .ToList();
+        changed = migratedRows.Count != originalRows.Length;
+
+        if (IsCompleteLegacyTable(migratedRows))
+        {
+            var userActionRow = new CopilotNotificationRow(
+                "Waiting for user action",
+                overlay: true,
+                flash: true,
+                toast: !isForeground);
+            var succeededIndex = migratedRows.FindIndex(row => row.State == "Succeeded");
+            if (succeededIndex >= 0)
+            {
+                migratedRows.Insert(succeededIndex, userActionRow);
+            }
+            else
+            {
+                migratedRows.Add(userActionRow);
+            }
+
+            changed = true;
+        }
+
+        return migratedRows.ToArray();
+    }
+
     public bool IsOverlayEnabled(CopilotActivity activity, bool isForeground)
         => Get(activity, isForeground).Overlay;
 
@@ -144,6 +178,28 @@ internal sealed class CopilotNotificationSettings
             "Failed" => CopilotActivity.Failed,
             _ => null,
         };
+
+    private static bool IsCompleteLegacyTable(IReadOnlyCollection<CopilotNotificationRow> rows)
+    {
+        if (rows.Count != ConfigurableStateCount - 1)
+        {
+            return false;
+        }
+
+        var seen = new HashSet<CopilotActivity>();
+        foreach (var row in rows)
+        {
+            var activity = ParseState(row.State);
+            if (!activity.HasValue ||
+                activity == CopilotActivity.WaitingForAction ||
+                !seen.Add(activity.Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static string Describe(ChannelSettings[] table)
     {

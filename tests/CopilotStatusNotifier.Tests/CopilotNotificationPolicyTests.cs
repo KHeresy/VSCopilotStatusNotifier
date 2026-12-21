@@ -167,6 +167,51 @@ public sealed class CopilotNotificationPolicyTests
     }
 
     [TestMethod]
+    public void MigrateLegacyRows_PersistsNewStateAndPreservesExistingChoices()
+    {
+        var legacyRows = CreateRows(activity => (activity != CopilotActivity.Busy, activity == CopilotActivity.Failed, activity == CopilotActivity.Succeeded))
+            .Where(row => row.State != "Waiting for user action")
+            .Append(new CopilotNotificationRow("Idle", true, true, true))
+            .ToArray();
+
+        var migratedRows = CopilotNotificationSettings.MigrateLegacyRows(legacyRows, isForeground: true, out var changed);
+
+        Assert.IsTrue(changed);
+        Assert.AreEqual(7, migratedRows.Length);
+        Assert.IsFalse(migratedRows.Any(row => row.State == "Idle"));
+        var migratedActionIndex = Array.FindIndex(migratedRows, row => row.State == "Waiting for user action");
+        var succeededIndex = Array.FindIndex(migratedRows, row => row.State == "Succeeded");
+        Assert.IsTrue(migratedActionIndex >= 0 && migratedActionIndex < succeededIndex);
+        Assert.IsTrue(migratedRows[migratedActionIndex].Overlay);
+        Assert.IsTrue(migratedRows[migratedActionIndex].Flash);
+        Assert.IsFalse(migratedRows[migratedActionIndex].Toast);
+        Assert.IsFalse(migratedRows.Single(row => row.State == "Working").Overlay);
+        Assert.IsTrue(migratedRows.Single(row => row.State == "Failed").Flash);
+
+        var repeatedMigration = CopilotNotificationSettings.MigrateLegacyRows(migratedRows, isForeground: true, out var changedAgain);
+
+        Assert.IsFalse(changedAgain);
+        CollectionAssert.AreEqual(migratedRows, repeatedMigration);
+    }
+
+    [TestMethod]
+    public void MigrateLegacyRows_AddsBackgroundToastAndDoesNotRepairIncompleteTables()
+    {
+        var legacyRows = CreateRows(_ => (false, false, false))
+            .Where(row => row.State != "Waiting for user action")
+            .ToArray();
+
+        var migratedRows = CopilotNotificationSettings.MigrateLegacyRows(legacyRows, isForeground: false, out var changed);
+        Assert.IsTrue(changed);
+        Assert.IsTrue(migratedRows.Single(row => row.State == "Waiting for user action").Toast);
+
+        var incompleteRows = legacyRows.Take(5).ToArray();
+        var unchangedRows = CopilotNotificationSettings.MigrateLegacyRows(incompleteRows, isForeground: false, out var incompleteChanged);
+        Assert.IsFalse(incompleteChanged);
+        Assert.AreEqual(5, unchangedRows.Length);
+    }
+
+    [TestMethod]
     public void TryCreate_IgnoresIdleRowsPersistedByOlderVersions()
     {
         var validRows = CreateRows(_ => (false, false, false));
