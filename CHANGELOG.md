@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Waiting for permission now requires a pending permission or plan request to survive two additional output polls as well as the 500 ms minimum delay, preventing auto-approved requests split across poll batches from falsely showing the waiting overlay, flashing the taskbar, or sending a notification.
+- Waiting for permission now requires a pending permission or plan request to survive four additional output polls as well as the 1-second minimum delay, preventing auto-approved requests split across poll batches from falsely showing the waiting overlay, flashing the taskbar, or sending a notification.
 
 ## [0.2.1] - 2026-12-20
 
