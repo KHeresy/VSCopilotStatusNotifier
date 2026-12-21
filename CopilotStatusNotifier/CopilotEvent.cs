@@ -1,50 +1,8 @@
 namespace CopilotStatusNotifier;
 
-internal enum CopilotEventOrigin
-{
-    Live,
-    Replay,
-}
-
-internal enum CopilotEventKind
-{
-    SendStarted,
-    SendCompleted,
-    SendFailed,
-    SessionAborted,
-    AbortObserved,
-    ToolStarted,
-    ToolCompleted,
-    QuestionsAsked,
-    AskQuestionCompleted,
-    PermissionRequested,
-    PermissionCompleted,
-    ExitPlanModeRequested,
-    ExitPlanModeCompleted,
-    ModelCallFailed,
-    AssistantTurnRetry,
-    ErrorObserved,
-    SessionError,
-    SessionIdle,
-    AssistantIdle,
-    SessionOpened,
-    HydratingSession,
-    RestoreResuming,
-    Reload,
-    ReplayStarted,
-    SilentResume,
-    SessionStart,
-    SessionRewind,
-    SessionRewindTo,
-    SnapshotRewindRemoved,
-    RestoreTruncated,
-    ActivityObserved,
-    Envelope,
-}
-
 internal sealed class CopilotEvent
 {
-    private CopilotEvent(
+    internal CopilotEvent(
         CopilotEventKind kind,
         DateTimeOffset timestamp,
         string sessionId = null,

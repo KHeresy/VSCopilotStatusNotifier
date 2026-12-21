@@ -33,6 +33,8 @@
     <Compile Include="CopilotObjectArraySettingsPrototype.cs" />
     <Compile Include="CopilotOutputMonitor.cs" />
     <Compile Include="CopilotSourceHealth.cs" />
+    <Compile Include="CopilotStateCore.cs" />
+    <Compile Include="CopilotStateCoreAdapter.cs" />
     <Compile Include="CopilotStateMachine.cs" />
     <Compile Include="CopilotStatusNotifierController.cs" />
     <Compile Include="CopilotStatusNotifierLog.cs" />

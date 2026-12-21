@@ -18,7 +18,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
     private readonly DTE2 _dte;
     private readonly CopilotOutputMonitor _monitor;
-    private readonly CopilotStateMachine _stateMachine;
+    private readonly ICopilotStateCore _stateCore;
     private readonly CopilotSourceHealthTracker _sourceHealth = new();
     private readonly ICopilotClock _clock;
     private readonly CopilotStatusNotifierLog _log;
@@ -43,7 +43,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     {
         _dte = dte;
         _clock = clock ?? SystemCopilotClock.Instance;
-        _stateMachine = new CopilotStateMachine(clock: _clock);
+        _stateCore = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: _clock), _clock);
         _notificationSettings = CopilotNotificationSettingsStore.Current;
         _log = new CopilotStatusNotifierLog(dte);
         _monitor = new CopilotOutputMonitor(dte, _log, _clock);
@@ -109,8 +109,6 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _monitor.SourceAvailable += OnSourceAvailable;
         _monitor.SourceReset += OnSourceReset;
         _monitor.SourceUnavailable += OnSourceUnavailable;
-        _stateMachine.TerminalReached += OnTerminalReached;
-        _stateMachine.Diagnostic += OnDiagnostic;
         _timer.Tick += OnTimerTick;
         try
         {
@@ -145,10 +143,9 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _foregroundNotificationsSubscription?.Dispose();
         _backgroundNotificationsSubscription?.Dispose();
         _debugInformationSubscription?.Dispose();
-        _stateMachine.TerminalReached -= OnTerminalReached;
-        _stateMachine.Diagnostic -= OnDiagnostic;
         _monitor.Reset();
-        _stateMachine.Reset();
+        _stateCore.Reset();
+        _stateCore.Dispose();
         if (_notificationCoordinator != null)
         {
             _notificationCoordinator.DispatchFailed -= OnNotificationDispatchFailed;
@@ -390,15 +387,16 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         var isForegroundNow = IsVisualStudioForeground();
         _foregroundForCompletion = _wasForeground && isForegroundNow;
 
-        _stateMachine.BeginPoll();
+        _stateCore.BeginPoll();
         _monitor.Poll();
-        _stateMachine.Tick(now, _foregroundForCompletion);
+        var tickTransition = _stateCore.Tick(new CopilotStateCoreTick(now, _foregroundForCompletion));
+        PublishTransition(tickTransition);
 
-        var snapshot = _stateMachine.GetSnapshot(now);
+        var snapshot = tickTransition.Snapshot;
         if (isForegroundNow && snapshot.HasUnacknowledgedTerminal)
         {
-            _stateMachine.AcknowledgeTerminal(now, TerminalVisibleDuration);
-            snapshot = _stateMachine.GetSnapshot(now);
+            _stateCore.AcknowledgeTerminal(now, TerminalVisibleDuration);
+            snapshot = _stateCore.GetSnapshot(now);
         }
 
         var activityChanged = _lastLoggedActivity != snapshot.Activity;
@@ -441,7 +439,9 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         foreach (var copilotEvent in e.Events)
         {
             _log.EventObserved(copilotEvent);
-            _stateMachine.Process(copilotEvent, _foregroundForCompletion);
+            var transition = _stateCore.Process(
+                CopilotStateCoreEventAdapter.FromCopilotEvent(copilotEvent, _foregroundForCompletion));
+            PublishTransition(transition);
         }
     }
 
@@ -474,7 +474,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     {
         // Source health is tracked separately. Clearing the current projection is the
         // compatibility behavior for a reset/unavailable source, not a terminal outcome.
-        _stateMachine.Reset();
+        _stateCore.Reset();
         _notificationCoordinator?.Reset();
     }
 
@@ -535,10 +535,27 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
 
         _notificationSettings = settings;
-        var currentActivity = _stateMachine.GetSnapshot(_clock.Now).Activity;
+        var currentActivity = _stateCore.GetSnapshot(_clock.Now).Activity;
         _notificationCoordinator?.ApplySettings(currentActivity);
         _log.NotificationSettingsApplied(settings);
         _log.NotificationDecision(currentActivity, IsVisualStudioForeground(), "suppressed because notification settings were applied");
+    }
+
+    private void PublishTransition(CopilotStateCoreTransition transition)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        foreach (var output in transition.Outputs)
+        {
+            if (output.Kind == CopilotStateCoreOutputKind.Diagnostic)
+            {
+                OnDiagnostic(this, output.Diagnostic);
+            }
+            else if (output.Kind == CopilotStateCoreOutputKind.TerminalReached)
+            {
+                OnTerminalReached(this, output.Terminal);
+            }
+        }
     }
 
     private void OnTerminalReached(object sender, CopilotTerminalEventArgs e)

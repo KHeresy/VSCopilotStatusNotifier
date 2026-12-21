@@ -1,11 +1,5 @@
 namespace CopilotStatusNotifier;
 
-internal enum CopilotEventPhase
-{
-    Live,
-    Replay,
-}
-
 internal sealed class CopilotEventPhaseTracker
 {
     public CopilotEventPhase Phase { get; private set; } = CopilotEventPhase.Live;

@@ -19,6 +19,7 @@
 	<Compile Include="CopilotNotificationCoordinatorTests.cs" />
 	<Compile Include="CopilotNotificationPolicyTests.cs" />
 	<Compile Include="CopilotP0ContractTests.cs" />
+	<Compile Include="CopilotStateCoreParityTests.cs" />
 	<Compile Include="CopilotStateMachineTests.cs" />
 	<Compile Include="TaskbarAttentionPolicyTests.cs" />
   </ItemGroup>
@@ -35,6 +36,8 @@
 	<Compile Include="..\..\CopilotStatusNotifier\TaskbarAttentionPolicy.cs" Link="TaskbarAttentionPolicy.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\CopilotNotificationPolicy.cs" Link="CopilotNotificationPolicy.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\CopilotSourceHealth.cs" Link="CopilotSourceHealth.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\CopilotStateCore.cs" Link="CopilotStateCore.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\CopilotStateCoreAdapter.cs" Link="CopilotStateCoreAdapter.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\CopilotToastCoordinator.cs" Link="CopilotToastCoordinator.cs" />
 </ItemGroup>
 </Project>
