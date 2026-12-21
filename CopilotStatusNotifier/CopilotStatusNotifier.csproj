@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="CopilotClock.cs" />
     <Compile Include="CopilotEvent.cs" />
     <Compile Include="CopilotEventAttribution.cs" />
     <Compile Include="CopilotEventParser.cs" />
@@ -29,10 +30,12 @@
     <Compile Include="CopilotNotificationPolicy.cs" />
     <Compile Include="CopilotObjectArraySettingsPrototype.cs" />
     <Compile Include="CopilotOutputMonitor.cs" />
+    <Compile Include="CopilotSourceHealth.cs" />
     <Compile Include="CopilotStateMachine.cs" />
     <Compile Include="CopilotStatusNotifierController.cs" />
     <Compile Include="CopilotStatusNotifierLog.cs" />
     <Compile Include="CopilotStatusNotifierPackage.cs" />
+    <Compile Include="CopilotToastCoordinator.cs" />
     <Compile Include="CopilotToastNotificationController.cs" />
     <Compile Include="NativeMethods.cs" />
     <Compile Include="OverlayIconFactory.cs" />

@@ -82,6 +82,7 @@ internal sealed class CopilotStateMachine
     private readonly CopilotAttributionResolver _resolver = new();
     private readonly CopilotEventPhaseTracker _phase = new();
     private readonly CopilotHistoryImporter _history = new();
+    private readonly ICopilotClock _clock;
     private readonly TimeSpan _permissionGracePeriod;
     private readonly int _permissionConfirmationPolls;
     private readonly TimeSpan _idleWithoutCompletionTimeout;
@@ -98,8 +99,10 @@ internal sealed class CopilotStateMachine
         TimeSpan? abortConfirmationDelay = null,
         TimeSpan? staleSessionTimeout = null,
         TimeSpan? sendLivenessTimeout = null,
-        int? permissionConfirmationPolls = null)
+        int? permissionConfirmationPolls = null,
+        ICopilotClock clock = null)
     {
+        _clock = clock ?? SystemCopilotClock.Instance;
         _permissionGracePeriod = permissionGracePeriod ?? DefaultPermissionGracePeriod;
         _permissionConfirmationPolls = Math.Max(0, permissionConfirmationPolls ?? DefaultPermissionConfirmationPolls);
         _idleWithoutCompletionTimeout = idleWithoutCompletionTimeout ?? DefaultIdleWithoutCompletionTimeout;
@@ -294,6 +297,9 @@ internal sealed class CopilotStateMachine
         }
     }
 
+    public void Tick(bool isForeground)
+        => Tick(_clock.Now, isForeground);
+
     public void Tick(DateTimeOffset now, bool isForeground)
     {
         var sessions = _sessions.Values.ToList();
@@ -350,6 +356,9 @@ internal sealed class CopilotStateMachine
             }
         }
     }
+
+    public CopilotStatusNotifierSnapshot GetSnapshot()
+        => GetSnapshot(_clock.Now);
 
     public CopilotStatusNotifierSnapshot GetSnapshot(DateTimeOffset now)
     {

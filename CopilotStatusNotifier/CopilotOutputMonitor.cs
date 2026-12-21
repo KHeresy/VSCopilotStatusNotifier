@@ -24,6 +24,7 @@ internal sealed class CopilotOutputMonitor
 
     private readonly DTE2 _dte;
     private readonly CopilotStatusNotifierLog _log;
+    private readonly ICopilotClock _clock;
     private readonly CopilotEventParser _parser = new();
     private readonly StringBuilder _lineBuffer = new();
     private OutputWindowPane _pane;
@@ -34,10 +35,11 @@ internal sealed class CopilotOutputMonitor
     private bool _availabilityKnown;
     private bool _isAvailable;
 
-    public CopilotOutputMonitor(DTE2 dte, CopilotStatusNotifierLog log = null)
+    public CopilotOutputMonitor(DTE2 dte, CopilotStatusNotifierLog log = null, ICopilotClock clock = null)
     {
         _dte = dte;
         _log = log;
+        _clock = clock ?? SystemCopilotClock.Instance;
     }
 
     public event EventHandler<CopilotEventsReceivedEventArgs> EventsReceived;
@@ -80,7 +82,7 @@ internal sealed class CopilotOutputMonitor
             var text = startPoint.GetText(endPoint);
             _nextOffset = readEnd;
 
-            var events = ParseText(text, DateTimeOffset.Now);
+            var events = ParseText(text, _clock.Now);
             if (events.Count > 0)
             {
                 EventsReceived?.Invoke(this, new CopilotEventsReceivedEventArgs(events));

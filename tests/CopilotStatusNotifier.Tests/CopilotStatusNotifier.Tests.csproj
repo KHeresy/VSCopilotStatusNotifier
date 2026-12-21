@@ -17,11 +17,13 @@
 	<Compile Include="CopilotEventParserTests.cs" />
 	<Compile Include="CopilotMultiSessionTests.cs" />
 	<Compile Include="CopilotNotificationPolicyTests.cs" />
+	<Compile Include="CopilotP0ContractTests.cs" />
 	<Compile Include="CopilotStateMachineTests.cs" />
 	<Compile Include="TaskbarAttentionPolicyTests.cs" />
   </ItemGroup>
 
   <ItemGroup>
+	<Compile Include="..\..\CopilotStatusNotifier\CopilotClock.cs" Link="CopilotClock.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\CopilotEvent.cs" Link="CopilotEvent.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\CopilotEventAttribution.cs" Link="CopilotEventAttribution.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\CopilotEventParser.cs" Link="CopilotEventParser.cs" />
@@ -30,5 +32,7 @@
 	<Compile Include="..\..\CopilotStatusNotifier\CopilotStateMachine.cs" Link="CopilotStateMachine.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\TaskbarAttentionPolicy.cs" Link="TaskbarAttentionPolicy.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\CopilotNotificationPolicy.cs" Link="CopilotNotificationPolicy.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\CopilotSourceHealth.cs" Link="CopilotSourceHealth.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\CopilotToastCoordinator.cs" Link="CopilotToastCoordinator.cs" />
 </ItemGroup>
 </Project>

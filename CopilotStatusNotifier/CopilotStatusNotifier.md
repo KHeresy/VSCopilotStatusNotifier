@@ -14,9 +14,10 @@
 - **成功／取消：** 顯示勾號；背景保留直到切回該 VS，前景短暫顯示約 1 秒後清除。取消另記一筆至外掛專用 Output。
 - **失敗：** 顯示警告；背景保留到切回，前景短暫顯示約 1 秒後清除。
 - **通知設定：** 使用 Unified Settings 的兩張 ObjectArray 表格：**Foreground notifications**（`copilotStatus.notificationsForeground`）與 **Background notifications**（`copilotStatus.notificationsBackground`）。每張表針對六種可設定的狀態（Working、Waiting for an answer、Waiting for permission、Succeeded、Cancelled、Failed）提供 **Taskbar icon**、**Taskbar flash**、**System notification** 三個開關；列不可新增、移除或重新命名。Idle（無進行中工作）不在表中，一律清除 Overlay 且不閃爍、不通知；啟動時會從舊版設定中移除殘留的 Idle 列，保留其餘自訂值。工作列圖示、閃爍與系統通知各自依目前前景／背景與狀態套用；停用工作列圖示時清除 Overlay。**Debug information** 位於選項頁最底下。
+- **系統通知（Toast）：** 非終態的 Working、Waiting for an answer、Waiting for permission 在符合前景／背景設定且聚合狀態改變時可發出 Toast，同一狀態不重複發送；終態則在每個 session 進入 Succeeded、Cancelled 或 Failed 時各自發出，不受聚合終態優先序遮蔽。套用通知設定時會以目前狀態建立去重基準，避免立即重複提示。
 - **工作列閃爍：** 使用 `FlashWindowEx`，與 Overlay 分開處理。是否閃爍由通知設定決定：等待回答或權限時使用 `FLASHW_ALL | FLASHW_TIMERNOFG` 持續閃爍，直到停用、等待解除或回到前景；其他啟用的狀態（例如失敗）使用 `FLASHW_ALL` 且 `uCount = 3`，同一狀態期間只閃一次。來源重設、來源不可用及套件卸載時停止閃爍。
 - **診斷：** 啟動時建立 `Copilot Status Notifier` Output 類別。`copilotStatus.debugInformation`（位於選項頁最底下）預設為 `false`，此時僅記錄簡要狀態、通知結果與錯誤；啟用後即時加入解析事件、有效通知設定與決策、Overlay／閃爍請求、helper 啟動資訊、PID／HWND、組件內容及完整例外詳細資料。兩種模式都不記錄原始對話、工具參數或原始 Output 行。
-- **優先序與保守行為：** 已配對的核准等待高於回答等待，兩者高於忙碌；已知重疊工作須全部結束才顯示終態。事件無法歸屬時進入 quarantine 並記錄診斷，不猜測 session；來源中斷或格式未知時清除提示並重新同步，不以閒置推定成功。
+- **優先序與保守行為：** 已配對的核准等待高於回答等待，兩者高於忙碌；已知重疊工作須全部結束才顯示終態。事件無法歸屬時進入 quarantine 並記錄診斷，不猜測 session；來源中斷或格式未知時清除提示並重新同步，不以閒置推定成功。來源健康另以 Unknown／Healthy／Unavailable 記錄；Unavailable 的視覺清除是相容性重置，不代表已知 Idle 或任何終態。
 - **多 session 聚合：** 圖示、Overlay 與閃爍使用單一聚合狀態，不輪播個別 session 圖示；有 active session 時依 Waiting for permission > Waiting for an answer > Working，無 active session 時依 Failed > Cancelled > Succeeded。終態系統通知則在每個 session 進入終態時獨立發出，避免優先序遮蔽其他 session 的結果。
 
 ## 狀態判定條件
@@ -25,7 +26,7 @@
 
 ### 事件歸屬
 
-事件依下列順序歸屬到 session：
+事件依下列順序歸屬到 session。Output adapter 負責來源格式解析與來源內 correlation ID；需要 active session、root context 或事件鏈的最終歸屬由 State Core 的 `CopilotAttributionResolver` 保守處理，無法確定時隔離，不由 adapter 猜測。
 
 1. 事件行帶有明確 session id（例如 `Send start`、`Send complete`、`Send failed`、`Aborting session`、`Questions asked`、`session-open`、`reload`、`silent resume`、`Restore truncated`）。
 2. envelope 事件的 `id` 已建立歸屬，或可沿 `parent` 鏈追溯到已知事件；事件鏈的 root 可由最近的 `session-open`／`[restore] resuming`／`reload`／`Send start` context 綁定。
@@ -103,7 +104,8 @@ session 只在以下情況進入終態：
 - 過期保護：非等待中且距最後一次已辨識活動滿 10 分鐘（600 秒；send liveness timeout）→ 移除 session，不產生終態；可歸屬的模型／助理進度事件（模型呼叫、回合開始／結束、助理輸出增量）會刷新活動時間，避免工作持續輸出時仍因沒有完成事件而誤清 Working。另有 30 分鐘 stale 保護。
 - 等待中的 session（已過寬限期的權限／計畫等待，或待回答提問）不被上述 6 秒閒置、10 分鐘 liveness 或 30 分鐘過期清除。
 - 輪詢間隔 250 ms；權限／計畫寬限期 500 ms；錯誤與取消確認延遲各 2 秒；前景終態最短顯示 1 秒；send liveness 10 分鐘；stale 30 分鐘。
-- 來源重設或不可用時呼叫 `Reset()`，清除所有 session、索引、重播階段與關聯，不推定任何結果。
+- 來源重設或不可用時呼叫 `Reset()`，清除所有 session、索引、重播階段與關聯，不推定任何結果；這是相容性投影清理，來源健康不由六種工作狀態表示。
+- `BeginPoll()` 是權限／計畫等待確認的必要輪詢邊界，不能由單純時間 Tick 取代。Controller、Output monitor 與 State Machine 使用可注入的 `ICopilotClock` 取得觀察時間；Output 事件時間仍代表觀察時間，不是來源保證的發生時間。
 
 ## 實作與驗收計劃
 
@@ -142,4 +144,4 @@ COM 宣告必須使用 Windows SDK 的 `ITaskbarList3` IID `EA1AFB91-9E28-4B86-9
 - 工作列 Overlay 已在 Visual Studio 2026 實驗執行個體完成人工冒煙測試：觀察到 `Monitor started`、Output 附加、`SendStarted`、Busy／WaitingForAnswer／Succeeded 狀態切換與 `SetOverlayIcon succeeded`。
 - 工作列閃爍已完成程式整合與單元測試，尚未在實驗執行個體完成實機驗證。
 - 多個 Visual Studio 視窗共用工作列群組時的 Overlay 歸屬尚未驗證。
-- 多 session 歸屬、重播隔離、rewind 重置、send liveness 與逐 session 終態通知已完成程式整合與單元測試（含 `multi-session.log` 的行為回歸案例）；權限拒絕、取消、失敗、背景完成、`ask_question` 回答後清除等待狀態及多個重疊 session 仍待實驗執行個體人工驗收；待辦清單見 [TODO.md](../TODO.md)。
+- 多 session 歸屬、重播隔離、rewind 重置、send liveness 與逐 session 終態通知已完成程式整合與單元測試（含 `multi-session.log` 的行為回歸案例）；P0 合約測試另涵蓋非終態 Toast、設定套用去重、來源健康與固定時鐘邊界。權限拒絕、取消、失敗、背景完成、`ask_question` 回答後清除等待狀態及多個重疊 session 仍待實驗執行個體人工驗收；待辦清單見 [TODO.md](../TODO.md)。
