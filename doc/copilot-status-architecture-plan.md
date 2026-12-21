@@ -1,6 +1,6 @@
 # Copilot 狀態架構重構計畫
 
-> **文件性質：規劃與漸進實作紀錄。** 目標架構仍在規劃中；P0 第一增量已完成通知決策、來源健康與觀察時鐘的邊界整理，不代表所有階段均已完成，也不改變現行狀態判定或使用者可見行為。後續實作前仍應完成各階段驗收與 API 實機驗證。
+> **文件性質：規劃與漸進實作紀錄。** 目標架構仍在規劃中；P0 第一增量已完成通知決策、來源健康與觀察時鐘的邊界整理，P1 已完成純通知政策、協調器與可替換 dispatcher，不代表所有階段均已完成，也不改變現行狀態判定或使用者可見行為。後續實作前仍應完成各階段驗收與 API 實機驗證。
 >
 > 現行功能規格與狀態判定請參閱 [CopilotStatusNotifier.md](../CopilotStatusNotifier/CopilotStatusNotifier.md)；現行專案分層請參閱 [DEVELOPMENT_TW.md](DEVELOPMENT_TW.md)；替代監測 API 的調查及限制請參閱 [copilot-status-api.md](copilot-status-api.md)。
 
@@ -251,6 +251,8 @@ CopilotStatusNotifier/
 - 加入 Fake dispatcher 測試設定矩陣、狀態去重、通道互不阻斷與終態通知一次性。
 
 **完成條件：** 現有通知行為回歸一致；policy 可不啟動 VS 或 Windows 通知元件而測試。
+
+**P1（已完成）：** `CopilotNotificationPolicy` 產生包含 Overlay、Flash 與 Toast 決策的 `CopilotNotificationPlan`；`CopilotNotificationCoordinator` 依既有順序透過 `ICopilotNotificationDispatcher` 執行，並隔離各通道例外。正式 adapter 重用既有工作列與 Toast controllers，不重寫平台整合。Fake dispatcher 測試涵蓋設定矩陣、Toast 去重、通道順序與故障隔離、reset、終態設定及逐 session 一次性通知；完整 CLI 測試與主 VSIX 建置通過。Visual Studio Experimental Instance 的實際 Toast、Flash、Overlay ownership 與重疊 session 驗收仍待完成。
 
 ### Phase 2：明確化 State Core 輸入與輸出
 

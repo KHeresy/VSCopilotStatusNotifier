@@ -19,16 +19,13 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private readonly DTE2 _dte;
     private readonly CopilotOutputMonitor _monitor;
     private readonly CopilotStateMachine _stateMachine;
-    private readonly CopilotToastCoordinator _toastCoordinator = new();
     private readonly CopilotSourceHealthTracker _sourceHealth = new();
     private readonly ICopilotClock _clock;
     private readonly CopilotStatusNotifierLog _log;
     private readonly DispatcherTimer _timer;
     private readonly object _notificationSettingsLock = new();
     private JoinableTaskFactory _jtf;
-    private TaskbarOverlayController _taskbar;
-    private TaskbarAttentionController _attention;
-    private CopilotToastNotificationController _notifications;
+    private CopilotNotificationCoordinator _notificationCoordinator;
     private IDisposable _foregroundNotificationsSubscription;
     private IDisposable _backgroundNotificationsSubscription;
     private IDisposable _debugInformationSubscription;
@@ -63,8 +60,9 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         var shell = await package.GetServiceAsync(typeof(SVsUIShell)) as IVsUIShell;
         _windowProvider = new VisualStudioWindowProvider(shell, _log);
-        _taskbar = new TaskbarOverlayController(_windowProvider.GetHandle, _log);
-        _attention = new TaskbarAttentionController(_windowProvider.GetHandle, _log);
+        var taskbar = new TaskbarOverlayController(_windowProvider.GetHandle, _log);
+        var attention = new TaskbarAttentionController(_windowProvider.GetHandle, _log);
+        CopilotToastNotificationController notifications = null;
         var visualStudioPath = Process.GetCurrentProcess().MainModule?.FileName;
         var extensionDirectory = Path.GetDirectoryName(typeof(CopilotStatusNotifierController).Assembly.Location);
         if (string.IsNullOrEmpty(visualStudioPath) || string.IsNullOrEmpty(extensionDirectory))
@@ -74,14 +72,18 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         else
         {
             var helperPath = Path.Combine(extensionDirectory, "Notifications", "CopilotStatusNotifierToastHelper.exe");
-            _notifications = new CopilotToastNotificationController(
+            notifications = new CopilotToastNotificationController(
                 helperPath,
                 visualStudioPath,
                 _windowProvider.GetHandle,
                 _log,
                 _jtf);
-            _notifications.RepairRegistration();
+            notifications.RepairRegistration();
         }
+
+        _notificationCoordinator = new CopilotNotificationCoordinator(
+            new CopilotNotificationDispatcher(taskbar, attention, notifications));
+        _notificationCoordinator.DispatchFailed += OnNotificationDispatchFailed;
 
         VisualStudioExtensibility extensibility = null;
         try
@@ -147,9 +149,11 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _stateMachine.Diagnostic -= OnDiagnostic;
         _monitor.Reset();
         _stateMachine.Reset();
-        _attention?.Dispose();
-        _notifications?.Dispose();
-        _taskbar?.Dispose();
+        if (_notificationCoordinator != null)
+        {
+            _notificationCoordinator.DispatchFailed -= OnNotificationDispatchFailed;
+            _notificationCoordinator.Dispose();
+        }
     }
 
     private async Task ReadInitialSettingsAsync(
@@ -404,23 +408,21 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             _lastLoggedActivity = snapshot.Activity;
         }
 
-        var overlayEnabled = _notificationSettings.IsOverlayEnabled(snapshot.Activity, isForegroundNow);
-        _taskbar?.SetActivity(overlayEnabled ? snapshot.Activity : CopilotActivity.Idle);
-        var flashEnabled = _notificationSettings.IsFlashEnabled(snapshot.Activity, isForegroundNow);
-        _attention?.SetActivity(snapshot.Activity, flashEnabled);
-
-        var toastDecision = _toastCoordinator.Evaluate(snapshot.Activity, isForegroundNow, _notificationSettings);
-        if (toastDecision == CopilotToastDecision.Notify)
+        var notificationPlan = _notificationCoordinator.DispatchSnapshot(
+            snapshot.Activity,
+            isForegroundNow,
+            _notificationSettings,
+            _dte.MainWindow.Caption);
+        if (notificationPlan.ToastDecision == CopilotToastDecision.Notify)
         {
             _log.NotificationDecision(
                 snapshot.Activity,
                 isForegroundNow,
-                _notifications == null ? "notification helper unavailable" : "submitting notification");
-            _notifications?.Notify(snapshot.Activity, _dte.MainWindow.Caption);
+                _notificationCoordinator.IsToastAvailable ? "submitting notification" : "notification helper unavailable");
         }
         else if (activityChanged)
         {
-            var reason = toastDecision switch
+            var reason = notificationPlan.ToastDecision switch
             {
                 CopilotToastDecision.Disabled => "disabled by settings",
                 CopilotToastDecision.TerminalHandledPerSession => "terminal handled by per-session notification",
@@ -473,9 +475,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         // Source health is tracked separately. Clearing the current projection is the
         // compatibility behavior for a reset/unavailable source, not a terminal outcome.
         _stateMachine.Reset();
-        _toastCoordinator.Reset();
-        _attention?.Reset();
-        _taskbar?.SetActivity(CopilotActivity.Idle);
+        _notificationCoordinator?.Reset();
     }
 
     private void OnNotificationSettingsChanged(CopilotNotificationSettings settings)
@@ -536,7 +536,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         _notificationSettings = settings;
         var currentActivity = _stateMachine.GetSnapshot(_clock.Now).Activity;
-        _toastCoordinator.ApplySettings(currentActivity);
+        _notificationCoordinator?.ApplySettings(currentActivity);
         _log.NotificationSettingsApplied(settings);
         _log.NotificationDecision(currentActivity, IsVisualStudioForeground(), "suppressed because notification settings were applied");
     }
@@ -551,26 +551,34 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             _log.CancellationObserved();
         }
 
-        var activity = ToActivity(e.Outcome);
-        if (activity == CopilotActivity.Idle)
+        if (e.Outcome == CopilotTerminalOutcome.None)
         {
             return;
         }
 
-        if (!CopilotNotificationPolicy.ShouldNotify(activity, e.IsForeground, _notificationSettings))
+        var activity = CopilotNotificationPolicy.ToActivity(e.Outcome);
+        var decision = _notificationCoordinator.DispatchTerminal(
+            e,
+            _notificationSettings,
+            _dte.MainWindow.Caption);
+        if (decision == CopilotToastDecision.Disabled)
         {
             _log.NotificationDecision(activity, e.IsForeground, "disabled by settings");
-            return;
         }
-
-        if (_notifications == null)
+        else if (!_notificationCoordinator.IsToastAvailable)
         {
             _log.NotificationDecision(activity, e.IsForeground, "notification helper unavailable");
-            return;
         }
+        else
+        {
+            _log.NotificationDecision(activity, e.IsForeground, "submitting per-session terminal notification");
+        }
+    }
 
-        _log.NotificationDecision(activity, e.IsForeground, "submitting per-session terminal notification");
-        _notifications.Notify(activity, _dte.MainWindow.Caption);
+    private void OnNotificationDispatchFailed(object sender, CopilotNotificationErrorEventArgs e)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        _log.Error($"Notification {e.Channel}", e.Exception);
     }
 
     private void OnDiagnostic(object sender, CopilotDiagnosticEventArgs e)
@@ -578,15 +586,6 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         ThreadHelper.ThrowIfNotOnUIThread();
         _log.Diagnostic(e.Area, e.Message);
     }
-
-    private static CopilotActivity ToActivity(CopilotTerminalOutcome outcome)
-        => outcome switch
-        {
-            CopilotTerminalOutcome.Succeeded => CopilotActivity.Succeeded,
-            CopilotTerminalOutcome.Cancelled => CopilotActivity.Cancelled,
-            CopilotTerminalOutcome.Failed => CopilotActivity.Failed,
-            _ => CopilotActivity.Idle,
-        };
 
     private bool IsVisualStudioForeground()
     {

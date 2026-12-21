@@ -1,0 +1,230 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace CopilotStatusNotifier.Tests;
+
+[TestClass]
+public sealed class CopilotNotificationCoordinatorTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+    private const string Session1 = "11111111-1111-1111-1111-111111111111";
+    private const string Session2 = "22222222-2222-2222-2222-222222222222";
+
+    [TestMethod]
+    public void SnapshotDispatch_AppliesForegroundBackgroundSettingsAndDedupesToast()
+    {
+        var settings = CreateSettings(
+            _ => (false, false, false),
+            _ => (true, true, true));
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+
+        var background = coordinator.DispatchSnapshot(CopilotActivity.Busy, false, settings, "VS");
+        Assert.AreEqual(CopilotActivity.Busy, background.OverlayActivity);
+        Assert.IsTrue(background.FlashEnabled);
+        Assert.AreEqual(CopilotToastDecision.Notify, background.ToastDecision);
+        Assert.AreEqual(1, dispatcher.ToastActivities.Count);
+
+        var repeated = coordinator.DispatchSnapshot(CopilotActivity.Busy, false, settings, "VS");
+        Assert.AreEqual(CopilotToastDecision.AlreadyNotified, repeated.ToastDecision);
+        Assert.AreEqual(1, dispatcher.ToastActivities.Count);
+
+        var foreground = coordinator.DispatchSnapshot(CopilotActivity.Busy, true, settings, "VS");
+        Assert.AreEqual(CopilotActivity.Idle, foreground.OverlayActivity);
+        Assert.IsFalse(foreground.FlashEnabled);
+        Assert.AreEqual(CopilotToastDecision.Disabled, foreground.ToastDecision);
+        Assert.AreEqual(1, dispatcher.ToastActivities.Count);
+        Assert.AreEqual(3, dispatcher.OverlayActivities.Count);
+        Assert.AreEqual(3, dispatcher.FlashActivities.Count);
+    }
+
+    [TestMethod]
+    public void SnapshotDispatch_PreservesOverlayFlashToastOrder()
+    {
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+
+        var plan = coordinator.DispatchSnapshot(
+            CopilotActivity.Busy,
+            false,
+            CreateSettings(_ => (true, true, true), _ => (true, true, true)),
+            "Visual Studio");
+
+        Assert.AreEqual(CopilotToastDecision.Notify, plan.ToastDecision);
+        CollectionAssert.AreEqual(
+            new[] { "Overlay:Busy", "Flash:Busy:True", "Toast:Busy" },
+            dispatcher.Calls);
+        CollectionAssert.AreEqual(new[] { "Visual Studio" }, dispatcher.ToastTitles);
+    }
+
+    [TestMethod]
+    public void SnapshotDispatch_ChannelFailuresDoNotBlockOtherChannels()
+    {
+        var dispatcher = new FakeNotificationDispatcher();
+        dispatcher.Failures.Add("Overlay");
+        dispatcher.Failures.Add("Flash");
+        dispatcher.Failures.Add("Toast");
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+        var failedChannels = new List<string>();
+        coordinator.DispatchFailed += (_, e) => failedChannels.Add(e.Channel);
+
+        coordinator.DispatchSnapshot(
+            CopilotActivity.Busy,
+            false,
+            CreateSettings(_ => (true, true, true), _ => (true, true, true)),
+            "VS");
+
+        CollectionAssert.AreEqual(
+            new[] { "Overlay:Busy", "Flash:Busy:True", "Toast:Busy" },
+            dispatcher.Calls);
+        CollectionAssert.AreEqual(new[] { "Overlay", "Flash", "Toast" }, failedChannels);
+    }
+
+    [TestMethod]
+    public void Reset_ClearsAggregateToastDeduplicationAndResetsDispatcher()
+    {
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+        var settings = CreateSettings(_ => (true, true, true), _ => (true, true, true));
+
+        coordinator.DispatchSnapshot(CopilotActivity.Busy, false, settings, "VS");
+        coordinator.Reset();
+        coordinator.DispatchSnapshot(CopilotActivity.Busy, false, settings, "VS");
+
+        Assert.AreEqual(2, dispatcher.ToastActivities.Count);
+        Assert.AreEqual(1, dispatcher.ResetCount);
+        Assert.AreEqual(CopilotActivity.Idle, dispatcher.OverlayActivities[1]);
+        Assert.AreEqual(CopilotActivity.Busy, dispatcher.OverlayActivities.Last());
+    }
+
+    [TestMethod]
+    public void TerminalDispatch_RespectsToastSettings()
+    {
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+        var settings = CreateSettings(_ => (true, true, false), _ => (true, true, false));
+
+        var decision = coordinator.DispatchTerminal(
+            new CopilotTerminalEventArgs(CopilotTerminalOutcome.Succeeded, Session1, false),
+            settings,
+            "VS");
+
+        Assert.AreEqual(CopilotToastDecision.Disabled, decision);
+        Assert.AreEqual(0, dispatcher.ToastActivities.Count);
+    }
+
+    [TestMethod]
+    public void TerminalDispatch_StateMachineNotifiesOncePerSessionAndAllowsSessionReuse()
+    {
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+        var settings = CreateSettings(_ => (true, true, true), _ => (true, true, true));
+        var machine = new CopilotStateMachine();
+        machine.TerminalReached += (_, e) => coordinator.DispatchTerminal(e, settings, "VS");
+
+        machine.Process(CopilotEvent.ForSession(CopilotEventKind.SendStarted, Now, Session1), false);
+        machine.Process(CopilotEvent.ForSession(CopilotEventKind.SendStarted, Now, Session2), false);
+        machine.Process(CopilotEvent.ForSession(CopilotEventKind.SendCompleted, Now.AddSeconds(1), Session1), false);
+        machine.Process(CopilotEvent.ForSession(CopilotEventKind.SendCompleted, Now.AddSeconds(1), Session1), false);
+        machine.Process(CopilotEvent.ForSession(CopilotEventKind.SendCompleted, Now.AddSeconds(2), Session2), false);
+
+        Assert.AreEqual(2, dispatcher.ToastActivities.Count);
+
+        machine.Process(CopilotEvent.ForSession(CopilotEventKind.SendStarted, Now.AddSeconds(3), Session1), false);
+        machine.Process(CopilotEvent.ForSession(CopilotEventKind.SendCompleted, Now.AddSeconds(4), Session1), false);
+
+        Assert.AreEqual(3, dispatcher.ToastActivities.Count);
+        Assert.IsTrue(dispatcher.ToastActivities.All(activity => activity == CopilotActivity.Succeeded));
+    }
+
+    private static CopilotNotificationSettings CreateSettings(
+        Func<CopilotActivity, (bool Overlay, bool Flash, bool Toast)> foreground,
+        Func<CopilotActivity, (bool Overlay, bool Flash, bool Toast)> background)
+    {
+        var states = new[]
+        {
+            (CopilotActivity.Busy, "Working"),
+            (CopilotActivity.WaitingForAnswer, "Waiting for an answer"),
+            (CopilotActivity.WaitingForPermission, "Waiting for permission"),
+            (CopilotActivity.Succeeded, "Succeeded"),
+            (CopilotActivity.Cancelled, "Cancelled"),
+            (CopilotActivity.Failed, "Failed"),
+        };
+        var foregroundRows = new List<CopilotNotificationRow>();
+        var backgroundRows = new List<CopilotNotificationRow>();
+        foreach (var state in states)
+        {
+            var foregroundChannels = foreground(state.Item1);
+            var backgroundChannels = background(state.Item1);
+            foregroundRows.Add(new CopilotNotificationRow(
+                state.Item2,
+                foregroundChannels.Overlay,
+                foregroundChannels.Flash,
+                foregroundChannels.Toast));
+            backgroundRows.Add(new CopilotNotificationRow(
+                state.Item2,
+                backgroundChannels.Overlay,
+                backgroundChannels.Flash,
+                backgroundChannels.Toast));
+        }
+
+        Assert.IsTrue(CopilotNotificationSettings.TryCreate(
+            foregroundRows,
+            backgroundRows,
+            out var settings,
+            out var error), error);
+        return settings;
+    }
+
+    private sealed class FakeNotificationDispatcher : ICopilotNotificationDispatcher
+    {
+        public bool IsToastAvailable { get; set; } = true;
+        public List<string> Calls { get; } = new();
+        public List<CopilotActivity> OverlayActivities { get; } = new();
+        public List<CopilotActivity> FlashActivities { get; } = new();
+        public List<CopilotActivity> ToastActivities { get; } = new();
+        public List<string> ToastTitles { get; } = new();
+        public HashSet<string> Failures { get; } = new(StringComparer.Ordinal);
+        public int ResetCount { get; private set; }
+
+        public void SetOverlay(CopilotActivity activity)
+        {
+            Calls.Add($"Overlay:{activity}");
+            OverlayActivities.Add(activity);
+            ThrowIfFailed("Overlay");
+        }
+
+        public void SetFlash(CopilotActivity activity, bool enabled)
+        {
+            Calls.Add($"Flash:{activity}:{enabled}");
+            FlashActivities.Add(activity);
+            ThrowIfFailed("Flash");
+        }
+
+        public void ShowToast(CopilotActivity activity, string visualStudioTitle)
+        {
+            Calls.Add($"Toast:{activity}");
+            ToastActivities.Add(activity);
+            ToastTitles.Add(visualStudioTitle);
+            ThrowIfFailed("Toast");
+        }
+
+        public void Reset()
+        {
+            ResetCount++;
+            OverlayActivities.Add(CopilotActivity.Idle);
+            ThrowIfFailed("Reset");
+        }
+
+        public void Dispose()
+        {
+        }
+
+        private void ThrowIfFailed(string channel)
+        {
+            if (Failures.Contains(channel))
+            {
+                throw new InvalidOperationException($"Fake {channel} failure.");
+            }
+        }
+    }
+}

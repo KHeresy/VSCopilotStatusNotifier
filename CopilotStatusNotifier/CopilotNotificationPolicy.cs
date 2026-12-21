@@ -175,11 +175,54 @@ internal sealed class CopilotNotificationSettings
     }
 }
 
-internal static class CopilotNotificationPolicy
+internal sealed class CopilotNotificationPolicy
 {
+    private readonly CopilotToastCoordinator _toastCoordinator;
+
+    public CopilotNotificationPolicy(CopilotToastCoordinator toastCoordinator = null)
+    {
+        _toastCoordinator = toastCoordinator ?? new CopilotToastCoordinator();
+    }
+
+    public CopilotNotificationPlan CreatePlan(
+        CopilotActivity activity,
+        bool isForeground,
+        CopilotNotificationSettings settings)
+    {
+        var overlayActivity = settings.IsOverlayEnabled(activity, isForeground)
+            ? activity
+            : CopilotActivity.Idle;
+        var flashEnabled = settings.IsFlashEnabled(activity, isForeground);
+        var toastDecision = _toastCoordinator.Evaluate(activity, isForeground, settings);
+        return new CopilotNotificationPlan(activity, overlayActivity, flashEnabled, toastDecision);
+    }
+
+    public CopilotToastDecision EvaluateTerminal(
+        CopilotActivity activity,
+        bool isForeground,
+        CopilotNotificationSettings settings)
+        => activity != CopilotActivity.Idle && ShouldNotify(activity, isForeground, settings)
+            ? CopilotToastDecision.Notify
+            : CopilotToastDecision.Disabled;
+
+    public void ApplySettings(CopilotActivity currentActivity)
+        => _toastCoordinator.ApplySettings(currentActivity);
+
+    public void Reset()
+        => _toastCoordinator.Reset();
+
     public static bool ShouldNotify(
         CopilotActivity activity,
         bool isForeground,
         CopilotNotificationSettings settings)
         => settings.IsToastEnabled(activity, isForeground);
+
+    public static CopilotActivity ToActivity(CopilotTerminalOutcome outcome)
+        => outcome switch
+        {
+            CopilotTerminalOutcome.Succeeded => CopilotActivity.Succeeded,
+            CopilotTerminalOutcome.Cancelled => CopilotActivity.Cancelled,
+            CopilotTerminalOutcome.Failed => CopilotActivity.Failed,
+            _ => CopilotActivity.Idle,
+        };
 }

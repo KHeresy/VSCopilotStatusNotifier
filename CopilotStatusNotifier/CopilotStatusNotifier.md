@@ -144,4 +144,4 @@ COM 宣告必須使用 Windows SDK 的 `ITaskbarList3` IID `EA1AFB91-9E28-4B86-9
 - 工作列 Overlay 已在 Visual Studio 2026 實驗執行個體完成人工冒煙測試：觀察到 `Monitor started`、Output 附加、`SendStarted`、Busy／WaitingForAnswer／Succeeded 狀態切換與 `SetOverlayIcon succeeded`。
 - 工作列閃爍已完成程式整合與單元測試，尚未在實驗執行個體完成實機驗證。
 - 多個 Visual Studio 視窗共用工作列群組時的 Overlay 歸屬尚未驗證。
-- 多 session 歸屬、重播隔離、rewind 重置、send liveness 與逐 session 終態通知已完成程式整合與單元測試（含 `multi-session.log` 的行為回歸案例）；P0 合約測試另涵蓋非終態 Toast、設定套用去重、來源健康與固定時鐘邊界。權限拒絕、取消、失敗、背景完成、`ask_question` 回答後清除等待狀態及多個重疊 session 仍待實驗執行個體人工驗收；待辦清單見 [TODO.md](../TODO.md)。
+- 多 session 歸屬、重播隔離、rewind 重置、send liveness 與逐 session 終態通知已完成程式整合與單元測試（含 `multi-session.log` 的行為回歸案例）；P0 合約測試另涵蓋非終態 Toast、設定套用去重、來源健康與固定時鐘邊界。P1 已將通知政策與平台 dispatch 分離，並以 fake dispatcher 驗證設定、去重、通道順序、故障隔離與終態一次性；權限拒絕、取消、失敗、背景完成、`ask_question` 回答後清除等待狀態及多個重疊 session 仍待實驗執行個體人工驗收；待辦清單見 [TODO.md](../TODO.md)。

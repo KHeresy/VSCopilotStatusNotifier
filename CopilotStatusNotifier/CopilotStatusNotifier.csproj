@@ -27,6 +27,8 @@
     <Compile Include="CopilotEventParser.cs" />
     <Compile Include="CopilotEventPhaseTracker.cs" />
     <Compile Include="CopilotHistoryImporter.cs" />
+    <Compile Include="CopilotNotificationCoordinator.cs" />
+    <Compile Include="CopilotNotificationDispatcher.cs" />
     <Compile Include="CopilotNotificationPolicy.cs" />
     <Compile Include="CopilotObjectArraySettingsPrototype.cs" />
     <Compile Include="CopilotOutputMonitor.cs" />
