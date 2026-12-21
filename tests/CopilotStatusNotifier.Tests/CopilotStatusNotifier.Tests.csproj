@@ -38,6 +38,7 @@
 	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotStateMachine.cs" Link="CopilotStateMachine.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Shell\TaskbarAttentionPolicy.cs" Link="TaskbarAttentionPolicy.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotNotificationPolicy.cs" Link="CopilotNotificationPolicy.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotNotificationStateDefinitions.cs" Link="CopilotNotificationStateDefinitions.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceHealth.cs" Link="CopilotSourceHealth.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotStateCore.cs" Link="CopilotStateCore.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotStateCoreAdapter.cs" Link="CopilotStateCoreAdapter.cs" />

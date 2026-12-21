@@ -32,7 +32,7 @@ public sealed class CopilotStateCoreParityTests
 
         harness.Process(Start(Session1, Now.AddSeconds(3)), true, Now.AddSeconds(3));
         harness.Process(
-            CopilotEvent.ForToolStart(Now.AddSeconds(4), "toolu_1", "ask_question"),
+            CopilotEvent.ForToolStart(Now.AddSeconds(4), "toolu_1", "ask_question", ToolWaitKind.Answer),
             true,
             Now.AddSeconds(4));
         harness.Process(
@@ -123,7 +123,7 @@ public sealed class CopilotStateCoreParityTests
                 Now.AddSeconds(1),
                 "toolu_wait",
                 "debugger_wait",
-                isUserActionWait: true),
+                ToolWaitKind.UserAction),
             true,
             Now.AddSeconds(1));
         harness.AssertSnapshot(Now.AddSeconds(1), CopilotActivity.WaitingForAction);
@@ -143,8 +143,7 @@ public sealed class CopilotStateCoreParityTests
             Now,
             isForeground: true,
             sessionId: Session1,
-            toolCallId: "toolu_1",
-            toolName: "shell",
+            tool: new CopilotToolCall("toolu_1", "shell", ToolWaitKind.UserAction),
             requestId: "req_1",
             permissionKind: "shell",
             result: "pending",
@@ -155,7 +154,6 @@ public sealed class CopilotStateCoreParityTests
             parentId: "parent_1",
             eventName: "PermissionRequestedEvent",
             isEphemeral: true,
-            isUserActionWait: true,
             origin: CopilotEventOrigin.Replay);
 
         var legacy = CopilotStateCoreEventAdapter.ToCopilotEvent(input);
@@ -165,8 +163,7 @@ public sealed class CopilotStateCoreParityTests
         Assert.AreEqual(input.Timestamp, roundTrip.Timestamp);
         Assert.AreEqual(input.IsForeground, roundTrip.IsForeground);
         Assert.AreEqual(input.SessionId, roundTrip.SessionId);
-        Assert.AreEqual(input.ToolCallId, roundTrip.ToolCallId);
-        Assert.AreEqual(input.ToolName, roundTrip.ToolName);
+        Assert.AreEqual(input.Tool, roundTrip.Tool);
         Assert.AreEqual(input.RequestId, roundTrip.RequestId);
         Assert.AreEqual(input.PermissionKind, roundTrip.PermissionKind);
         Assert.AreEqual(input.Result, roundTrip.Result);
@@ -177,7 +174,6 @@ public sealed class CopilotStateCoreParityTests
         Assert.AreEqual(input.ParentId, roundTrip.ParentId);
         Assert.AreEqual(input.EventName, roundTrip.EventName);
         Assert.AreEqual(input.IsEphemeral, roundTrip.IsEphemeral);
-        Assert.AreEqual(input.IsUserActionWait, roundTrip.IsUserActionWait);
         Assert.AreEqual(input.Origin, roundTrip.Origin);
         Assert.IsTrue(roundTrip.HasEnvelope);
     }

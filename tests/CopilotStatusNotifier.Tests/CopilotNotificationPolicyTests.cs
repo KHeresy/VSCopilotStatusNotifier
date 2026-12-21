@@ -48,6 +48,59 @@ public sealed class CopilotNotificationPolicyTests
     }
 
     [TestMethod]
+    public void TryMigrateTables_MixedVersionsAndCurrentIdleRowsAreIndependentAndIdempotent()
+    {
+        var current = CreateRows(activity => (activity == CopilotActivity.Failed, true, activity == CopilotActivity.Busy));
+        var legacy = current.Where(row => row.State != "Waiting for user action").ToArray();
+        var currentWithIdle = current.Append(new CopilotNotificationRow("Idle", true, true, true)).ToArray();
+
+        foreach (var legacyIsForeground in new[] { true, false })
+        {
+            Assert.IsTrue(CopilotNotificationSettings.TryMigrateTables(
+                legacyIsForeground ? legacy : currentWithIdle,
+                legacyIsForeground ? currentWithIdle : legacy,
+                out var foreground, out var background,
+                out var foregroundChanged, out var backgroundChanged, out var error), error);
+            Assert.IsTrue(foregroundChanged);
+            Assert.IsTrue(backgroundChanged);
+            var currentResult = legacyIsForeground ? background : foreground;
+            var legacyResult = legacyIsForeground ? foreground : background;
+            CollectionAssert.AreEqual(current, currentResult);
+            CollectionAssert.AreEqual(legacy, legacyResult.Where(row => row.State != "Waiting for user action").ToArray());
+            Assert.AreEqual(!legacyIsForeground, legacyResult.Single(row => row.State == "Waiting for user action").Toast);
+
+            Assert.IsTrue(CopilotNotificationSettings.TryMigrateTables(
+                foreground, background, out var repeatedForeground, out var repeatedBackground,
+                out foregroundChanged, out backgroundChanged, out error), error);
+            Assert.IsFalse(foregroundChanged);
+            Assert.IsFalse(backgroundChanged);
+            CollectionAssert.AreEqual(foreground, repeatedForeground);
+            CollectionAssert.AreEqual(background, repeatedBackground);
+        }
+    }
+
+    [TestMethod]
+    public void TryMigrateTables_NullOrEmptyTableDoesNotMigrateEitherTable()
+    {
+        var valid = CreateRows(_ => (true, false, true));
+        foreach (var invalid in new[] { null, Array.Empty<CopilotNotificationRow>() })
+        {
+            foreach (var invalidIsForeground in new[] { true, false })
+            {
+                Assert.IsFalse(CopilotNotificationSettings.TryMigrateTables(
+                    invalidIsForeground ? invalid : valid, invalidIsForeground ? valid : invalid,
+                    out var foreground, out var background,
+                    out var foregroundChanged, out var backgroundChanged, out var error));
+                Assert.IsNull(foreground);
+                Assert.IsNull(background);
+                Assert.IsFalse(foregroundChanged);
+                Assert.IsFalse(backgroundChanged);
+                StringAssert.Contains(error, invalidIsForeground ? "foreground" : "background");
+            }
+        }
+    }
+
+    [TestMethod]
     public void DefaultSettings_EnableFlashForWaitingStatesInForegroundAndAttentionStatesInBackground()
     {
         var settings = CopilotNotificationSettings.Default;
@@ -174,7 +227,8 @@ public sealed class CopilotNotificationPolicyTests
             .Append(new CopilotNotificationRow("Idle", true, true, true))
             .ToArray();
 
-        var migratedRows = CopilotNotificationSettings.MigrateLegacyRows(legacyRows, isForeground: true, out var changed);
+        Assert.IsTrue(CopilotNotificationSettings.TryMigrateTables(
+            legacyRows, legacyRows, out var migratedRows, out _, out var changed, out _, out var error), error);
 
         Assert.IsTrue(changed);
         Assert.AreEqual(7, migratedRows.Length);
@@ -188,7 +242,8 @@ public sealed class CopilotNotificationPolicyTests
         Assert.IsFalse(migratedRows.Single(row => row.State == "Working").Overlay);
         Assert.IsTrue(migratedRows.Single(row => row.State == "Failed").Flash);
 
-        var repeatedMigration = CopilotNotificationSettings.MigrateLegacyRows(migratedRows, isForeground: true, out var changedAgain);
+        Assert.IsTrue(CopilotNotificationSettings.TryMigrateTables(
+            migratedRows, migratedRows, out var repeatedMigration, out _, out var changedAgain, out _, out error), error);
 
         Assert.IsFalse(changedAgain);
         CollectionAssert.AreEqual(migratedRows, repeatedMigration);
@@ -201,14 +256,109 @@ public sealed class CopilotNotificationPolicyTests
             .Where(row => row.State != "Waiting for user action")
             .ToArray();
 
-        var migratedRows = CopilotNotificationSettings.MigrateLegacyRows(legacyRows, isForeground: false, out var changed);
+        Assert.IsTrue(CopilotNotificationSettings.TryMigrateTables(
+            legacyRows, legacyRows, out _, out var migratedRows, out _, out var changed, out var error), error);
         Assert.IsTrue(changed);
         Assert.IsTrue(migratedRows.Single(row => row.State == "Waiting for user action").Toast);
 
         var incompleteRows = legacyRows.Take(5).ToArray();
-        var unchangedRows = CopilotNotificationSettings.MigrateLegacyRows(incompleteRows, isForeground: false, out var incompleteChanged);
-        Assert.IsFalse(incompleteChanged);
-        Assert.AreEqual(5, unchangedRows.Length);
+        Assert.IsFalse(CopilotNotificationSettings.TryMigrateTables(
+            legacyRows, incompleteRows, out var foreground, out var background,
+            out var foregroundChanged, out var backgroundChanged, out error));
+        Assert.IsNull(foreground);
+        Assert.IsNull(background);
+        Assert.IsFalse(foregroundChanged);
+        Assert.IsFalse(backgroundChanged);
+        StringAssert.Contains(error, "background");
+        Assert.AreEqual(5, incompleteRows.Length);
+    }
+
+    [TestMethod]
+    public void StateDefinitions_CoverEveryNonIdleActivityWithUniqueKeysAndConsistentDefaults()
+    {
+        var definitions = CopilotNotificationStateDefinitions.All;
+        var activities = ((CopilotActivity[])Enum.GetValues(typeof(CopilotActivity)))
+            .Where(activity => activity != CopilotActivity.Idle).ToArray();
+
+        Assert.AreEqual(activities.Length, definitions.Count);
+        Assert.AreEqual(definitions.Count, definitions.Select(definition => definition.Activity).Distinct().Count());
+        Assert.AreEqual(definitions.Count, definitions.Select(definition => definition.Key).Distinct(StringComparer.Ordinal).Count());
+        CollectionAssert.AreEquivalent(activities, definitions.Select(definition => definition.Activity).ToArray());
+
+        foreach (var isForeground in new[] { true, false })
+        {
+            var rows = CopilotNotificationStateDefinitions.DefaultRows(isForeground);
+            Assert.AreEqual(definitions.Count, rows.Length);
+            for (var i = 0; i < definitions.Count; i++)
+            {
+                var definition = definitions[i];
+                Assert.AreEqual(definition.Key, rows[i].State);
+                Assert.AreEqual(rows[i].Overlay, CopilotNotificationSettings.Default.IsOverlayEnabled(definition.Activity, isForeground));
+                Assert.AreEqual(rows[i].Flash, CopilotNotificationSettings.Default.IsFlashEnabled(definition.Activity, isForeground));
+                Assert.AreEqual(rows[i].Toast, CopilotNotificationSettings.Default.IsToastEnabled(definition.Activity, isForeground));
+            }
+        }
+    }
+
+    [TestMethod]
+    public void TryMigrateTables_PreservesExistingOrderAndBothTablesCustomChoices()
+    {
+        var legacy = CreateRows(activity => (activity == CopilotActivity.Busy, activity == CopilotActivity.Failed, activity == CopilotActivity.Cancelled))
+            .Where(row => row.State != "Waiting for user action")
+            .Reverse()
+            .Append(new CopilotNotificationRow("Idle", true, true, true))
+            .ToArray();
+        var existing = legacy.Where(row => row.State != "Idle").ToArray();
+
+        Assert.IsTrue(CopilotNotificationSettings.TryMigrateTables(
+            legacy, legacy, out var foreground, out var background,
+            out var foregroundChanged, out var backgroundChanged, out var error), error);
+
+        Assert.IsTrue(foregroundChanged);
+        Assert.IsTrue(backgroundChanged);
+        CollectionAssert.AreEqual(existing, foreground.Where(row => row.State != "Waiting for user action").ToArray());
+        CollectionAssert.AreEqual(existing, background.Where(row => row.State != "Waiting for user action").ToArray());
+        Assert.IsFalse(foreground.Single(row => row.State == "Waiting for user action").Toast);
+        Assert.IsTrue(background.Single(row => row.State == "Waiting for user action").Toast);
+    }
+
+    [TestMethod]
+    public void TryMigrateTables_InvalidEitherTableNeverProducesPartialMigration()
+    {
+        var legacy = CreateRows(_ => (false, true, false))
+            .Where(row => row.State != "Waiting for user action")
+            .Append(new CopilotNotificationRow("Idle", true, true, true))
+            .ToArray();
+        var invalidTables = new[]
+        {
+            legacy.Where(row => row.State != "Failed").ToArray(),
+            legacy.Append(new CopilotNotificationRow("Unknown", false, false, false)).ToArray(),
+            legacy.Append(new CopilotNotificationRow("Working", false, false, false)).ToArray(),
+            legacy.Append(new CopilotNotificationRow("Idle", false, false, false)).ToArray(),
+            legacy.Append(default(CopilotNotificationRow)).ToArray(),
+            legacy.Where(row => row.State != "Failed")
+                .Append(new CopilotNotificationRow("Waiting for user action", true, true, true)).ToArray(),
+        };
+
+        foreach (var invalid in invalidTables)
+        {
+            var originalInvalid = invalid.ToArray();
+            foreach (var invalidIsForeground in new[] { true, false })
+            {
+                Assert.IsFalse(CopilotNotificationSettings.TryMigrateTables(
+                    invalidIsForeground ? invalid : legacy,
+                    invalidIsForeground ? legacy : invalid,
+                    out var foreground, out var background,
+                    out var foregroundChanged, out var backgroundChanged, out var error));
+                Assert.IsNull(foreground);
+                Assert.IsNull(background);
+                Assert.IsFalse(foregroundChanged);
+                Assert.IsFalse(backgroundChanged);
+                StringAssert.Contains(error, invalidIsForeground ? "foreground" : "background");
+                CollectionAssert.AreEqual(originalInvalid, invalid);
+                Assert.IsTrue(legacy.Any(row => row.State == "Idle"));
+            }
+        }
     }
 
     [TestMethod]

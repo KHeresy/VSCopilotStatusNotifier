@@ -87,6 +87,7 @@ public sealed class CopilotEventParserTests
         Assert.AreEqual(CopilotEventKind.ToolStarted, result.Kind);
         Assert.AreEqual("toolu_123", result.ToolCallId);
         Assert.AreEqual("ask_question", result.ToolName);
+        Assert.AreEqual(ToolWaitKind.Answer, result.Tool.WaitKind);
     }
 
     [TestMethod]
@@ -99,9 +100,9 @@ public sealed class CopilotEventParserTests
         Assert.IsNotNull(result);
         Assert.AreEqual(CopilotEventKind.ToolStarted, result.Kind);
         Assert.AreEqual("debugger_wait", result.ToolName);
-        Assert.IsTrue(result.IsUserActionWait);
-        Assert.IsTrue(result.WithSession(SessionId).IsUserActionWait);
-        Assert.IsTrue(result.WithOrigin(CopilotEventOrigin.Replay).IsUserActionWait);
+        Assert.AreEqual(ToolWaitKind.UserAction, result.Tool.WaitKind);
+        Assert.AreEqual(result.Tool, result.WithSession(SessionId).Tool);
+        Assert.AreEqual(result.Tool, result.WithOrigin(CopilotEventOrigin.Replay).Tool);
     }
 
     [TestMethod]
@@ -115,9 +116,9 @@ public sealed class CopilotEventParserTests
             Timestamp);
 
         Assert.IsNotNull(otherWaitMode);
-        Assert.IsFalse(otherWaitMode.IsUserActionWait);
+        Assert.AreEqual(ToolWaitKind.None, otherWaitMode.Tool.WaitKind);
         Assert.IsNotNull(unrelatedTool);
-        Assert.IsFalse(unrelatedTool.IsUserActionWait);
+        Assert.AreEqual(ToolWaitKind.None, unrelatedTool.Tool.WaitKind);
     }
 
     [TestMethod]

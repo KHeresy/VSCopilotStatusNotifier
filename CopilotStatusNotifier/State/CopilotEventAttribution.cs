@@ -26,8 +26,8 @@ internal sealed class CopilotEventIndex
     private readonly Dictionary<string, string> _eventParents = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _eventSessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _rootOwners = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _toolCallSessions = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _requestSessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HashSet<string>> _toolCallSessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HashSet<string>> _requestSessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _eventOrder = new();
 
     public void RegisterEvent(string eventId, string parentId, string sessionId)
@@ -116,48 +116,22 @@ internal sealed class CopilotEventIndex
     }
 
     public void RegisterToolCall(string toolCallId, string sessionId)
-    {
-        if (!string.IsNullOrEmpty(toolCallId) && !string.IsNullOrEmpty(sessionId))
-        {
-            _toolCallSessions[toolCallId] = sessionId;
-        }
-    }
+        => RegisterOwner(_toolCallSessions, toolCallId, sessionId);
 
     public bool TryGetToolCallSession(string toolCallId, out string sessionId)
-    {
-        sessionId = null;
-        return !string.IsNullOrEmpty(toolCallId) && _toolCallSessions.TryGetValue(toolCallId, out sessionId);
-    }
+        => TryGetSingleOwner(_toolCallSessions, toolCallId, out sessionId);
 
-    public void RemoveToolCall(string toolCallId)
-    {
-        if (!string.IsNullOrEmpty(toolCallId))
-        {
-            _toolCallSessions.Remove(toolCallId);
-        }
-    }
+    public void RemoveToolCall(string toolCallId, string sessionId)
+        => RemoveOwner(_toolCallSessions, toolCallId, sessionId);
 
     public void RegisterRequest(string requestId, string sessionId)
-    {
-        if (!string.IsNullOrEmpty(requestId) && !string.IsNullOrEmpty(sessionId))
-        {
-            _requestSessions[requestId] = sessionId;
-        }
-    }
+        => RegisterOwner(_requestSessions, requestId, sessionId);
 
     public bool TryGetRequestSession(string requestId, out string sessionId)
-    {
-        sessionId = null;
-        return !string.IsNullOrEmpty(requestId) && _requestSessions.TryGetValue(requestId, out sessionId);
-    }
+        => TryGetSingleOwner(_requestSessions, requestId, out sessionId);
 
-    public void RemoveRequest(string requestId)
-    {
-        if (!string.IsNullOrEmpty(requestId))
-        {
-            _requestSessions.Remove(requestId);
-        }
-    }
+    public void RemoveRequest(string requestId, string sessionId)
+        => RemoveOwner(_requestSessions, requestId, sessionId);
 
     public void RemoveSessionMappings(string sessionId)
     {
@@ -166,20 +140,57 @@ internal sealed class CopilotEventIndex
             return;
         }
 
-        foreach (var toolCallId in _toolCallSessions
-                     .Where(pair => string.Equals(pair.Value, sessionId, StringComparison.OrdinalIgnoreCase))
-                     .Select(pair => pair.Key)
-                     .ToList())
+        RemoveSessionOwners(_toolCallSessions, sessionId);
+        RemoveSessionOwners(_requestSessions, sessionId);
+    }
+
+    private static void RegisterOwner(Dictionary<string, HashSet<string>> index, string id, string sessionId)
+    {
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(sessionId))
         {
-            _toolCallSessions.Remove(toolCallId);
+            return;
         }
 
-        foreach (var requestId in _requestSessions
-                     .Where(pair => string.Equals(pair.Value, sessionId, StringComparison.OrdinalIgnoreCase))
-                     .Select(pair => pair.Key)
-                     .ToList())
+        if (!index.TryGetValue(id, out var owners))
         {
-            _requestSessions.Remove(requestId);
+            owners = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            index.Add(id, owners);
+        }
+
+        owners.Add(sessionId);
+    }
+
+    private static bool TryGetSingleOwner(Dictionary<string, HashSet<string>> index, string id, out string sessionId)
+    {
+        sessionId = null;
+        if (string.IsNullOrEmpty(id) || !index.TryGetValue(id, out var owners) || owners.Count != 1)
+        {
+            return false;
+        }
+
+        sessionId = owners.First();
+        return true;
+    }
+
+    private static void RemoveOwner(Dictionary<string, HashSet<string>> index, string id, string sessionId)
+    {
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(sessionId) || !index.TryGetValue(id, out var owners))
+        {
+            return;
+        }
+
+        owners.Remove(sessionId);
+        if (owners.Count == 0)
+        {
+            index.Remove(id);
+        }
+    }
+
+    private static void RemoveSessionOwners(Dictionary<string, HashSet<string>> index, string sessionId)
+    {
+        foreach (var id in index.Where(pair => pair.Value.Contains(sessionId)).Select(pair => pair.Key).ToArray())
+        {
+            RemoveOwner(index, id, sessionId);
         }
     }
 
@@ -220,13 +231,17 @@ internal sealed class CopilotAttributionResolver
         }
     }
 
-    public CopilotAttributionResult Resolve(CopilotEvent copilotEvent, IReadOnlyList<string> activeSessionIds)
+    public CopilotAttributionResult Resolve(
+        CopilotEvent copilotEvent,
+        IReadOnlyList<string> activeSessionIds,
+        CopilotEventIndex workIndex = null)
     {
         if (copilotEvent == null)
         {
             return CopilotAttributionResult.Quarantined("missing event");
         }
 
+        workIndex ??= _index;
         if (!string.IsNullOrEmpty(copilotEvent.SessionId))
         {
             RegisterAttribution(copilotEvent, copilotEvent.SessionId);
@@ -279,7 +294,7 @@ internal sealed class CopilotAttributionResolver
 
         if (sessionId == null &&
             !string.IsNullOrEmpty(copilotEvent.ToolCallId) &&
-            _index.TryGetToolCallSession(copilotEvent.ToolCallId, out var toolSession))
+            workIndex.TryGetToolCallSession(copilotEvent.ToolCallId, out var toolSession))
         {
             sessionId = toolSession;
             reason = "tool call mapping";
@@ -287,7 +302,7 @@ internal sealed class CopilotAttributionResolver
 
         if (sessionId == null &&
             !string.IsNullOrEmpty(copilotEvent.RequestId) &&
-            _index.TryGetRequestSession(copilotEvent.RequestId, out var requestSession))
+            workIndex.TryGetRequestSession(copilotEvent.RequestId, out var requestSession))
         {
             sessionId = requestSession;
             reason = "request mapping";
@@ -339,18 +354,6 @@ internal sealed class CopilotAttributionResolver
             {
                 _index.RegisterRootOwner(copilotEvent.EventId, sessionId);
             }
-        }
-
-        if (copilotEvent.Kind == CopilotEventKind.ToolStarted &&
-            !string.IsNullOrEmpty(copilotEvent.ToolCallId))
-        {
-            _index.RegisterToolCall(copilotEvent.ToolCallId, sessionId);
-        }
-
-        if (copilotEvent.Kind == CopilotEventKind.PermissionRequested &&
-            !string.IsNullOrEmpty(copilotEvent.RequestId))
-        {
-            _index.RegisterRequest(copilotEvent.RequestId, sessionId);
         }
     }
 }

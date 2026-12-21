@@ -14,8 +14,7 @@ internal static class CopilotStateCoreEventAdapter
             source.Timestamp,
             isForeground,
             source.SessionId,
-            source.ToolCallId,
-            source.ToolName,
+            source.Tool,
             source.RequestId,
             source.PermissionKind,
             source.Result,
@@ -26,7 +25,6 @@ internal static class CopilotStateCoreEventAdapter
             source.ParentId,
             source.EventName,
             source.IsEphemeral,
-            source.IsUserActionWait,
             source.Origin);
     }
 
@@ -41,8 +39,7 @@ internal static class CopilotStateCoreEventAdapter
             source.Kind,
             source.Timestamp,
             sessionId: source.SessionId,
-            toolCallId: source.ToolCallId,
-            toolName: source.ToolName,
+            tool: source.Tool,
             requestId: source.RequestId,
             permissionKind: source.PermissionKind,
             result: source.Result,
@@ -53,7 +50,6 @@ internal static class CopilotStateCoreEventAdapter
             parentId: source.HasEnvelope ? source.ParentId : null,
             eventName: source.EventName,
             isEphemeral: source.IsEphemeral,
-            isUserActionWait: source.IsUserActionWait,
             origin: source.Origin);
     }
 }

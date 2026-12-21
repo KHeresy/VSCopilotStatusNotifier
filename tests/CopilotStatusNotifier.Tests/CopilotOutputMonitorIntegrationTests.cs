@@ -112,6 +112,64 @@ public sealed class CopilotOutputMonitorIntegrationTests
         Assert.AreEqual(CopilotActivity.Succeeded, core.GetSnapshot(Now).Activity);
     }
 
+    [TestMethod]
+    public void Poll_ToolWaitCategoriesFlowThroughCoreAndRestoreLowerPriorityWaits()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var clock = new FakeCopilotClock(Now);
+        var monitor = new CopilotOutputMonitor(source.Dte, log, clock);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        var observed = new List<CopilotEvent>();
+        monitor.EventsReceived += (_, e) =>
+        {
+            foreach (var copilotEvent in e.Events)
+            {
+                observed.Add(copilotEvent);
+                core.Process(CopilotStateCoreEventAdapter.FromCopilotEvent(copilotEvent, isForeground: false));
+            }
+        };
+
+        void PollLine(string line)
+        {
+            source.AppendLine(line);
+            core.BeginPoll();
+            monitor.Poll();
+        }
+
+        core.BeginPoll();
+        monitor.Poll();
+        PollLine(SendStart(Session1));
+        PollLine("[CliBackend Information] << [14] ToolExecutionStart toolCallId=other_mode name=debugger_wait args=\"{\"waitMode\":\"WaitForBreakpoint\"}\"");
+        PollLine("[CliBackend Information] << [14] ToolExecutionStart toolCallId=other_tool name=unknown_tool args=\"{\"waitMode\":\"WaitUI\"}\"");
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(Now).Activity);
+        PollLine("[CliBackend Information] << [14] ToolExecutionComplete toolCallId=other_mode success=True");
+        PollLine("[CliBackend Information] << [14] ToolExecutionComplete toolCallId=other_tool success=True");
+
+        PollLine("[CliBackend Information] << [14] ToolExecutionStart toolCallId=action name=debugger_wait args=\"{\"waitMode\":\"WaitUI\"}\"");
+        Assert.AreEqual(CopilotActivity.WaitingForAction, core.GetSnapshot(Now).Activity);
+        PollLine("[CliBackend Information] << [14] ToolExecutionStart toolCallId=question name=ask_question args={\"questions\":[]}");
+        Assert.AreEqual(CopilotActivity.WaitingForAction, core.GetSnapshot(Now).Activity);
+        PollLine($"[Conversations Information] [ask_question] Questions asked for session {Session1}");
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, core.GetSnapshot(Now).Activity);
+        PollLine("[CliBackend Information] tool result: name=ask_question brokerCallId=question isError=False");
+        Assert.AreEqual(CopilotActivity.WaitingForAction, core.GetSnapshot(Now).Activity);
+        PollLine("[CliBackend Information] << [14] ToolExecutionComplete toolCallId=action success=True");
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(Now).Activity);
+        PollLine(SendComplete(Session1));
+        Assert.AreEqual(CopilotActivity.Succeeded, core.GetSnapshot(Now).Activity);
+        Assert.AreEqual(0, core.GetSnapshot(Now).ActiveSessionCount);
+
+        var starts = observed.Where(item => item.Kind == CopilotEventKind.ToolStarted).ToArray();
+        CollectionAssert.AreEqual(
+            new[] { ToolWaitKind.None, ToolWaitKind.None, ToolWaitKind.UserAction, ToolWaitKind.Answer },
+            starts.Select(item => item.Tool.WaitKind).ToArray());
+        Assert.AreEqual("debugger_wait", starts[2].Tool.Name);
+        Assert.AreEqual("action", starts[2].Tool.Id);
+        Assert.IsTrue(monitor.IsAttached);
+        Assert.AreEqual(0, log.Errors.Count);
+    }
+
     private static string SendStart(string sessionId)
         => $"[CliBackend Information] Send start. session={sessionId}, promptChars=1, chatMode=(default), conversationMode=interactive, agentMode=Interactive.";
 

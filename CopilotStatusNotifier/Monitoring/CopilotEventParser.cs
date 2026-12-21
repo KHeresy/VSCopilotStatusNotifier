@@ -266,13 +266,17 @@ internal sealed class CopilotEventParser
         if ((match = ToolStartRegex.Match(line)).Success)
         {
             var toolName = match.Groups[2].Value;
-            var isUserActionWait = string.Equals(toolName, "debugger_wait", StringComparison.Ordinal) &&
-                                   UserActionWaitRegex.IsMatch(line);
+            var waitKind = toolName switch
+            {
+                "ask_question" => ToolWaitKind.Answer,
+                "debugger_wait" when UserActionWaitRegex.IsMatch(line) => ToolWaitKind.UserAction,
+                _ => ToolWaitKind.None,
+            };
             return Enrich(CopilotEvent.ForToolStart(
                 timestamp,
                 match.Groups[1].Value,
                 toolName,
-                isUserActionWait));
+                waitKind));
         }
 
         if ((match = ToolCompleteRegex.Match(line)).Success)

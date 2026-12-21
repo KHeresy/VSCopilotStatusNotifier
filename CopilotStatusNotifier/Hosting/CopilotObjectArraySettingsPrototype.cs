@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Extensibility.Settings;
+using static CopilotStatusNotifier.CopilotNotificationStateDefinitions;
 
 #pragma warning disable VSEXTPREVIEW_SETTINGS
 
@@ -24,14 +25,14 @@ internal static class CopilotObjectArraySettingDefinitions
     // Stable English identifiers are stored in settings; display names are localized via string resources.
     private static readonly EnumSettingEntry[] CopilotStateValues =
     [
-        new("Idle", "%CopilotStatusNotifier.Settings.State.Idle%"),
-        new("Working", "%CopilotStatusNotifier.Settings.State.Working%"),
-        new("Waiting for an answer", "%CopilotStatusNotifier.Settings.State.WaitingForAnswer%"),
-        new("Waiting for permission", "%CopilotStatusNotifier.Settings.State.WaitingForPermission%"),
-        new("Waiting for user action", "%CopilotStatusNotifier.Settings.State.WaitingForAction%"),
-        new("Succeeded", "%CopilotStatusNotifier.Settings.State.Succeeded%"),
-        new("Cancelled", "%CopilotStatusNotifier.Settings.State.Cancelled%"),
-        new("Failed", "%CopilotStatusNotifier.Settings.State.Failed%"),
+        new(IdleKey, "%CopilotStatusNotifier.Settings.State.Idle%"),
+        new(Working.Key, "%CopilotStatusNotifier.Settings.State." + Working.ResourceName + "%"),
+        new(WaitingForAnswer.Key, "%CopilotStatusNotifier.Settings.State." + WaitingForAnswer.ResourceName + "%"),
+        new(WaitingForPermission.Key, "%CopilotStatusNotifier.Settings.State." + WaitingForPermission.ResourceName + "%"),
+        new(WaitingForAction.Key, "%CopilotStatusNotifier.Settings.State." + WaitingForAction.ResourceName + "%"),
+        new(Succeeded.Key, "%CopilotStatusNotifier.Settings.State." + Succeeded.ResourceName + "%"),
+        new(Cancelled.Key, "%CopilotStatusNotifier.Settings.State." + Cancelled.ResourceName + "%"),
+        new(Failed.Key, "%CopilotStatusNotifier.Settings.State." + Failed.ResourceName + "%"),
     ];
 
     [VisualStudioContribution]
@@ -40,19 +41,19 @@ internal static class CopilotObjectArraySettingDefinitions
         "%CopilotStatusNotifier.Settings.NotificationsForeground.DisplayName%",
         Category,
         [
-            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, "Working") { IsEditable = false },
+            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, Working.Key) { IsEditable = false },
             new ArraySettingItemProperty.Boolean("overlay", "%CopilotStatusNotifier.Settings.Notifications.Overlay%", false),
             new ArraySettingItemProperty.Boolean("flash", "%CopilotStatusNotifier.Settings.Notifications.Flash%", false),
             new ArraySettingItemProperty.Boolean("toast", "%CopilotStatusNotifier.Settings.Notifications.Toast%", false),
         ],
         [
-            new(new Dictionary<string, object> { ["state"] = "Working", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for an answer", ["overlay"] = true, ["flash"] = true, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for permission", ["overlay"] = true, ["flash"] = true, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for user action", ["overlay"] = true, ["flash"] = true, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Succeeded", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Cancelled", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Failed", ["overlay"] = true, ["flash"] = false, ["toast"] = true }),
+            new(new Dictionary<string, object> { ["state"] = Working.Key, ["overlay"] = Working.ForegroundOverlay, ["flash"] = Working.ForegroundFlash, ["toast"] = Working.ForegroundToast }),
+            new(new Dictionary<string, object> { ["state"] = WaitingForAnswer.Key, ["overlay"] = WaitingForAnswer.ForegroundOverlay, ["flash"] = WaitingForAnswer.ForegroundFlash, ["toast"] = WaitingForAnswer.ForegroundToast }),
+            new(new Dictionary<string, object> { ["state"] = WaitingForPermission.Key, ["overlay"] = WaitingForPermission.ForegroundOverlay, ["flash"] = WaitingForPermission.ForegroundFlash, ["toast"] = WaitingForPermission.ForegroundToast }),
+            new(new Dictionary<string, object> { ["state"] = WaitingForAction.Key, ["overlay"] = WaitingForAction.ForegroundOverlay, ["flash"] = WaitingForAction.ForegroundFlash, ["toast"] = WaitingForAction.ForegroundToast }),
+            new(new Dictionary<string, object> { ["state"] = Succeeded.Key, ["overlay"] = Succeeded.ForegroundOverlay, ["flash"] = Succeeded.ForegroundFlash, ["toast"] = Succeeded.ForegroundToast }),
+            new(new Dictionary<string, object> { ["state"] = Cancelled.Key, ["overlay"] = Cancelled.ForegroundOverlay, ["flash"] = Cancelled.ForegroundFlash, ["toast"] = Cancelled.ForegroundToast }),
+            new(new Dictionary<string, object> { ["state"] = Failed.Key, ["overlay"] = Failed.ForegroundOverlay, ["flash"] = Failed.ForegroundFlash, ["toast"] = Failed.ForegroundToast }),
         ])
     {
         Description = "%CopilotStatusNotifier.Settings.NotificationsForeground.Description%",
@@ -67,19 +68,19 @@ internal static class CopilotObjectArraySettingDefinitions
         "%CopilotStatusNotifier.Settings.NotificationsBackground.DisplayName%",
         Category,
         [
-            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, "Working") { IsEditable = false },
+            new ArraySettingItemProperty.Enum("state", "%CopilotStatusNotifier.Settings.Notifications.State%", CopilotStateValues, Working.Key) { IsEditable = false },
             new ArraySettingItemProperty.Boolean("overlay", "%CopilotStatusNotifier.Settings.Notifications.Overlay%", false),
             new ArraySettingItemProperty.Boolean("flash", "%CopilotStatusNotifier.Settings.Notifications.Flash%", false),
             new ArraySettingItemProperty.Boolean("toast", "%CopilotStatusNotifier.Settings.Notifications.Toast%", false),
         ],
         [
-            new(new Dictionary<string, object> { ["state"] = "Working", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for an answer", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for permission", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),
-            new(new Dictionary<string, object> { ["state"] = "Waiting for user action", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),
-            new(new Dictionary<string, object> { ["state"] = "Succeeded", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Cancelled", ["overlay"] = true, ["flash"] = false, ["toast"] = false }),
-            new(new Dictionary<string, object> { ["state"] = "Failed", ["overlay"] = true, ["flash"] = true, ["toast"] = true }),
+            new(new Dictionary<string, object> { ["state"] = Working.Key, ["overlay"] = Working.BackgroundOverlay, ["flash"] = Working.BackgroundFlash, ["toast"] = Working.BackgroundToast }),
+            new(new Dictionary<string, object> { ["state"] = WaitingForAnswer.Key, ["overlay"] = WaitingForAnswer.BackgroundOverlay, ["flash"] = WaitingForAnswer.BackgroundFlash, ["toast"] = WaitingForAnswer.BackgroundToast }),
+            new(new Dictionary<string, object> { ["state"] = WaitingForPermission.Key, ["overlay"] = WaitingForPermission.BackgroundOverlay, ["flash"] = WaitingForPermission.BackgroundFlash, ["toast"] = WaitingForPermission.BackgroundToast }),
+            new(new Dictionary<string, object> { ["state"] = WaitingForAction.Key, ["overlay"] = WaitingForAction.BackgroundOverlay, ["flash"] = WaitingForAction.BackgroundFlash, ["toast"] = WaitingForAction.BackgroundToast }),
+            new(new Dictionary<string, object> { ["state"] = Succeeded.Key, ["overlay"] = Succeeded.BackgroundOverlay, ["flash"] = Succeeded.BackgroundFlash, ["toast"] = Succeeded.BackgroundToast }),
+            new(new Dictionary<string, object> { ["state"] = Cancelled.Key, ["overlay"] = Cancelled.BackgroundOverlay, ["flash"] = Cancelled.BackgroundFlash, ["toast"] = Cancelled.BackgroundToast }),
+            new(new Dictionary<string, object> { ["state"] = Failed.Key, ["overlay"] = Failed.BackgroundOverlay, ["flash"] = Failed.BackgroundFlash, ["toast"] = Failed.BackgroundToast }),
         ])
     {
         Description = "%CopilotStatusNotifier.Settings.NotificationsBackground.Description%",
@@ -98,6 +99,7 @@ internal static class CopilotObjectArraySettingDefinitions
         Description = "%CopilotStatusNotifier.Settings.DebugInformation.Description%",
         Order = 3,
     };
+
 }
 
 internal sealed class CopilotNotificationSettingItem : IArraySettingItemConvertible

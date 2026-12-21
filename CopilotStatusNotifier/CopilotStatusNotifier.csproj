@@ -30,6 +30,7 @@
     <Compile Include="Notifications\CopilotNotificationCoordinator.cs" />
     <Compile Include="Notifications\CopilotNotificationDispatcher.cs" />
     <Compile Include="Notifications\CopilotNotificationPolicy.cs" />
+    <Compile Include="Notifications\CopilotNotificationStateDefinitions.cs" />
     <Compile Include="Hosting\CopilotObjectArraySettingsPrototype.cs" />
     <Compile Include="Monitoring\CopilotOutputMonitor.cs" />
     <Compile Include="Monitoring\CopilotSourceHealth.cs" />

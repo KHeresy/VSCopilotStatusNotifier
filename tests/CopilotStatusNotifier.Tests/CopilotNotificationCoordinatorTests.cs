@@ -231,6 +231,27 @@ public sealed class CopilotNotificationCoordinatorTests
         Assert.IsTrue(dispatcher.ToastActivities.All(activity => activity == CopilotActivity.Succeeded));
     }
 
+    [TestMethod]
+    public void OverlappingActionWaits_NotifyOnlyOnceWhileAggregateActivityIsUnchanged()
+    {
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+        var settings = CreateSettings(_ => (true, true, true), _ => (true, true, true));
+        var machine = new CopilotStateMachine();
+        machine.Process(CopilotEvent.ForSession(CopilotEventKind.SendStarted, Now, Session1), false);
+        machine.Process(CopilotEvent.ForToolStart(Now, "first", "debugger_wait", ToolWaitKind.UserAction), false);
+        coordinator.DispatchSnapshot(machine.GetSnapshot(Now).Activity, false, settings, "VS");
+        machine.Process(CopilotEvent.ForToolStart(Now, "second", "debugger_wait", ToolWaitKind.UserAction), false);
+        coordinator.DispatchSnapshot(machine.GetSnapshot(Now).Activity, false, settings, "VS");
+        machine.Process(CopilotEvent.ForToolComplete(Now, "first", true), false);
+        coordinator.DispatchSnapshot(machine.GetSnapshot(Now).Activity, false, settings, "VS");
+
+        CollectionAssert.AreEqual(new[] { CopilotActivity.WaitingForAction }, dispatcher.ToastActivities);
+        machine.Process(CopilotEvent.ForToolComplete(Now, "second", true), false);
+        coordinator.DispatchSnapshot(machine.GetSnapshot(Now).Activity, false, settings, "VS");
+        CollectionAssert.AreEqual(new[] { CopilotActivity.WaitingForAction, CopilotActivity.Busy }, dispatcher.ToastActivities);
+    }
+
     private static CopilotNotificationSettings CreateSettings(
         Func<CopilotActivity, (bool Overlay, bool Flash, bool Toast)> foreground,
         Func<CopilotActivity, (bool Overlay, bool Flash, bool Toast)> background)

@@ -1,13 +1,28 @@
 namespace CopilotStatusNotifier;
 
+internal enum ToolWaitKind { None, Answer, UserAction }
+
+internal readonly struct CopilotToolCall
+{
+    public CopilotToolCall(string id, string name = null, ToolWaitKind waitKind = ToolWaitKind.None)
+    {
+        Id = id;
+        Name = name;
+        WaitKind = waitKind;
+    }
+
+    public string Id { get; }
+    public string Name { get; }
+    public ToolWaitKind WaitKind { get; }
+}
+
 internal sealed class CopilotEvent
 {
     internal CopilotEvent(
         CopilotEventKind kind,
         DateTimeOffset timestamp,
         string sessionId = null,
-        string toolCallId = null,
-        string toolName = null,
+        CopilotToolCall tool = default,
         string requestId = null,
         string permissionKind = null,
         string result = null,
@@ -18,15 +33,12 @@ internal sealed class CopilotEvent
         string parentId = null,
         string eventName = null,
         bool isEphemeral = false,
-        bool isUserActionWait = false,
         CopilotEventOrigin origin = CopilotEventOrigin.Live)
     {
         Kind = kind;
         Timestamp = timestamp;
         SessionId = sessionId;
-        ToolCallId = toolCallId;
-        ToolName = toolName;
-        IsUserActionWait = isUserActionWait;
+        Tool = tool;
         RequestId = requestId;
         PermissionKind = permissionKind;
         Result = result;
@@ -43,9 +55,9 @@ internal sealed class CopilotEvent
     public CopilotEventKind Kind { get; }
     public DateTimeOffset Timestamp { get; }
     public string SessionId { get; }
-    public string ToolCallId { get; }
-    public string ToolName { get; }
-    public bool IsUserActionWait { get; }
+    public CopilotToolCall Tool { get; }
+    public string ToolCallId => Tool.Id;
+    public string ToolName => Tool.Name;
     public string RequestId { get; }
     public string PermissionKind { get; }
     public string Result { get; }
@@ -84,22 +96,20 @@ internal sealed class CopilotEvent
         DateTimeOffset timestamp,
         string toolCallId,
         string toolName,
-        bool isUserActionWait = false)
+        ToolWaitKind waitKind = ToolWaitKind.None)
         => new(
             CopilotEventKind.ToolStarted,
             timestamp,
-            toolCallId: toolCallId,
-            toolName: toolName,
-            isUserActionWait: isUserActionWait);
+            tool: new CopilotToolCall(toolCallId, toolName, waitKind));
 
     public static CopilotEvent ForToolComplete(DateTimeOffset timestamp, string toolCallId, bool success)
-        => new(CopilotEventKind.ToolCompleted, timestamp, toolCallId: toolCallId, success: success);
+        => new(CopilotEventKind.ToolCompleted, timestamp, tool: new CopilotToolCall(toolCallId), success: success);
 
     public static CopilotEvent ForQuestionsAsked(DateTimeOffset timestamp, string sessionId)
         => new(CopilotEventKind.QuestionsAsked, timestamp, sessionId: sessionId);
 
     public static CopilotEvent ForAskQuestionComplete(DateTimeOffset timestamp, string toolCallId)
-        => new(CopilotEventKind.AskQuestionCompleted, timestamp, toolCallId: toolCallId);
+        => new(CopilotEventKind.AskQuestionCompleted, timestamp, tool: new CopilotToolCall(toolCallId));
 
     public static CopilotEvent ForPermissionRequest(
         DateTimeOffset timestamp,
@@ -111,7 +121,7 @@ internal sealed class CopilotEvent
             timestamp,
             requestId: requestId,
             permissionKind: permissionKind,
-            toolCallId: toolCallId);
+            tool: new CopilotToolCall(toolCallId));
 
     public static CopilotEvent ForPermissionComplete(DateTimeOffset timestamp, string requestId, string result)
         => new(CopilotEventKind.PermissionCompleted, timestamp, requestId: requestId, result: result);
@@ -145,8 +155,7 @@ internal sealed class CopilotEvent
             Kind,
             Timestamp,
             sessionId: sessionId,
-            toolCallId: ToolCallId,
-            toolName: ToolName,
+            tool: Tool,
             requestId: RequestId,
             permissionKind: PermissionKind,
             result: Result,
@@ -157,7 +166,6 @@ internal sealed class CopilotEvent
             parentId: HasEnvelope ? ParentId : null,
             eventName: EventName,
             isEphemeral: IsEphemeral,
-            isUserActionWait: IsUserActionWait,
             origin: Origin);
     }
 
@@ -172,8 +180,7 @@ internal sealed class CopilotEvent
             Kind,
             Timestamp,
             sessionId: SessionId,
-            toolCallId: ToolCallId,
-            toolName: ToolName,
+            tool: Tool,
             requestId: RequestId,
             permissionKind: PermissionKind,
             result: Result,
@@ -184,7 +191,6 @@ internal sealed class CopilotEvent
             parentId: HasEnvelope ? ParentId : null,
             eventName: EventName,
             isEphemeral: IsEphemeral,
-            isUserActionWait: IsUserActionWait,
             origin: origin);
     }
 }

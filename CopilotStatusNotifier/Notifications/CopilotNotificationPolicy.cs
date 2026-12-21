@@ -18,8 +18,6 @@ internal readonly struct CopilotNotificationRow
 
 internal sealed class CopilotNotificationSettings
 {
-    private const int ConfigurableStateCount = 7;
-
     private static readonly int TableSize = Enum.GetValues(typeof(CopilotActivity)).Length;
 
     private readonly ChannelSettings[] _foreground;
@@ -39,50 +37,128 @@ internal sealed class CopilotNotificationSettings
         out CopilotNotificationSettings settings,
         out string error)
     {
-        if (!TryReadTable(foregroundRows, "foreground", out var foreground, out error) ||
-            !TryReadTable(backgroundRows, "background", out var background, out error))
+        if (!TryMigrateTables(
+            foregroundRows, backgroundRows,
+            out var normalizedForeground, out var normalizedBackground,
+            out _, out _, out error))
         {
             settings = null;
             return false;
         }
 
-        settings = new CopilotNotificationSettings(foreground, background);
+        settings = new CopilotNotificationSettings(
+            ReadTable(normalizedForeground), ReadTable(normalizedBackground));
         error = null;
         return true;
     }
 
-    public static CopilotNotificationRow[] MigrateLegacyRows(
+    public static bool TryMigrateTables(
+        IEnumerable<CopilotNotificationRow> foregroundRows,
+        IEnumerable<CopilotNotificationRow> backgroundRows,
+        out CopilotNotificationRow[] migratedForeground,
+        out CopilotNotificationRow[] migratedBackground,
+        out bool foregroundChanged,
+        out bool backgroundChanged,
+        out string error)
+    {
+        migratedForeground = null;
+        migratedBackground = null;
+        foregroundChanged = false;
+        backgroundChanged = false;
+
+        if (!TryMigrateRows(foregroundRows, true, out var foreground, out var changedForeground, out error) ||
+            !TryMigrateRows(backgroundRows, false, out var background, out var changedBackground, out error))
+        {
+            return false;
+        }
+
+        migratedForeground = foreground;
+        migratedBackground = background;
+        foregroundChanged = changedForeground;
+        backgroundChanged = changedBackground;
+        error = null;
+        return true;
+    }
+
+    private static bool TryMigrateRows(
         IEnumerable<CopilotNotificationRow> rows,
         bool isForeground,
-        out bool changed)
+        out CopilotNotificationRow[] migrated,
+        out bool changed,
+        out string error)
     {
+        migrated = null;
+        changed = false;
+        var tableName = isForeground ? "foreground" : "background";
+        if (rows == null)
+        {
+            error = $"The {tableName} notification settings are missing.";
+            return false;
+        }
+
         var originalRows = rows.ToArray();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var stateKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in originalRows)
+        {
+            if (!seen.Add(row.State))
+            {
+                error = $"Copilot state '{row.State}' appears more than once in the {tableName} notification settings.";
+                return false;
+            }
+
+            if (string.Equals(row.State, CopilotNotificationStateDefinitions.IdleKey, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!CopilotNotificationStateDefinitions.All.Any(definition => definition.Key == row.State))
+            {
+                error = $"Unrecognized Copilot state '{row.State}' in the {tableName} notification settings.";
+                return false;
+            }
+
+            stateKeys.Add(row.State);
+        }
+
+        var definitions = CopilotNotificationStateDefinitions.All;
+        var supportedVersion = CopilotNotificationStateDefinitions.SupportedSchemaVersions.Any(version =>
+        {
+            var expected = definitions.Where(definition => definition.IntroducedVersion <= version).ToArray();
+            return expected.Length == stateKeys.Count && expected.All(definition => stateKeys.Contains(definition.Key));
+        });
+        if (!supportedVersion)
+        {
+            error = $"The {tableName} notification settings do not match a supported complete set of Copilot states.";
+            return false;
+        }
+
         var migratedRows = originalRows
-            .Where(row => !string.Equals(row.State, "Idle", StringComparison.Ordinal))
+            .Where(row => !string.Equals(row.State, CopilotNotificationStateDefinitions.IdleKey, StringComparison.Ordinal))
             .ToList();
         changed = migratedRows.Count != originalRows.Length;
-
-        if (IsCompleteLegacyTable(migratedRows))
+        for (var i = 0; i < definitions.Count; i++)
         {
-            var userActionRow = new CopilotNotificationRow(
-                "Waiting for user action",
-                overlay: true,
-                flash: true,
-                toast: !isForeground);
-            var succeededIndex = migratedRows.FindIndex(row => row.State == "Succeeded");
-            if (succeededIndex >= 0)
+            var definition = definitions[i];
+            if (stateKeys.Contains(definition.Key))
             {
-                migratedRows.Insert(succeededIndex, userActionRow);
-            }
-            else
-            {
-                migratedRows.Add(userActionRow);
+                continue;
             }
 
+            var laterKeys = new HashSet<string>(definitions.Skip(i + 1).Select(item => item.Key), StringComparer.Ordinal);
+            var insertionIndex = migratedRows.FindIndex(row => laterKeys.Contains(row.State));
+            if (insertionIndex < 0)
+            {
+                insertionIndex = migratedRows.Count;
+            }
+
+            migratedRows.Insert(insertionIndex, definition.DefaultRow(isForeground));
             changed = true;
         }
 
-        return migratedRows.ToArray();
+        migrated = migratedRows.ToArray();
+        error = null;
+        return true;
     }
 
     public bool IsOverlayEnabled(CopilotActivity activity, bool isForeground)
@@ -104,101 +180,16 @@ internal sealed class CopilotNotificationSettings
         return index >= 0 && index < table.Length ? table[index] : default;
     }
 
-    private static bool TryReadTable(
-        IEnumerable<CopilotNotificationRow> rows,
-        string tableName,
-        out ChannelSettings[] table,
-        out string error)
+    private static ChannelSettings[] ReadTable(IEnumerable<CopilotNotificationRow> rows)
     {
-        table = new ChannelSettings[TableSize];
-        var seen = new bool[TableSize];
-        var count = 0;
-
+        var table = new ChannelSettings[TableSize];
         foreach (var row in rows)
         {
-            var activity = ParseState(row.State);
-            if (!activity.HasValue)
-            {
-                if (string.Equals(row.State, "Idle", StringComparison.Ordinal))
-                {
-                    // Idle is no longer configurable; ignore rows persisted by older versions.
-                    continue;
-                }
-
-                error = $"Unrecognized Copilot state '{row.State}' in the {tableName} notification settings.";
-                return false;
-            }
-
-            var index = (int)activity.Value;
-            if (seen[index])
-            {
-                error = $"Copilot state '{row.State}' appears more than once in the {tableName} notification settings.";
-                return false;
-            }
-
-            seen[index] = true;
-            table[index] = new ChannelSettings(row.Overlay, row.Flash, row.Toast);
-            count++;
+            var definition = CopilotNotificationStateDefinitions.All.First(item => item.Key == row.State);
+            table[(int)definition.Activity] = new ChannelSettings(row.Overlay, row.Flash, row.Toast);
         }
 
-        if (count == ConfigurableStateCount - 1 &&
-            !seen[(int)CopilotActivity.WaitingForAction])
-        {
-            // Versions before WaitingForAction persisted six rows; retain their choices
-            // and supply the new row's normal defaults.
-            var defaults = CreateDefault();
-            var defaultTable = string.Equals(tableName, "foreground", StringComparison.Ordinal)
-                ? defaults._foreground
-                : defaults._background;
-            var index = (int)CopilotActivity.WaitingForAction;
-            table[index] = defaultTable[index];
-            seen[index] = true;
-            count++;
-        }
-
-        if (count != ConfigurableStateCount)
-        {
-            error = $"Expected settings for {ConfigurableStateCount} Copilot states in the {tableName} notification settings, but received {count}.";
-            return false;
-        }
-
-        error = null;
-        return true;
-    }
-
-    private static CopilotActivity? ParseState(string state)
-        => state switch
-        {
-            "Working" => CopilotActivity.Busy,
-            "Waiting for an answer" => CopilotActivity.WaitingForAnswer,
-            "Waiting for permission" => CopilotActivity.WaitingForPermission,
-            "Waiting for user action" => CopilotActivity.WaitingForAction,
-            "Succeeded" => CopilotActivity.Succeeded,
-            "Cancelled" => CopilotActivity.Cancelled,
-            "Failed" => CopilotActivity.Failed,
-            _ => null,
-        };
-
-    private static bool IsCompleteLegacyTable(IReadOnlyCollection<CopilotNotificationRow> rows)
-    {
-        if (rows.Count != ConfigurableStateCount - 1)
-        {
-            return false;
-        }
-
-        var seen = new HashSet<CopilotActivity>();
-        foreach (var row in rows)
-        {
-            var activity = ParseState(row.State);
-            if (!activity.HasValue ||
-                activity == CopilotActivity.WaitingForAction ||
-                !seen.Add(activity.Value))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return table;
     }
 
     private static string Describe(ChannelSettings[] table)
@@ -214,20 +205,9 @@ internal sealed class CopilotNotificationSettings
 
     private static CopilotNotificationSettings CreateDefault()
     {
-        var foreground = new ChannelSettings[TableSize];
-        var background = new ChannelSettings[TableSize];
-        foreach (CopilotActivity activity in Enum.GetValues(typeof(CopilotActivity)))
-        {
-            var overlay = activity != CopilotActivity.Idle;
-            var waitingForUser = activity == CopilotActivity.WaitingForAnswer ||
-                                 activity == CopilotActivity.WaitingForPermission ||
-                                 activity == CopilotActivity.WaitingForAction;
-            var failed = activity == CopilotActivity.Failed;
-            foreground[(int)activity] = new ChannelSettings(overlay, waitingForUser, failed);
-            background[(int)activity] = new ChannelSettings(overlay, waitingForUser || failed, waitingForUser || failed);
-        }
-
-        return new CopilotNotificationSettings(foreground, background);
+        return new CopilotNotificationSettings(
+            ReadTable(CopilotNotificationStateDefinitions.DefaultRows(true)),
+            ReadTable(CopilotNotificationStateDefinitions.DefaultRows(false)));
     }
 
     private readonly struct ChannelSettings

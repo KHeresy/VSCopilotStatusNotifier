@@ -57,8 +57,7 @@ internal sealed class CopilotStateCoreEvent
         DateTimeOffset timestamp,
         bool isForeground = false,
         string sessionId = null,
-        string toolCallId = null,
-        string toolName = null,
+        CopilotToolCall tool = default,
         string requestId = null,
         string permissionKind = null,
         string result = null,
@@ -69,15 +68,13 @@ internal sealed class CopilotStateCoreEvent
         string parentId = null,
         string eventName = null,
         bool isEphemeral = false,
-        bool isUserActionWait = false,
         CopilotEventOrigin origin = CopilotEventOrigin.Live)
     {
         Kind = kind;
         Timestamp = timestamp;
         IsForeground = isForeground;
         SessionId = sessionId;
-        ToolCallId = toolCallId;
-        ToolName = toolName;
+        Tool = tool;
         RequestId = requestId;
         PermissionKind = permissionKind;
         Result = result;
@@ -88,7 +85,6 @@ internal sealed class CopilotStateCoreEvent
         ParentId = parentId;
         EventName = eventName;
         IsEphemeral = isEphemeral;
-        IsUserActionWait = isUserActionWait;
         Origin = origin;
     }
 
@@ -96,9 +92,7 @@ internal sealed class CopilotStateCoreEvent
     public DateTimeOffset Timestamp { get; }
     public bool IsForeground { get; }
     public string SessionId { get; }
-    public string ToolCallId { get; }
-    public string ToolName { get; }
-    public bool IsUserActionWait { get; }
+    public CopilotToolCall Tool { get; }
     public string RequestId { get; }
     public string PermissionKind { get; }
     public string Result { get; }

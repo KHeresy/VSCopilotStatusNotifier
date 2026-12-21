@@ -271,7 +271,33 @@ CopilotStatusNotifier/
 
 **P2（已完成）：** 新增 `CopilotStateCoreEvent`、`CopilotStateCoreTick`、`CopilotStateCoreTransition` 與 `ICopilotStateCore`，由 `CopilotStateCoreAdapter` 包住既有 `CopilotStateMachine`，不重寫正式狀態規則。Controller 透過 core boundary 處理 poll、event、Tick、snapshot、terminal acknowledgement 與 reset，並在 reducer 外依序發布 diagnostic／terminal outputs；通知仍由 P1 coordinator 執行，核心沒有通知或 VS SDK 依賴。`CopilotStateCoreParityTests` 以固定時鐘比對舊／新入口的 snapshot、ordered outputs、replay、quarantine、多 session、等待、timeout、reset 與 session reuse，並驗證 event metadata round-trip。完整 CLI 測試為 **119 passed、0 failed、0 skipped**，主 VSIX 建置成功；Visual Studio Experimental Instance 的實機驗收仍待完成。
 
-**P2 後續整合（已完成）：** 合併 `10-debugger_wait` 後，`CopilotStateCoreEvent` 與 adapter 補上 `IsUserActionWait` 雙向映射，避免正式 Controller 路徑遺失 `debugger_wait`／`WaitUI` metadata；新增 State Core WaitUI parity 回歸測試。目前完整 CLI 測試為 **135 passed、0 failed、0 skipped**，主 VSIX Release 完整重建成功且未出現 `VSTHRD010`；Visual Studio Experimental Instance 的實機驗收仍待完成。
+**P2 後續整合（已完成）：** 合併 `10-debugger_wait` 後，`CopilotStateCoreEvent` 與 adapter 曾補上 `IsUserActionWait` 雙向映射，避免正式 Controller 路徑遺失 `debugger_wait`／`WaitUI` metadata；新增 State Core WaitUI parity 回歸測試。合併當時完整 CLI 測試為 **135 passed、0 failed、0 skipped**，主 VSIX Release 完整重建成功且未出現 `VSTHRD010`；Visual Studio Experimental Instance 的實機驗收仍待完成。後續已將該欄位整合為下節的型別化工具資料。
+
+### P2 後續：同類事件與通知的擴充性（已實作，實機驗收待完成）
+
+**目的：** 預期未來會出現更多偵測事件，但不同事件可能表示相同的使用者需求。先依已驗證的語意分類，再重用現有等待生命週期、聚合狀態與通知政策；不因新增工具名稱或來源事件就自動新增使用者可見狀態、通知列或通知種類。本增量不改變現有七種可設定狀態及其 UX，也不引入通用規則引擎。
+
+**分類與邊界：**
+
+1. 來源 adapter／parser 依已驗證的來源格式，將事件轉換為有型別的核心語意；例如 `ask_question` 對應回答類工具，但工具開始本身不進入等待，須收到對應 `QuestionsAsked` 事件；精確工具名 `debugger_wait` 且 `waitMode=WaitUI` 才對應使用者操作類等待。未知工具或未驗證模式不得猜測成等待；工具參數、對話及原始 Output 不進入核心事件或持久化診斷。
+2. 同類事件若有相同的等待語意及呈現需求，應共用顯示狀態與通知設定；只有需要使用者分辨、獨立配置或不同優先序時，才新增可見狀態。相同呈現不代表不同事件可以共用解除條件：各等待仍須依 session、工具呼叫或請求的可靠識別碼獨立追蹤與解除。
+3. 工具呼叫識別碼、名稱與等待類型應作為不可變的型別化資料整體傳遞，避免新增欄位時在來源事件、State Core 與 adapter 的轉換或複製中遺失。來源無法可靠提供的語意保持未知，不假造歸屬或終態。
+4. 核心應從同一組 session 等待資訊判斷是否防止逾時，以及哪些等待已達顯示門檻；兩者不能等同。權限／計畫等待在確認前即防止逾時，但必須經過至少 1 秒且額外 4 次 `BeginPoll()` 才能顯示為 Waiting for permission，也不能遮蔽已可顯示的其他等待。
+5. 保留聚合順序 Waiting for permission > Waiting for an answer > Waiting for user action > Working；高優先等待解除後，仍存在的低優先等待應重新顯示。無 active session 時維持 Failed > Cancelled > Succeeded；終態 Toast 仍逐 session 發送，Overlay → Flash → Toast 的順序與通道錯誤隔離不變。
+
+**實作與已知限制：**
+
+- `CopilotToolCall` 與 `ToolWaitKind` 將識別碼、工具名稱及等待語意一起經事件複製和 State Core adapter 傳遞；各 session 分別追蹤工具、回答、使用者操作及權限等待。重複開始事件不重建等待或重設權限確認時鐘，完成事件只解除可識別的對應項目。
+- 工具與權限識別碼的索引可記錄多個 session；只有唯一 owner 時才以該識別碼歸屬，無其他可靠歸屬且結果模糊時沿用 quarantine。明確 session 或既有 envelope／root context 仍優先。非活動 session 的開始事件不寫入即時工具／請求索引；重播使用獨立的暫時索引，結束時清除，不污染即時索引。
+- `QuestionsAsked` 來源事件只有 session ID，沒有可靠工具 ID：目前以最後一個尚未等待的問題作最佳努力匹配，否則建立匿名等待，多候選時無法保證精確。未知 ID 的完成事件只有在唯一未完成候選為匿名問題時才 fallback。實際 Output 是否發出 `QuestionsAsked` 仍待確認。
+
+**通知設定與擴充：**
+
+- `CopilotNotificationStateDefinitions` 集中穩定英文鍵、資源名稱、順序、引入版本、前景／背景預設值及持續閃爍類型；設定 UI 靜態宣告與執行期共用常數，平台圖示和文案仍由平台層負責。
+- 遷移只接受已知完整版本：v1 六列或 v2 七列，另可包含一個相容用的舊 `Idle` 列。前景與背景兩表均驗證通過後才寫入；保留舊選擇及相對順序，僅新增缺少的新狀態預設並移除舊 `Idle`。重複、未知、缺漏或無效列會回報且不覆寫；重複遷移不再產生變更。
+- Visual Studio 設定 contribution 必須可在編譯期求值，無法直接動態列舉定義。新增狀態仍須加入共用定義、schema version、靜態 enum 與前／背景陣列、在地化資源及所有受支援舊版的遷移測試；僅增加執行期定義不會自動更新設定 UI。
+
+**自動驗證與待辦：** 已加入 Output 到 parser、State Core adapter、snapshot 的整合測試，以及多 session、重播、識別碼衝突、重疊等待、確認門檻、同類通知去重與設定遷移回歸測試。完整 CLI 測試為 **156 passed、0 failed、0 skipped**，Visual Studio 主專案建置及 Release VSIX 重建成功，未出現 `VSTHRD010`。Overlay、Flash、Toast、實際 `WaitUI`、真實 Output 與多視窗行為仍須在 Visual Studio Experimental Instance 個別驗收。
 
 ### Phase 3：正式化 Output Source adapter 與健康管理
 

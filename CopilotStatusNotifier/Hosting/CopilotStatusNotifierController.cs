@@ -214,14 +214,18 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     {
         var foregroundItems = _foregroundNotificationItems;
         var backgroundItems = _backgroundNotificationItems;
-        var foregroundRows = CopilotNotificationSettings.MigrateLegacyRows(
-            foregroundItems.Select(item => item.ToRow()),
-            isForeground: true,
-            out var foregroundChanged);
-        var backgroundRows = CopilotNotificationSettings.MigrateLegacyRows(
-            backgroundItems.Select(item => item.ToRow()),
-            isForeground: false,
-            out var backgroundChanged);
+        if (!CopilotNotificationSettings.TryMigrateTables(
+            foregroundItems.Select(item => item?.ToRow() ?? default),
+            backgroundItems.Select(item => item?.ToRow() ?? default),
+            out var foregroundRows,
+            out var backgroundRows,
+            out var foregroundChanged,
+            out var backgroundChanged,
+            out var error))
+        {
+            OnSettingsMigrationFailed(error);
+            return;
+        }
 
         if (!foregroundChanged && !backgroundChanged)
         {
@@ -347,8 +351,8 @@ internal sealed class CopilotStatusNotifierController : IDisposable
                 return;
             }
 
-            var foregroundRows = _foregroundNotificationItems.Select(item => item.ToRow());
-            var backgroundRows = _backgroundNotificationItems.Select(item => item.ToRow());
+            var foregroundRows = _foregroundNotificationItems.Select(item => item?.ToRow() ?? default);
+            var backgroundRows = _backgroundNotificationItems.Select(item => item?.ToRow() ?? default);
             if (!CopilotNotificationSettings.TryCreate(foregroundRows, backgroundRows, out settings, out var error))
             {
                 OnSettingsReadFailed("copilotStatus.notifications", error);

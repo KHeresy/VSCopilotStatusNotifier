@@ -34,9 +34,7 @@ internal sealed class TaskbarAttentionPolicy
             return Stop();
         }
 
-        if (activity == CopilotActivity.WaitingForAnswer ||
-            activity == CopilotActivity.WaitingForPermission ||
-            activity == CopilotActivity.WaitingForAction)
+        if (CopilotNotificationStateDefinitions.UsesContinuousFlash(activity))
         {
             if (_attentionActive && _continuous)
             {
