@@ -1,3 +1,5 @@
+using Microsoft.VisualStudio.Shell;
+
 namespace CopilotStatusNotifier;
 
 internal sealed class CopilotNotificationDispatcher : ICopilotNotificationDispatcher
@@ -19,16 +21,27 @@ internal sealed class CopilotNotificationDispatcher : ICopilotNotificationDispat
     public bool IsToastAvailable => _toast != null;
 
     public void SetOverlay(CopilotActivity activity)
-        => _overlay?.SetActivity(activity);
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        _overlay?.SetActivity(activity);
+    }
 
     public void SetFlash(CopilotActivity activity, bool enabled)
-        => _attention?.SetActivity(activity, enabled);
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        _attention?.SetActivity(activity, enabled);
+    }
 
     public void ShowToast(CopilotActivity activity, string visualStudioTitle)
-        => _toast?.Notify(activity, visualStudioTitle);
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        _toast?.Notify(activity, visualStudioTitle);
+    }
 
     public void Reset()
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
         try
         {
             _attention?.Reset();
@@ -41,6 +54,7 @@ internal sealed class CopilotNotificationDispatcher : ICopilotNotificationDispat
 
     public void Dispose()
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
         _attention?.Dispose();
         _toast?.Dispose();
         _overlay?.Dispose();

@@ -254,6 +254,13 @@ CopilotStatusNotifier/
 
 **P1（已完成）：** `CopilotNotificationPolicy` 產生包含 Overlay、Flash 與 Toast 決策的 `CopilotNotificationPlan`；`CopilotNotificationCoordinator` 依既有順序透過 `ICopilotNotificationDispatcher` 執行，並隔離各通道例外。正式 adapter 重用既有工作列與 Toast controllers，不重寫平台整合。Fake dispatcher 測試涵蓋設定矩陣、Toast 去重、通道順序與故障隔離、reset、終態設定及逐 session 一次性通知；完整 CLI 測試與主 VSIX 建置通過。Visual Studio Experimental Instance 的實際 Toast、Flash、Overlay ownership 與重疊 session 驗收仍待完成。
 
+**P1 後續審查修正（2026-12-21，已完成）：**
+
+1. **Toast 標題改為延遲取得。** `CopilotNotificationCoordinator` 新增 `Func<string>` 標題多載，只在 Toast 決策為 `Notify` 且 helper 可用時，於 Toast 通道的例外邊界內讀取標題。Controller 透過有 UI-thread guard 的 `GetVisualStudioTitle` 提供 Caption；Toast 停用、重複抑制或 helper 不可用時不讀取 DTE，Caption 失敗也不會中斷 Overlay／Flash。
+2. **Output 來源與訂閱者例外邊界已分離。** `CopilotOutputMonitor.Poll` 將 `EventsReceived` 移出來源 I/O 的 `try/catch`，訂閱者例外只記錄 event dispatch 錯誤，不再觸發 `SourceUnavailable`。Controller 也隔離單一事件的 transition 發布失敗，避免略過同批後續事件。
+
+新增 lazy title 設定／去重／helper 不可用／DTE 例外測試，以及直接執行正式 Output monitor 的訂閱者例外與同批多 session Toast 失敗整合測試。完整 CLI 測試為 **124 passed、0 failed、0 skipped**，主 VSIX Release 完整重建成功且未出現 `VSTHRD010`。兩項問題原本由程式呼叫鏈審查發現，尚未在 Visual Studio Experimental Instance 重現；實際 Toast、Flash、Overlay ownership 與重疊 session 驗收仍待完成。
+
 ### Phase 2：明確化 State Core 輸入與輸出
 
 - 定義標準化事件、Store snapshot、transition 和 `Tick` 邊界；將現有 parser/attribution 輸出轉接至此契約。

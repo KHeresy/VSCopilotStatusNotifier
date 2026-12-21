@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace CopilotStatusNotifier.Tests;
@@ -77,6 +78,100 @@ public sealed class CopilotNotificationCoordinatorTests
             new[] { "Overlay:Busy", "Flash:Busy:True", "Toast:Busy" },
             dispatcher.Calls);
         CollectionAssert.AreEqual(new[] { "Overlay", "Flash", "Toast" }, failedChannels);
+    }
+
+    [TestMethod]
+    public void SnapshotDispatch_LazyTitleSkipsDisabledDuplicateAndUnavailableToast()
+    {
+        var settings = CreateSettings(
+            _ => (false, false, false),
+            _ => (true, true, true));
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+        var titleReads = 0;
+        string ReadTitle()
+        {
+            titleReads++;
+            return "VS";
+        }
+
+        coordinator.DispatchSnapshot(CopilotActivity.Busy, false, settings, ReadTitle);
+        coordinator.DispatchSnapshot(CopilotActivity.Busy, false, settings, ReadTitle);
+        coordinator.DispatchSnapshot(CopilotActivity.Busy, true, settings, ReadTitle);
+
+        Assert.AreEqual(1, titleReads);
+        Assert.AreEqual(1, dispatcher.ToastActivities.Count);
+
+        var unavailableDispatcher = new FakeNotificationDispatcher { IsToastAvailable = false };
+        using var unavailableCoordinator = new CopilotNotificationCoordinator(unavailableDispatcher);
+        var plan = unavailableCoordinator.DispatchSnapshot(CopilotActivity.Busy, false, settings, ReadTitle);
+
+        Assert.AreEqual(CopilotToastDecision.Notify, plan.ToastDecision);
+        Assert.AreEqual(1, titleReads);
+        Assert.AreEqual(0, unavailableDispatcher.ToastActivities.Count);
+        CollectionAssert.AreEqual(
+            new[] { "Overlay:Busy", "Flash:Busy:True" },
+            unavailableDispatcher.Calls);
+    }
+
+    [TestMethod]
+    public void TerminalDispatch_LazyTitleSkipsDisabledAndUnavailableToast()
+    {
+        var titleReads = 0;
+        string ReadTitle()
+        {
+            titleReads++;
+            return "VS";
+        }
+
+        var disabledDispatcher = new FakeNotificationDispatcher();
+        using var disabledCoordinator = new CopilotNotificationCoordinator(disabledDispatcher);
+        var disabledSettings = CreateSettings(
+            _ => (true, true, false),
+            _ => (true, true, false));
+        var terminal = new CopilotTerminalEventArgs(CopilotTerminalOutcome.Succeeded, Session1, false);
+
+        Assert.AreEqual(
+            CopilotToastDecision.Disabled,
+            disabledCoordinator.DispatchTerminal(terminal, disabledSettings, ReadTitle));
+        Assert.AreEqual(0, titleReads);
+
+        var unavailableDispatcher = new FakeNotificationDispatcher { IsToastAvailable = false };
+        using var unavailableCoordinator = new CopilotNotificationCoordinator(unavailableDispatcher);
+        var enabledSettings = CreateSettings(_ => (true, true, true), _ => (true, true, true));
+
+        Assert.AreEqual(
+            CopilotToastDecision.Notify,
+            unavailableCoordinator.DispatchTerminal(terminal, enabledSettings, ReadTitle));
+        Assert.AreEqual(0, titleReads);
+        Assert.AreEqual(0, unavailableDispatcher.ToastActivities.Count);
+    }
+
+    [TestMethod]
+    public void ToastTitleFailures_AreIsolatedToToastChannel()
+    {
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+        var failures = new List<CopilotNotificationErrorEventArgs>();
+        coordinator.DispatchFailed += (_, e) => failures.Add(e);
+        var settings = CreateSettings(_ => (true, true, true), _ => (true, true, true));
+        string ReadTitle() => throw new COMException("DTE unavailable.");
+
+        var plan = coordinator.DispatchSnapshot(CopilotActivity.Busy, false, settings, ReadTitle);
+        var decision = coordinator.DispatchTerminal(
+            new CopilotTerminalEventArgs(CopilotTerminalOutcome.Succeeded, Session1, false),
+            settings,
+            ReadTitle);
+
+        Assert.AreEqual(CopilotToastDecision.Notify, plan.ToastDecision);
+        Assert.AreEqual(CopilotToastDecision.Notify, decision);
+        CollectionAssert.AreEqual(
+            new[] { "Overlay:Busy", "Flash:Busy:True" },
+            dispatcher.Calls);
+        Assert.AreEqual(0, dispatcher.ToastActivities.Count);
+        Assert.AreEqual(2, failures.Count);
+        Assert.IsTrue(failures.All(failure =>
+            failure.Channel == "Toast" && failure.Exception is COMException));
     }
 
     [TestMethod]

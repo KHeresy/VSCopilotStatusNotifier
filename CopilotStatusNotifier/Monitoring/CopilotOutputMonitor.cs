@@ -53,6 +53,7 @@ internal sealed class CopilotOutputMonitor
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
+        List<CopilotEvent> events = null;
         try
         {
             if (!TryEnsureAttached())
@@ -82,11 +83,7 @@ internal sealed class CopilotOutputMonitor
             var text = startPoint.GetText(endPoint);
             _nextOffset = readEnd;
 
-            var events = ParseText(text, _clock.Now);
-            if (events.Count > 0)
-            {
-                EventsReceived?.Invoke(this, new CopilotEventsReceivedEventArgs(events));
-            }
+            events = ParseText(text, _clock.Now);
         }
         catch (COMException ex)
         {
@@ -99,6 +96,21 @@ internal sealed class CopilotOutputMonitor
         catch (ArgumentException ex)
         {
             HandlePollError(ex);
+        }
+
+        if (events == null || events.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            EventsReceived?.Invoke(this, new CopilotEventsReceivedEventArgs(events));
+        }
+        catch (Exception ex)
+        {
+            // Subscriber failures are not Output source failures.
+            _log?.Error("Copilot Output event dispatch", ex);
         }
     }
 

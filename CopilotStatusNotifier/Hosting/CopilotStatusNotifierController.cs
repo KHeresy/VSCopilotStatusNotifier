@@ -410,7 +410,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             snapshot.Activity,
             isForegroundNow,
             _notificationSettings,
-            _dte.MainWindow.Caption);
+            GetVisualStudioTitle);
         if (notificationPlan.ToastDecision == CopilotToastDecision.Notify)
         {
             _log.NotificationDecision(
@@ -441,7 +441,15 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             _log.EventObserved(copilotEvent);
             var transition = _stateCore.Process(
                 CopilotStateCoreEventAdapter.FromCopilotEvent(copilotEvent, _foregroundForCompletion));
-            PublishTransition(transition);
+            try
+            {
+                PublishTransition(transition);
+            }
+            catch (Exception ex)
+            {
+                // A side-effect failure must not skip later events in this batch.
+                _log.Error("Copilot event transition", ex);
+            }
         }
     }
 
@@ -577,7 +585,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         var decision = _notificationCoordinator.DispatchTerminal(
             e,
             _notificationSettings,
-            _dte.MainWindow.Caption);
+            GetVisualStudioTitle);
         if (decision == CopilotToastDecision.Disabled)
         {
             _log.NotificationDecision(activity, e.IsForeground, "disabled by settings");
@@ -602,6 +610,12 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         _log.Diagnostic(e.Area, e.Message);
+    }
+
+    private string GetVisualStudioTitle()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        return _dte.MainWindow.Caption;
     }
 
     private bool IsVisualStudioForeground()

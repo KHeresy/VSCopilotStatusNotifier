@@ -1,0 +1,301 @@
+using System.Collections;
+using System.Runtime.InteropServices;
+using System.Text;
+using EnvDTE;
+using EnvDTE80;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace CopilotStatusNotifier.Tests;
+
+[TestClass]
+public sealed class CopilotOutputMonitorIntegrationTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+    private const string Session1 = "11111111-1111-1111-1111-111111111111";
+    private const string Session2 = "22222222-2222-2222-2222-222222222222";
+
+    [TestMethod]
+    public void Poll_EventSubscriberComException_DoesNotMarkSourceUnavailable()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var monitor = new CopilotOutputMonitor(source.Dte, log, new FakeCopilotClock(Now));
+        var observed = new List<CopilotEvent>();
+        var unavailableCount = 0;
+        var throwOnNextEvent = true;
+        monitor.SourceUnavailable += (_, _) => unavailableCount++;
+        monitor.EventsReceived += (_, e) =>
+        {
+            observed.AddRange(e.Events);
+            if (throwOnNextEvent)
+            {
+                throwOnNextEvent = false;
+                throw new COMException("Notification subscriber failed.");
+            }
+        };
+
+        monitor.Poll();
+        source.AppendLine(SendStart(Session1));
+        monitor.Poll();
+
+        Assert.IsTrue(monitor.IsAttached);
+        Assert.AreEqual(0, unavailableCount);
+        Assert.AreEqual(1, observed.Count);
+        Assert.AreEqual(CopilotEventKind.SendStarted, observed[0].Kind);
+        Assert.AreEqual(1, log.Errors.Count);
+        Assert.AreEqual("Copilot Output event dispatch", log.Errors[0].Area);
+        Assert.IsInstanceOfType(log.Errors[0].Exception, typeof(COMException));
+
+        source.AppendLine(SendComplete(Session1));
+        monitor.Poll();
+
+        Assert.IsTrue(monitor.IsAttached);
+        Assert.AreEqual(0, unavailableCount);
+        Assert.AreEqual(2, observed.Count);
+        Assert.AreEqual(CopilotEventKind.SendCompleted, observed[1].Kind);
+    }
+
+    [TestMethod]
+    public void Poll_ToastComException_DoesNotResetOtherSessionsInSameBatch()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var clock = new FakeCopilotClock(Now);
+        var monitor = new CopilotOutputMonitor(source.Dte, log, clock);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        var dispatcher = new ThrowingToastDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+        var settings = CreateSettings();
+        var dispatchFailures = new List<CopilotNotificationErrorEventArgs>();
+        var terminalSessionIds = new List<string>();
+        var unavailableCount = 0;
+        coordinator.DispatchFailed += (_, e) => dispatchFailures.Add(e);
+        monitor.SourceUnavailable += (_, _) =>
+        {
+            unavailableCount++;
+            core.Reset();
+        };
+        monitor.EventsReceived += (_, e) =>
+        {
+            foreach (var copilotEvent in e.Events)
+            {
+                var transition = core.Process(
+                    CopilotStateCoreEventAdapter.FromCopilotEvent(copilotEvent, isForeground: false));
+                foreach (var output in transition.Outputs)
+                {
+                    if (output.Kind == CopilotStateCoreOutputKind.TerminalReached)
+                    {
+                        terminalSessionIds.Add(output.Terminal.SessionId);
+                        coordinator.DispatchTerminal(output.Terminal, settings, () => "VS");
+                    }
+                }
+            }
+        };
+
+        core.BeginPoll();
+        monitor.Poll();
+        source.AppendLine(SendStart(Session1));
+        source.AppendLine(SendStart(Session2));
+        source.AppendLine(SendComplete(Session1));
+        source.AppendLine(SendComplete(Session2));
+        core.BeginPoll();
+        monitor.Poll();
+
+        Assert.IsTrue(monitor.IsAttached);
+        Assert.AreEqual(0, unavailableCount);
+        Assert.AreEqual(0, log.Errors.Count);
+        Assert.AreEqual(2, dispatchFailures.Count);
+        Assert.IsTrue(dispatchFailures.All(failure =>
+            failure.Channel == "Toast" && failure.Exception is COMException));
+        CollectionAssert.AreEqual(new[] { Session1, Session2 }, terminalSessionIds);
+        Assert.AreEqual(0, core.GetSnapshot(Now).ActiveSessionCount);
+        Assert.AreEqual(CopilotActivity.Succeeded, core.GetSnapshot(Now).Activity);
+    }
+
+    private static string SendStart(string sessionId)
+        => $"[CliBackend Information] Send start. session={sessionId}, promptChars=1, chatMode=(default), conversationMode=interactive, agentMode=Interactive.";
+
+    private static string SendComplete(string sessionId)
+        => $"[CliBackend Information] Send complete. session={sessionId}, elapsedMs=1.";
+
+    private static CopilotNotificationSettings CreateSettings()
+    {
+        var states = new[]
+        {
+            (CopilotActivity.Busy, "Working"),
+            (CopilotActivity.WaitingForAnswer, "Waiting for an answer"),
+            (CopilotActivity.WaitingForPermission, "Waiting for permission"),
+            (CopilotActivity.Succeeded, "Succeeded"),
+            (CopilotActivity.Cancelled, "Cancelled"),
+            (CopilotActivity.Failed, "Failed"),
+        };
+        var rows = states.Select(state => new CopilotNotificationRow(
+            state.Item2,
+            overlay: true,
+            flash: true,
+            toast: true)).ToList();
+        Assert.IsTrue(CopilotNotificationSettings.TryCreate(rows, rows, out var settings, out var error), error);
+        return settings;
+    }
+
+    private sealed class ThrowingToastDispatcher : ICopilotNotificationDispatcher
+    {
+        public bool IsToastAvailable => true;
+
+        public void SetOverlay(CopilotActivity activity)
+        {
+        }
+
+        public void SetFlash(CopilotActivity activity, bool enabled)
+        {
+        }
+
+        public void ShowToast(CopilotActivity activity, string visualStudioTitle)
+            => throw new COMException("Toast failed.");
+
+        public void Reset()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class FakeCopilotClock : ICopilotClock
+    {
+        public FakeCopilotClock(DateTimeOffset now)
+        {
+            Now = now;
+        }
+
+        public DateTimeOffset Now { get; set; }
+    }
+
+    private sealed class FakeCopilotOutputSource
+    {
+        private readonly FakeTextDocument _document = new();
+
+        public FakeCopilotOutputSource()
+        {
+            var pane = new FakeOutputWindowPane(CopilotOutputMonitor.CopilotPaneName, _document);
+            var panes = new FakeOutputWindowPanes(pane);
+            var outputWindow = new FakeOutputWindow(panes);
+            Dte = new FakeDte(new FakeToolWindows(outputWindow));
+        }
+
+        public DTE2 Dte { get; }
+
+        public void AppendLine(string line)
+            => _document.Append(line + "\r\n");
+    }
+
+    private sealed class FakeDte : DTE2
+    {
+        public FakeDte(ToolWindows toolWindows)
+        {
+            ToolWindows = toolWindows;
+        }
+
+        public ToolWindows ToolWindows { get; }
+    }
+
+    private sealed class FakeToolWindows : ToolWindows
+    {
+        public FakeToolWindows(OutputWindow outputWindow)
+        {
+            OutputWindow = outputWindow;
+        }
+
+        public OutputWindow OutputWindow { get; }
+    }
+
+    private sealed class FakeOutputWindow : OutputWindow
+    {
+        public FakeOutputWindow(OutputWindowPanes outputWindowPanes)
+        {
+            OutputWindowPanes = outputWindowPanes;
+        }
+
+        public OutputWindowPanes OutputWindowPanes { get; }
+    }
+
+    private sealed class FakeOutputWindowPanes : OutputWindowPanes
+    {
+        private readonly IReadOnlyList<OutputWindowPane> _panes;
+
+        public FakeOutputWindowPanes(params OutputWindowPane[] panes)
+        {
+            _panes = panes;
+        }
+
+        public IEnumerator GetEnumerator()
+            => _panes.GetEnumerator();
+    }
+
+    private sealed class FakeOutputWindowPane : OutputWindowPane
+    {
+        public FakeOutputWindowPane(string name, TextDocument textDocument)
+        {
+            Name = name;
+            TextDocument = textDocument;
+        }
+
+        public string Name { get; }
+        public TextDocument TextDocument { get; }
+    }
+
+    private sealed class FakeTextDocument : TextDocument
+    {
+        private readonly StringBuilder _text = new();
+
+        public TextPoint StartPoint => new FakeTextPoint(this, 0);
+        public TextPoint EndPoint => new FakeTextPoint(this, _text.Length);
+
+        public void Append(string text)
+            => _text.Append(text);
+
+        public string GetText(int startOffset, int endOffset)
+            => _text.ToString(startOffset, endOffset - startOffset);
+    }
+
+    private abstract class FakeTextPointBase : TextPoint
+    {
+        protected FakeTextPointBase(FakeTextDocument document, int offset)
+        {
+            Document = document;
+            AbsoluteCharOffset = offset;
+        }
+
+        protected FakeTextDocument Document { get; }
+        public int AbsoluteCharOffset { get; protected set; }
+
+        public EditPoint CreateEditPoint()
+            => new FakeEditPoint(Document, AbsoluteCharOffset);
+    }
+
+    private sealed class FakeTextPoint : FakeTextPointBase
+    {
+        public FakeTextPoint(FakeTextDocument document, int offset)
+            : base(document, offset)
+        {
+        }
+    }
+
+    private sealed class FakeEditPoint : FakeTextPointBase, EditPoint
+    {
+        public FakeEditPoint(FakeTextDocument document, int offset)
+            : base(document, offset)
+        {
+        }
+
+        public void MoveToAbsoluteOffset(int offset)
+            => AbsoluteCharOffset = offset;
+
+        public string GetText(TextPoint endPoint)
+        {
+            var fakeEndPoint = (FakeTextPointBase)endPoint;
+            return Document.GetText(AbsoluteCharOffset, fakeEndPoint.AbsoluteCharOffset);
+        }
+    }
+}

@@ -63,6 +63,13 @@ internal sealed class CopilotNotificationCoordinator : IDisposable
         bool isForeground,
         CopilotNotificationSettings settings,
         string visualStudioTitle)
+        => DispatchSnapshot(activity, isForeground, settings, () => visualStudioTitle);
+
+    public CopilotNotificationPlan DispatchSnapshot(
+        CopilotActivity activity,
+        bool isForeground,
+        CopilotNotificationSettings settings,
+        Func<string> visualStudioTitle)
     {
         var plan = _policy.CreatePlan(activity, isForeground, settings);
 
@@ -72,7 +79,7 @@ internal sealed class CopilotNotificationCoordinator : IDisposable
         Dispatch("Flash", () => _dispatcher.SetFlash(plan.Activity, plan.FlashEnabled));
         if (plan.ToastDecision == CopilotToastDecision.Notify)
         {
-            Dispatch("Toast", () => _dispatcher.ShowToast(plan.Activity, visualStudioTitle));
+            DispatchToast(plan.Activity, visualStudioTitle);
         }
 
         return plan;
@@ -82,6 +89,12 @@ internal sealed class CopilotNotificationCoordinator : IDisposable
         CopilotTerminalEventArgs terminal,
         CopilotNotificationSettings settings,
         string visualStudioTitle)
+        => DispatchTerminal(terminal, settings, () => visualStudioTitle);
+
+    public CopilotToastDecision DispatchTerminal(
+        CopilotTerminalEventArgs terminal,
+        CopilotNotificationSettings settings,
+        Func<string> visualStudioTitle)
     {
         if (terminal == null)
         {
@@ -97,7 +110,7 @@ internal sealed class CopilotNotificationCoordinator : IDisposable
         var decision = _policy.EvaluateTerminal(activity, terminal.IsForeground, settings);
         if (decision == CopilotToastDecision.Notify)
         {
-            Dispatch("Toast", () => _dispatcher.ShowToast(activity, visualStudioTitle));
+            DispatchToast(activity, visualStudioTitle);
         }
 
         return decision;
@@ -114,6 +127,17 @@ internal sealed class CopilotNotificationCoordinator : IDisposable
 
     public void Dispose()
         => _dispatcher.Dispose();
+
+    private void DispatchToast(CopilotActivity activity, Func<string> visualStudioTitle)
+    {
+        if (!_dispatcher.IsToastAvailable)
+        {
+            return;
+        }
+
+        // DTE title lookup belongs inside the Toast failure boundary.
+        Dispatch("Toast", () => _dispatcher.ShowToast(activity, visualStudioTitle()));
+    }
 
     private void Dispatch(string channel, Action action)
     {
