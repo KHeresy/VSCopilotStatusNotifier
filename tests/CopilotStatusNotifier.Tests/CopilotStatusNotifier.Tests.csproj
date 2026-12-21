@@ -20,6 +20,7 @@
 	<Compile Include="CopilotNotificationPolicyTests.cs" />
 	<Compile Include="CopilotOutputMonitorIntegrationTests.cs" />
 	<Compile Include="CopilotP0ContractTests.cs" />
+	<Compile Include="CopilotSourceCoordinatorTests.cs" />
 	<Compile Include="CopilotStateCoreParityTests.cs" />
 	<Compile Include="CopilotStateMachineTests.cs" />
 	<Compile Include="TaskbarAttentionPolicyTests.cs" />
@@ -34,6 +35,9 @@
 	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotEventPhaseTracker.cs" Link="CopilotEventPhaseTracker.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotHistoryImporter.cs" Link="CopilotHistoryImporter.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotOutputMonitor.cs" Link="CopilotOutputMonitor.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotOutputSourceAdapter.cs" Link="CopilotOutputSourceAdapter.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceContracts.cs" Link="CopilotSourceContracts.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceCoordinator.cs" Link="CopilotSourceCoordinator.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotNotificationCoordinator.cs" Link="CopilotNotificationCoordinator.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotStateMachine.cs" Link="CopilotStateMachine.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Shell\TaskbarAttentionPolicy.cs" Link="TaskbarAttentionPolicy.cs" />

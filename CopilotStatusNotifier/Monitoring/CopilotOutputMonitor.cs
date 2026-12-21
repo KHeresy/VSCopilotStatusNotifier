@@ -131,6 +131,8 @@ internal sealed class CopilotOutputMonitor
         _pane = null;
         _textDocument = null;
         _isAttached = false;
+        _availabilityKnown = false;
+        _isAvailable = false;
         ResetReader();
     }
 

@@ -17,9 +17,8 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private static readonly TimeSpan TerminalVisibleDuration = TimeSpan.FromSeconds(1);
 
     private readonly DTE2 _dte;
-    private readonly CopilotOutputMonitor _monitor;
+    private readonly CopilotSourceCoordinator _sourceCoordinator;
     private readonly ICopilotStateCore _stateCore;
-    private readonly CopilotSourceHealthTracker _sourceHealth = new();
     private readonly ICopilotClock _clock;
     private readonly CopilotStatusNotifierLog _log;
     private readonly DispatcherTimer _timer;
@@ -46,7 +45,9 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _stateCore = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: _clock), _clock);
         _notificationSettings = CopilotNotificationSettingsStore.Current;
         _log = new CopilotStatusNotifierLog(dte);
-        _monitor = new CopilotOutputMonitor(dte, _log, _clock);
+        var monitor = new CopilotOutputMonitor(dte, _log, _clock);
+        var sourceAdapter = new CopilotOutputSourceAdapter(monitor, _stateCore, _clock);
+        _sourceCoordinator = new CopilotSourceCoordinator(sourceAdapter);
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = PollInterval,
@@ -105,10 +106,8 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         ApplyNotificationSettings(CopilotNotificationSettingsStore.Current);
         _log.Started(_windowProvider.GetHandle());
 
-        _monitor.EventsReceived += OnEventsReceived;
-        _monitor.SourceAvailable += OnSourceAvailable;
-        _monitor.SourceReset += OnSourceReset;
-        _monitor.SourceUnavailable += OnSourceUnavailable;
+        _sourceCoordinator.TransitionReceived += OnSourceTransitionReceived;
+        _sourceCoordinator.StatusChanged += OnSourceStatusChanged;
         _timer.Tick += OnTimerTick;
         try
         {
@@ -119,6 +118,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             _log.SettingsReadFailed("Unified Settings subscription", ex.Message);
         }
 
+        _sourceCoordinator.Start();
         _timer.Start();
     }
 
@@ -134,18 +134,14 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _disposed = true;
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
-        _monitor.EventsReceived -= OnEventsReceived;
-        _monitor.SourceAvailable -= OnSourceAvailable;
-        _monitor.SourceReset -= OnSourceReset;
-        _monitor.SourceUnavailable -= OnSourceUnavailable;
+        _sourceCoordinator.TransitionReceived -= OnSourceTransitionReceived;
+        _sourceCoordinator.StatusChanged -= OnSourceStatusChanged;
         CopilotNotificationSettingsStore.Changed -= OnNotificationSettingsChanged;
         CopilotDebugSettingsStore.Changed -= OnDebugInformationChanged;
         _foregroundNotificationsSubscription?.Dispose();
         _backgroundNotificationsSubscription?.Dispose();
         _debugInformationSubscription?.Dispose();
-        _monitor.Reset();
-        _stateCore.Reset();
-        _stateCore.Dispose();
+        _sourceCoordinator.Dispose();
         if (_notificationCoordinator != null)
         {
             _notificationCoordinator.DispatchFailed -= OnNotificationDispatchFailed;
@@ -414,8 +410,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         var isForegroundNow = IsVisualStudioForeground();
         _foregroundForCompletion = _wasForeground && isForegroundNow;
 
-        _stateCore.BeginPoll();
-        _monitor.Poll();
+        _sourceCoordinator.Poll(_foregroundForCompletion);
         var tickTransition = _stateCore.Tick(new CopilotStateCoreTick(now, _foregroundForCompletion));
         PublishTransition(tickTransition);
 
@@ -459,57 +454,45 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _wasForeground = isForegroundNow;
     }
 
-    private void OnEventsReceived(object sender, CopilotEventsReceivedEventArgs e)
+    private void OnSourceTransitionReceived(object sender, CopilotSourceTransitionEventArgs e)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
-        foreach (var copilotEvent in e.Events)
+        _log.EventObserved(e.Event);
+        try
         {
-            _log.EventObserved(copilotEvent);
-            var transition = _stateCore.Process(
-                CopilotStateCoreEventAdapter.FromCopilotEvent(copilotEvent, _foregroundForCompletion));
-            try
-            {
-                PublishTransition(transition);
-            }
-            catch (Exception ex)
-            {
-                // A side-effect failure must not skip later events in this batch.
-                _log.Error("Copilot event transition", ex);
-            }
+            PublishTransition(e.Transition);
+        }
+        catch (Exception ex)
+        {
+            // A side-effect failure must not skip later events in this batch.
+            _log.Error("Copilot event transition", ex);
         }
     }
 
-    private void OnSourceAvailable(object sender, EventArgs e)
-    {
-        ThreadHelper.ThrowIfNotOnUIThread();
-        _sourceHealth.MarkAvailable(_clock.Now);
-        _log.SourceAvailable();
-    }
-
-    private void OnSourceReset(object sender, EventArgs e)
+    private void OnSourceStatusChanged(object sender, CopilotSourceStatusEventArgs e)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
-        _sourceHealth.MarkReset(_clock.Now);
-        ResetWorkState();
-        _log.SourceReset();
+        switch (e.Status)
+        {
+            case CopilotSourceStatus.Available:
+                _log.SourceAvailable();
+                break;
+            case CopilotSourceStatus.Reset:
+                ResetNotificationState();
+                _log.SourceReset();
+                break;
+            case CopilotSourceStatus.Unavailable:
+                ResetNotificationState();
+                _log.SourceUnavailable();
+                break;
+        }
     }
 
-    private void OnSourceUnavailable(object sender, EventArgs e)
+    private void ResetNotificationState()
     {
-        ThreadHelper.ThrowIfNotOnUIThread();
-
-        _sourceHealth.MarkUnavailable(_clock.Now);
-        ResetWorkState();
-        _log.SourceUnavailable();
-    }
-
-    private void ResetWorkState()
-    {
-        // Source health is tracked separately. Clearing the current projection is the
-        // compatibility behavior for a reset/unavailable source, not a terminal outcome.
-        _stateCore.Reset();
+        // The adapter has already cleared the projection without a terminal outcome.
         _notificationCoordinator?.Reset();
     }
 

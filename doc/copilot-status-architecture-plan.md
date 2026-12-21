@@ -1,6 +1,6 @@
 # Copilot 狀態架構重構計畫
 
-> **文件性質：規劃與漸進實作紀錄。** 目標架構仍在規劃中；P0 第一增量已完成通知決策、來源健康與觀察時鐘的邊界整理，P1 已完成純通知政策、協調器與可替換 dispatcher，P2 已完成 State Core 輸入／輸出邊界與舊／新入口 parity 測試，不代表所有階段均已完成，也不改變現行狀態判定或使用者可見行為。後續實作前仍應完成各階段驗收與 API 實機驗證。
+> **文件性質：規劃與漸進實作紀錄。** 目標架構仍在規劃中；P0 第一增量已完成通知決策、來源健康與觀察時鐘的邊界整理，P1 已完成純通知政策、協調器與可替換 dispatcher，P2 已完成 State Core 輸入／輸出邊界與舊／新入口 parity 測試，P3 已完成 Output Source adapter、Source Coordinator、generation 隔離與生命週期契約測試；Output 仍是唯一 Primary，Shadow 尚未接入替代來源。這些完成項不代表所有階段均已完成，也不改變現行狀態判定或使用者可見行為。後續實作前仍應完成各階段驗收與 API 實機驗證。
 >
 > 現行功能規格與狀態判定請參閱 [CopilotStatusNotifier.md](../CopilotStatusNotifier/CopilotStatusNotifier.md)；現行專案分層請參閱 [DEVELOPMENT_TW.md](DEVELOPMENT_TW.md)；替代監測 API 的調查及限制請參閱 [copilot-status-api.md](copilot-status-api.md)。
 
@@ -306,6 +306,8 @@ CopilotStatusNotifier/
 - 仍由 Output 作為唯一 Primary，避免遷移架構與切換來源同時發生。
 
 **完成條件：** Output adapter 可獨立測試；來源中斷不會偽造終態；套件卸載可解除所有來源資源。
+
+**實作與驗證：** `CopilotOutputSourceAdapter` 封裝 `CopilotOutputMonitor` 與 `ICopilotStateCore`，`CopilotSourceCoordinator` 負責 Start／Stop／Poll、Primary／Shadow 路由及 generation。Coordinator 在事件進入 State Core 前驗證 generation，舊 generation 與 Shadow 事件不會更新正式狀態；來源 status 也經同一路由。reset／unavailable 只清除 projection，不偽造終態；重連從目前 Output 尾端開始，避免 backlog 重播。卸載時解除 monitor 訂閱並釋放 State Core。目前 Shadow 僅提供隔離契約，尚未接入替代來源或差異比較。完整 CLI 測試為 **163 passed、0 failed、0 skipped**，包含重啟後重新發布 Available 且不重放舊事件的回歸測試；主專案及 Release VSIX 重建成功。
 
 ### Phase 4：新增替代來源的 Shadow 驗證
 

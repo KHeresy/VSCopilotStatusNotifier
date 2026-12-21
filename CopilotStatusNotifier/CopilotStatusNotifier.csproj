@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.VisualStudio.Sdk.Build">
   <PropertyGroup>
     <TargetFrameworks>vs18_12</TargetFrameworks>
-    <Version>0.2.3</Version>
-    <InformationalVersion>0.2.3</InformationalVersion>
+    <Version>0.3.0</Version>
+    <InformationalVersion>0.3.0</InformationalVersion>
     <ExtensionType>VSSDK+VisualStudio.Extensibility</ExtensionType>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -33,6 +33,9 @@
     <Compile Include="Notifications\CopilotNotificationStateDefinitions.cs" />
     <Compile Include="Hosting\CopilotObjectArraySettingsPrototype.cs" />
     <Compile Include="Monitoring\CopilotOutputMonitor.cs" />
+    <Compile Include="Monitoring\CopilotOutputSourceAdapter.cs" />
+    <Compile Include="Monitoring\CopilotSourceContracts.cs" />
+    <Compile Include="Monitoring\CopilotSourceCoordinator.cs" />
     <Compile Include="Monitoring\CopilotSourceHealth.cs" />
     <Compile Include="State\CopilotStateCore.cs" />
     <Compile Include="State\CopilotStateCoreAdapter.cs" />

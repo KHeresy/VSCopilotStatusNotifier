@@ -23,7 +23,7 @@
 
 ## 狀態判定條件
 
-狀態由 `CopilotStateMachine` 依 `CopilotEventParser` 解析出的已驗證事件維護。P2 以 `CopilotStateCoreAdapter` 將標準化事件、Tick、snapshot 與有序 transition outputs 接到此狀態機；Controller 在狀態處理外發布 diagnostic／terminal outputs，通知仍由通知協調器執行，核心不引入通知或 VS SDK 依賴。事件行必須從行首符合已知 envelope（`[CliBackend Information]`／`[CliBackend Error]`、可選的 `<< [id=…]`）或 `[Conversations Information]`；巢狀或工具輸出內容中的相同文字不會被當成事件。所有 `<< [id=… parent=…]` 行（包含未辨識的 envelope 事件）都會保留 `id`、`parent`、`ephemeral` 與事件名稱，供建立 session 事件鏈。
+狀態由 `CopilotStateMachine` 依 `CopilotEventParser` 解析出的已驗證事件維護。P2 以 `CopilotStateCoreAdapter` 將標準化事件、Tick、snapshot 與有序 transition outputs 接到此狀態機；P3 再由 `CopilotOutputSourceAdapter` 與 `CopilotSourceCoordinator` 封裝 Output 來源、健康管理及 generation 隔離，舊 generation 或 Shadow 事件不會進入正式 State Core。Controller 在狀態處理外發布 diagnostic／terminal outputs，通知仍由通知協調器執行，核心不引入通知或 VS SDK 依賴。事件行必須從行首符合已知 envelope（`[CliBackend Information]`／`[CliBackend Error]`、可選的 `<< [id=…]`）或 `[Conversations Information]`；巢狀或工具輸出內容中的相同文字不會被當成事件。所有 `<< [id=… parent=…]` 行（包含未辨識的 envelope 事件）都會保留 `id`、`parent`、`ephemeral` 與事件名稱，供建立 session 事件鏈。
 
 ### 事件歸屬
 
@@ -106,7 +106,7 @@ session 只在以下情況進入終態：
 - 過期保護：非等待中且距最後一次已辨識活動滿 10 分鐘（600 秒；send liveness timeout）→ 移除 session，不產生終態；可歸屬的模型／助理進度事件（模型呼叫、回合開始／結束、助理輸出增量）會刷新活動時間，避免工作持續輸出時仍因沒有完成事件而誤清 Working。另有 30 分鐘 stale 保護。
 - 等待中的 session（已過寬限期的權限／計畫等待、待回答提問，或使用者操作等待）不被上述 6 秒閒置、10 分鐘 liveness 或 30 分鐘過期清除。
 - 輪詢間隔 250 ms；權限／計畫寬限期 1 秒；錯誤與取消確認延遲各 2 秒；前景終態最短顯示 1 秒；send liveness 10 分鐘；stale 30 分鐘。
-- 來源重設或不可用時呼叫 `Reset()`，清除所有 session、索引、重播階段與關聯，不推定任何結果；這是相容性投影清理，來源健康不由七種工作狀態表示。
+- 來源重設或不可用時呼叫 `Reset()`，清除所有 session、索引、重播階段與關聯，不推定任何結果；這是相容性投影清理，來源健康不由七種工作狀態表示。Source Coordinator 會在狀態處理前隔離舊 generation；重連從目前 Output 尾端開始，不重放離線 backlog。
 - `BeginPoll()` 是權限／計畫等待確認的必要輪詢邊界，不能由單純時間 Tick 取代。Controller、Output monitor 與 State Machine 使用可注入的 `ICopilotClock` 取得觀察時間；Output 事件時間仍代表觀察時間，不是來源保證的發生時間。
 
 ## 實作與驗收計劃
@@ -147,4 +147,4 @@ COM 宣告必須使用 Windows SDK 的 `ITaskbarList3` IID `EA1AFB91-9E28-4B86-9
 - 工作列閃爍已完成程式整合與單元測試，尚未在實驗執行個體完成實機驗證。
 - `WaitingForAction` 的 parser、狀態生命週期、通知設定與閃爍已通過單元測試；青綠色滑鼠指標 Overlay、實際 `WaitUI` 流程與背景 Toast 尚未完成實驗執行個體驗證。
 - 多個 Visual Studio 視窗共用工作列群組時的 Overlay 歸屬尚未驗證。
-- 多 session 歸屬、重播隔離、rewind 重置、send liveness 與逐 session 終態通知已完成程式整合與單元測試（含 `multi-session.log` 的行為回歸案例）；P0 合約測試另涵蓋非終態 Toast、設定套用去重、來源健康與固定時鐘邊界。P1 已將通知政策與平台 dispatch 分離，並以 fake dispatcher 驗證設定、去重、通道順序、故障隔離與終態一次性。P2 已加入 State Core adapter 與舊／新入口 parity 測試，並補上 `IsUserActionWait` 的雙向 metadata 映射與 WaitUI 回歸案例；完整 CLI 測試為 **135 passed、0 failed、0 skipped**，主 VSIX Release 完整重建成功且未出現 `VSTHRD010`。權限拒絕、取消、失敗、背景完成、`ask_question` 回答後清除等待狀態及多個重疊 session 仍待實驗執行個體人工驗收；待辦清單見 [TODO.md](../TODO.md)。
+- 多 session 歸屬、重播隔離、rewind 重置、send liveness 與逐 session 終態通知已完成程式整合與單元測試（含 `multi-session.log` 的行為回歸案例）；P0 合約測試另涵蓋非終態 Toast、設定套用去重、來源健康與固定時鐘邊界。P1 已將通知政策與平台 dispatch 分離，並以 fake dispatcher 驗證設定、去重、通道順序、故障隔離與終態一次性。P2 已加入 State Core adapter 與舊／新入口 parity 測試，並補上 `IsUserActionWait` 的雙向 metadata 映射與 WaitUI 回歸案例。P3 已加入 Output Source adapter、Source Coordinator、generation 隔離、重連與卸載契約測試；完整 CLI 測試為 **163 passed、0 failed、0 skipped**，主 VSIX Release 完整重建成功且未出現 `VSTHRD010`。權限拒絕、取消、失敗、背景完成、`ask_question` 回答後清除等待狀態及多個重疊 session 仍待實驗執行個體人工驗收；待辦清單見 [TODO.md](../TODO.md)。

@@ -81,6 +81,8 @@ AttributionResolver ◄── EventIndex（eventId、parentId、toolCallId、req
 
 P2 新增明確的 State Core 邊界，包含 `CopilotStateCoreEvent`、`CopilotStateCoreTick`、`CopilotStateCoreTransition` 與 `ICopilotStateCore`。`CopilotStateCoreAdapter` 包住既有 `CopilotStateMachine`；Controller 從此邊界取得 snapshot 與有序的 diagnostic／terminal outputs，再在狀態縮減外發布這些輸出。通知 dispatch 仍由 P1 coordinator 負責，核心合約不依賴通知或 VS SDK。`CopilotStateCoreParityTests` 使用固定時鐘，比對舊／新入口在 replay、quarantine、等待、多 session 終態、timeout、reset 與 session reuse 的結果。
 
+P3 將 Output 來源封裝為 `CopilotOutputSourceAdapter`，由 `CopilotSourceCoordinator` 管理 Start／Stop／Poll、Primary／Shadow 路由與 generation。Coordinator 在事件進入 State Core 前驗證 generation；舊 generation 或 Shadow 事件不會更新正式狀態，來源 status 也經同一路由。reset／unavailable 清除 projection 但不產生終態，重連從目前 Output 尾端開始，避免 backlog 重播。Controller 只處理目前 Primary 的 transition／status，通知政策與派送仍在通知層；卸載時 adapter 解除 monitor 訂閱並釋放 State Core。目前 Shadow 僅提供隔離契約，尚未接入替代來源或差異比較。
+
 多 session 呈現使用單一聚合狀態，不在 session 之間輪播圖示：有 active session 時，工作列依 Waiting for permission > Waiting for an answer > Waiting for user action > Working 顯示；只有終態 session 時，依 Failed > Cancelled > Succeeded 顯示。終態系統通知則在每個 session 進入終態時獨立發出，避免聚合優先序遮蔽其他 session 的結果。
 
 ## 偵錯與診斷

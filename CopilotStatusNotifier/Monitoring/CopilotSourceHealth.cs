@@ -13,6 +13,13 @@ internal sealed class CopilotSourceHealthTracker
     public int ResetCount { get; private set; }
     public DateTimeOffset? LastObservedAt { get; private set; }
 
+    public void Reset()
+    {
+        Health = CopilotSourceHealth.Unknown;
+        ResetCount = 0;
+        LastObservedAt = null;
+    }
+
     public void MarkAvailable(DateTimeOffset observedAt)
     {
         Health = CopilotSourceHealth.Healthy;
