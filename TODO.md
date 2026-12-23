@@ -37,10 +37,10 @@
 - [ ] 評估使用 `WM_SETICON` 修改 Visual Studio 圖示
 - [ ] 加入聲音通知設定
   - 提供開啟或關閉 Copilot 狀態聲音通知的選項。
-- [ ] 在 Visual Studio instance 關閉時清除其未處理的系統通知，避免誤觸後開啟新的 Visual Studio。
-  - 為每次啟動的 instance 指定唯一通知群組，關閉時只清除該群組，不影響其他 instance；處理通知發送與清除的競態，以及既有未分組通知。
-  - 考慮當機或強制結束後的殘留通知：點擊時確認原 instance 是否仍存在，避免啟動新 instance，並評估後續清理方式。
-  - 在 Visual Studio Experimental Instance 驗證正常關閉、多 instance、通知發送期間關閉及異常結束後的行為。
+- [x] 在 Visual Studio instance 關閉時清除其未處理的系統通知，避免誤觸後開啟新的 Visual Studio。
+  - [x] 為每次啟動的 instance 指定唯一通知群組，關閉時只清除該群組，不影響其他 instance；處理通知發送與清除的競態，以及既有未分組通知。
+  - [x] 考慮當機或強制結束後的殘留通知：點擊時確認原 instance 是否仍存在，避免啟動新 instance，並評估後續清理方式。
+  - [x] 在 Visual Studio Experimental Instance 驗證正常關閉、多 instance、通知發送期間關閉及異常結束後的行為。
 - [ ] 在 Visual Studio Experimental Instance 驗證系統通知顯示、重複抑制、點選通知及擴充套件卸載清理。
 - [ ] 在 Visual Studio Experimental Instance 逐一驗證 WaitingForPermission、權限拒絕、取消、失敗與背景完成行為。
 - [ ] 在 Visual Studio Experimental Instance 驗證工作列閃爍：背景等待會閃爍、切回前景會停止、背景失敗只閃爍 3 次，以及來源重設／卸載會停止。

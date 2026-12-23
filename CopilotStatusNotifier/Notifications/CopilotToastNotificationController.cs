@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Threading;
 
@@ -8,11 +10,15 @@ namespace CopilotStatusNotifier;
 
 internal sealed class CopilotToastNotificationController : IDisposable
 {
+    private static readonly List<EventWaitHandle> RetainedClosedEvents = new();
     private readonly string _helperPath;
     private readonly string _visualStudioPath;
     private readonly Func<IntPtr> _visualStudioWindowProvider;
     private readonly CopilotStatusNotifierLog _log;
     private readonly JoinableTaskFactory _joinableTaskFactory;
+    private readonly string _notificationGroup;
+    private readonly long _processStartTimeTicks;
+    private EventWaitHandle _closedEvent;
     private bool _registrationMayExist;
     private bool _disposed;
 
@@ -28,6 +34,9 @@ internal sealed class CopilotToastNotificationController : IDisposable
         _visualStudioWindowProvider = visualStudioWindowProvider;
         _log = log;
         _joinableTaskFactory = joinableTaskFactory;
+        _notificationGroup = CopilotToastNotificationProtocol.CreateGroupId(GetCurrentProcessId());
+        _processStartTimeTicks = GetProcessStartTimeTicks();
+        _closedEvent = CreateClosedEvent(_notificationGroup);
     }
 
     public void Notify(CopilotActivity activity, string visualStudioTitle)
@@ -75,7 +84,9 @@ internal sealed class CopilotToastNotificationController : IDisposable
 
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(_helperPath, "--repair")
+            using var process = Process.Start(new ProcessStartInfo(
+                _helperPath,
+                CopilotToastNotificationProtocol.BuildRepairArguments())
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
@@ -110,6 +121,7 @@ internal sealed class CopilotToastNotificationController : IDisposable
         }
 
         _disposed = true;
+        SignalClosedEvent();
         if (!_registrationMayExist)
         {
             return;
@@ -117,7 +129,9 @@ internal sealed class CopilotToastNotificationController : IDisposable
 
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(_helperPath, "--unregister")
+            using var process = Process.Start(new ProcessStartInfo(
+                _helperPath,
+                CopilotToastNotificationProtocol.BuildClearArguments(_notificationGroup))
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
@@ -130,7 +144,7 @@ internal sealed class CopilotToastNotificationController : IDisposable
 
             if (!process.WaitForExit(5000))
             {
-                _log.NotificationCleanupFailed("The toast helper did not unregister within five seconds.");
+                _log.NotificationCleanupFailed("The toast helper did not clear the notification group within five seconds.");
                 return;
             }
 
@@ -155,10 +169,16 @@ internal sealed class CopilotToastNotificationController : IDisposable
 
     private void StartNotificationProcess(CopilotActivity activity, string visualStudioTitle)
     {
-        var visualStudioProcessId = Process.GetCurrentProcess().Id;
+        var visualStudioProcessId = GetCurrentProcessId();
         var visualStudioWindow = _visualStudioWindowProvider();
         _log.NotificationLaunch(activity, _helperPath, visualStudioProcessId, visualStudioWindow);
-        var arguments = $"--notify {activity} \"{_visualStudioPath}\" {visualStudioProcessId} {visualStudioWindow.ToInt64()}";
+        var arguments = CopilotToastNotificationProtocol.BuildNotifyArguments(
+            activity.ToString(),
+            _visualStudioPath,
+            visualStudioProcessId,
+            visualStudioWindow,
+            _notificationGroup,
+            _processStartTimeTicks);
         var startInfo = new ProcessStartInfo(_helperPath, arguments)
         {
             CreateNoWindow = true,
@@ -183,6 +203,10 @@ internal sealed class CopilotToastNotificationController : IDisposable
                 {
                     _log.NotificationShown(activity);
                 }
+                else if (exitCode == CopilotToastNotificationProtocol.SkippedExitCode)
+                {
+                    _log.NotificationUnavailable("The Visual Studio instance is closing.");
+                }
                 else
                 {
                     _log.NotificationFailed(activity, exitCode);
@@ -201,6 +225,69 @@ internal sealed class CopilotToastNotificationController : IDisposable
         {
             process.Dispose();
             throw;
+        }
+    }
+
+    private static int GetCurrentProcessId()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.Id;
+    }
+
+    private static long GetProcessStartTimeTicks()
+    {
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            return process.StartTime.ToUniversalTime().Ticks;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException || exception is Win32Exception || exception is NotSupportedException)
+        {
+            return 0;
+        }
+    }
+
+    private EventWaitHandle CreateClosedEvent(string group)
+    {
+        try
+        {
+            var closedEvent = new EventWaitHandle(
+                false,
+                EventResetMode.ManualReset,
+                CopilotToastNotificationProtocol.GetClosedEventName(group));
+            lock (RetainedClosedEvents)
+            {
+                RetainedClosedEvents.Add(closedEvent);
+            }
+
+            return closedEvent;
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException || exception is IOException || exception is ArgumentException)
+        {
+            _log.Error("Toast notification group initialization", exception);
+            return null;
+        }
+    }
+
+    private void SignalClosedEvent()
+    {
+        if (_closedEvent == null)
+        {
+            _closedEvent = CreateClosedEvent(_notificationGroup);
+        }
+
+        if (_closedEvent == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _closedEvent.Set();
+        }
+        catch (ObjectDisposedException exception)
+        {
+            _log.Error("Toast notification group closure", exception);
         }
     }
 }

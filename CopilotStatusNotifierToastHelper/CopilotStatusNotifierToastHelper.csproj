@@ -17,6 +17,7 @@
 
   <ItemGroup>
 	<Compile Include="Program.cs" />
+	<Compile Include="..\CopilotStatusNotifier\Notifications\CopilotToastNotificationProtocol.cs" Link="CopilotToastNotificationProtocol.cs" />
   </ItemGroup>
 
   <ItemGroup>

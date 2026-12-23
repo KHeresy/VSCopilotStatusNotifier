@@ -22,6 +22,7 @@
 	<Compile Include="CopilotP0ContractTests.cs" />
 	<Compile Include="CopilotSourceCoordinatorTests.cs" />
 	<Compile Include="CopilotStateCoreParityTests.cs" />
+	<Compile Include="CopilotToastNotificationProtocolTests.cs" />
 	<Compile Include="CopilotStateMachineTests.cs" />
 	<Compile Include="LogReplay\LogReplayHarness.cs" />
 	<Compile Include="LogReplay\LogReplayScenario.cs" />
@@ -52,5 +53,6 @@
 	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotStateCore.cs" Link="CopilotStateCore.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotStateCoreAdapter.cs" Link="CopilotStateCoreAdapter.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotToastCoordinator.cs" Link="CopilotToastCoordinator.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotToastNotificationProtocol.cs" Link="CopilotToastNotificationProtocol.cs" />
 </ItemGroup>
 </Project>

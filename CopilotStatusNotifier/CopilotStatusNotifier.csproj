@@ -45,6 +45,7 @@
     <Compile Include="Hosting\CopilotStatusNotifierPackage.cs" />
     <Compile Include="Notifications\CopilotToastCoordinator.cs" />
     <Compile Include="Notifications\CopilotToastNotificationController.cs" />
+    <Compile Include="Notifications\CopilotToastNotificationProtocol.cs" />
     <Compile Include="Shell\NativeMethods.cs" />
     <Compile Include="Shell\OverlayIconFactory.cs" />
     <Compile Include="Shell\TaskbarAttentionController.cs" />
