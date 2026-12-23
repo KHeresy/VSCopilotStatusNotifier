@@ -40,6 +40,7 @@ internal enum CopilotEventKind
     RestoreTruncated,
     ActivityObserved,
     Envelope,
+    SessionException,
 }
 
 internal enum CopilotEventPhase

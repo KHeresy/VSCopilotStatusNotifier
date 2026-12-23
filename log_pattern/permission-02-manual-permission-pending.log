@@ -1,0 +1,35 @@
+14:34:22:485	[CliBackend Information] Send start. session=fe228434-f74c-4114-98b7-845dbabf2301.
+14:34:26:968	[CliBackend Information] << [id=5ff7f791 parent=a497775c agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-be9598101396cba6 name=tool_search_tool args="..."
+14:34:26:968	[CliBackend Information] << [id=5f7d3c36 parent=432137c4 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-be9598101396cba6 success=True "..."
+14:34:29:019	[CliBackend Information] << [id=a4a56866 parent=c17efe1e agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-b9134cd46f4cd9a1 name=grep args="..."
+14:34:29:019	[CliBackend Information] << [id=5f09f7e8 parent=a4a56866 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-9ac135dac08cd62e name=mcp_DeepWiki_ask_wiki_question_c10164c091f7c683 args="..."
+14:34:29:019	[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=2e5f0574-a461-40a8-99d4-114b0d6f4c67 kind=custom-tool toolCallId=chatcmpl-tool-9ac135dac08cd62e title=...
+14:34:29:019	[CliBackend Information] << [id=1cd047c8 parent=1f0bc20c agent=-] PermissionRequested requestId=74672428-44e6-4e9e-b8e6-a501858a67da kind=read toolCallId=chatcmpl-tool-b9134cd46f4cd9a1 title=...
+14:34:29:019	[CliBackend Information] << [id=2db390dc parent=1cd047c8 agent=-] PermissionCompleted requestId=2e5f0574-a461-40a8-99d4-114b0d6f4c67 result=approved
+14:34:29:019	[CliBackend Information] << [id=5cf6f27a parent=2db390dc agent=-] PermissionCompleted requestId=74672428-44e6-4e9e-b8e6-a501858a67da result=approved
+14:34:29:019	[CliBackend Information] [confirmation] RESOLVED tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-9ac135dac08cd62e state=Accepted source=Auto -> Accepted
+14:34:29:076	[CliBackend Information] << [id=c2608fb6 parent=aabcc78f agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-b9134cd46f4cd9a1 success=True "..."
+14:34:42:839	[CliBackend Information] << [id=bf1e7a24 parent=b1ce46b6 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-9ac135dac08cd62e success=True "..."
+14:34:45:281	[CliBackend Information] << [id=3dc44355 parent=d3db1f68 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-90702c5b251914c8 name=mcp_DeepWiki_ask_wiki_question_c10164c091f7c683 args="..."
+14:34:45:281	[CliBackend Information] << [id=bdd3ed52 parent=3dc44355 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-9ea988fdc2a7bfce name=mcp_DeepWiki_read_wiki_structure_55fb61dcd475147e args="..."
+14:34:45:281	[CliBackend Information] << [id=a59f13cf parent=b4ad2311 agent=-] PermissionRequested requestId=58e758df-f71f-4079-88f9-b839c0d08777 kind=custom-tool toolCallId=chatcmpl-tool-90702c5b251914c8 title=...
+14:34:45:281	[CliBackend Information] << [id=39220b95 parent=a59f13cf agent=-] PermissionCompleted requestId=58e758df-f71f-4079-88f9-b839c0d08777 result=approved
+14:34:45:281	[CliBackend Information] << [id=fa12c970 parent=9b234093 agent=-] PermissionRequested requestId=d44d2162-79e7-4e9b-881e-a53134b7d906 kind=custom-tool toolCallId=chatcmpl-tool-9ea988fdc2a7bfce title=...
+14:34:45:281	[CliBackend Information] << [id=c290e75e parent=fa12c970 agent=-] PermissionCompleted requestId=d44d2162-79e7-4e9b-881e-a53134b7d906 result=approved
+14:34:45:281	[CliBackend Information] [confirmation] RESOLVED tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-90702c5b251914c8 state=Accepted source=Auto -> Accepted
+14:34:45:281	[CliBackend Information] [confirmation] RESOLVED tool=mcp_DeepWiki_read_wiki_structure brokerCallId=chatcmpl-tool-9ea988fdc2a7bfce state=Accepted source=Auto -> Accepted
+14:34:45:903	[CliBackend Information] << [id=2fe9150b parent=a65a3f20 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-9ea988fdc2a7bfce success=True "..."
+14:35:00:277	[CliBackend Information] << [id=2bee1a74 parent=cecb7287 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-90702c5b251914c8 success=True "..."
+14:35:02:780	[CliBackend Information] << [id=d0ae73bb parent=42bad02b agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-981a6460c7090fd8 name=mcp_DeepWiki_ask_wiki_question_c10164c091f7c683 args="..."
+14:35:02:780	[CliBackend Information] << [id=7458d4a7 parent=954a611c agent=-] PermissionRequested requestId=7b82001d-0a19-4731-8dcd-187b16aedae4 kind=custom-tool toolCallId=chatcmpl-tool-981a6460c7090fd8 title=...
+14:35:02:780	[CliBackend Information] << [id=f60c319b parent=7458d4a7 agent=-] PermissionCompleted requestId=7b82001d-0a19-4731-8dcd-187b16aedae4 result=approved
+14:35:02:780	[CliBackend Information] [confirmation] RESOLVED tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-981a6460c7090fd8 state=Accepted source=Auto -> Accepted
+14:35:19:864	[CliBackend Information] << [id=ca84542a parent=346e19cb agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-981a6460c7090fd8 success=True "..."
+14:35:23:198	[CliBackend Information] << [id=085e2652 parent=61dc21d6 agent=- ephemeral] AssistantIdleEvent (type=assistant.idle)
+14:35:23:198	[CliBackend Information] << [id=d46662a6 parent=61dc21d6 agent=- ephemeral] SessionIdle
+14:35:23:198	[CliBackend Information] Send complete. session=fe228434-f74c-4114-98b7-845dbabf2301.
+14:35:47:757	[CliBackend Information] Send start. session=fe228434-f74c-4114-98b7-845dbabf2301.
+14:35:49:011	[CliBackend Information] << [id=01f57462 parent=42760a25 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-b1612fa0b02749e2 name=mcp_DeepWiki_ask_wiki_question_c10164c091f7c683 args="..."
+14:35:49:076	[CliBackend Information] << [id=3f90bc26 parent=15143ff6 agent=-] PermissionRequested requestId=63b9bf32-9f36-4f9f-9eee-6ba6743c1fd2 kind=custom-tool toolCallId=chatcmpl-tool-b1612fa0b02749e2 title=...
+14:35:49:076	[CliBackend Information] << [id=ac52623f parent=3f90bc26 agent=-] PermissionCompleted requestId=63b9bf32-9f36-4f9f-9eee-6ba6743c1fd2 result=approved
+14:35:49:076	[CliBackend Information] [broker-confirm] SURFACING entry requestId=0be78c5dbfd54d06b86085b5a5771656 tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-b1612fa0b02749e2.

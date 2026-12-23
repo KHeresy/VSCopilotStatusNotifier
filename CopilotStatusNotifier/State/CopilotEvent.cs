@@ -123,8 +123,28 @@ internal sealed class CopilotEvent
             permissionKind: permissionKind,
             tool: new CopilotToolCall(toolCallId));
 
-    public static CopilotEvent ForPermissionComplete(DateTimeOffset timestamp, string requestId, string result)
-        => new(CopilotEventKind.PermissionCompleted, timestamp, requestId: requestId, result: result);
+    public static CopilotEvent ForPermissionSurfaced(
+        DateTimeOffset timestamp,
+        string brokerCallId,
+        string toolName)
+        => new(
+            CopilotEventKind.PermissionRequested,
+            timestamp,
+            requestId: brokerCallId,
+            permissionKind: toolName,
+            tool: new CopilotToolCall(brokerCallId));
+
+    public static CopilotEvent ForPermissionComplete(
+        DateTimeOffset timestamp,
+        string requestId,
+        string result,
+        string toolCallId = null)
+        => new(
+            CopilotEventKind.PermissionCompleted,
+            timestamp,
+            requestId: requestId,
+            result: result,
+            tool: new CopilotToolCall(toolCallId));
 
     public static CopilotEvent ForReplayStarted(DateTimeOffset timestamp, int count)
         => new(CopilotEventKind.ReplayStarted, timestamp, count: count);

@@ -1,0 +1,6 @@
+15:00:34:619	[CliBackend Information] Send start. session=0861bd8a-853e-46b7-a9ae-6c7cf0094b89.
+15:00:34:746	[CliBackend Information] [reload] agent selection changed (debugger -> ask); replacing SDK session 0861bd8a-853e-46b7-a9ae-6c7cf0094b89.
+15:00:34:808	[CliBackend Information] [session-open] session=0861bd8a-853e-46b7-a9ae-6c7cf0094b89 resuming CLI session agent='ask' hooksConfigured=True.
+15:00:34:812	[CliBackend Information] [restore] resuming existing session 0861bd8a-853e-46b7-a9ae-6c7cf0094b89.
+15:00:34:933	[CliBackend Information] [restore] silent resume of session 0861bd8a-853e-46b7-a9ae-6c7cf0094b89; not replaying history.
+15:00:37:126	[CliBackend Information] Aborting session 0861bd8a-853e-46b7-a9ae-6c7cf0094b89. Send cancellation observed.

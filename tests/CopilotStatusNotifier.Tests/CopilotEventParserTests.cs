@@ -314,6 +314,45 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
+    public void ParseLine_BrokerConfirmSurfacing_ExtractsBrokerCallIdAndTool()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] [broker-confirm] SURFACING entry requestId=702096996a3043178c4b11b9c85d7bc8 tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-a7a4bad60b7b84ae.",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionRequested, result.Kind);
+        Assert.AreEqual("chatcmpl-tool-a7a4bad60b7b84ae", result.RequestId);
+        Assert.AreEqual("chatcmpl-tool-a7a4bad60b7b84ae", result.ToolCallId);
+        Assert.AreEqual("mcp_DeepWiki_ask_wiki_question", result.PermissionKind);
+    }
+
+    [TestMethod]
+    public void ParseLine_ConfirmationResolved_ExtractsBrokerCallIdAndResult()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] [confirmation] RESOLVED tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-a7a4bad60b7b84ae state=Accepted source=LocalUser -> Accepted",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionCompleted, result.Kind);
+        Assert.AreEqual("chatcmpl-tool-a7a4bad60b7b84ae", result.RequestId);
+        Assert.AreEqual("chatcmpl-tool-a7a4bad60b7b84ae", result.ToolCallId);
+        Assert.AreEqual("Accepted", result.Result);
+    }
+
+    [TestMethod]
+    public void ParseLine_SdkSessionException_IsRecognized()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Warning] SDK session exception: System.IO.IOException: Communication error with Copilot CLI: Request session.commands.invoke failed with message: host-rethrow: 404 Not Found",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.SessionException, result.Kind);
+    }
+
+    [TestMethod]
     public void ParseLine_ExitPlanModeEvents_AreRecognized()
     {
         var requested = _parser.ParseLine(

@@ -1,0 +1,39 @@
+14:43:29:983	[CliBackend Information] [reload] provider configuration changed; replacing SDK session 30b2cc11-b278-42c4-885a-3465aa26d503.
+14:43:29:983	[CliBackend Information] [session-open] session=30b2cc11-b278-42c4-885a-3465aa26d503 resuming CLI session agent='(default)' hooksConfigured=True.
+14:43:29:983	[CliBackend Information] [restore] resuming existing session 30b2cc11-b278-42c4-885a-3465aa26d503.
+14:43:30:214	[CliBackend Information] [restore] silent resume of session 30b2cc11-b278-42c4-885a-3465aa26d503; not replaying history.
+14:43:30:288	[CliBackend Information] Send start. session=30b2cc11-b278-42c4-885a-3465aa26d503.
+14:43:34:592	[CliBackend Information] << [id=6b3502d7 parent=264a075b agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-8b8c41bb0cfc7b29 name=powershell args="..."
+14:43:34:592	[CliBackend Information] << [id=f092430c parent=6b3502d7 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-835669f54777c98b name=view args="..."
+14:43:34:592	[CliBackend Information] << [id=815a2474 parent=f092430c agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-96e96b6b8260f39e name=view args="..."
+14:43:34:592	[CliBackend Information] << [id=3f2c5817 parent=815a2474 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-bd38254273d53545 name=view args="..."
+14:43:34:593	[CliBackend Information] << [id=e0dc7e66 parent=a4e3bba4 agent=-] PermissionRequested requestId=71fe56ed-7e41-4d1e-9279-f8c89829ae48 kind=read toolCallId=chatcmpl-tool-835669f54777c98b title=...
+14:43:34:593	[CliBackend Information] << [id=3fbe8e8f parent=e0dc7e66 agent=-] PermissionRequested requestId=4c568e8b-da54-4f4d-8ef0-1f5ef3899412 kind=read toolCallId=chatcmpl-tool-96e96b6b8260f39e title=...
+14:43:34:593	[CliBackend Information] << [id=ab4b4fb2 parent=3fbe8e8f agent=-] PermissionRequested requestId=e30a016d-7206-4be6-ba7e-b588da9f6205 kind=read toolCallId=chatcmpl-tool-bd38254273d53545 title=...
+14:43:34:642	[CliBackend Information] << [id=ebb4c828 parent=ab4b4fb2 agent=-] PermissionRequested requestId=ee5c0c73-8340-4b7a-b696-e123143ab9df kind=shell toolCallId=chatcmpl-tool-8b8c41bb0cfc7b29 title=...
+14:43:34:642	[CliBackend Information] << [id=65d6f8b4 parent=ebb4c828 agent=-] PermissionCompleted requestId=4c568e8b-da54-4f4d-8ef0-1f5ef3899412 result=approved
+14:43:34:642	[CliBackend Information] << [id=e0c83df0 parent=65d6f8b4 agent=-] PermissionCompleted requestId=e30a016d-7206-4be6-ba7e-b588da9f6205 result=approved
+14:43:34:642	[CliBackend Information] << [id=85e2d90a parent=e0c83df0 agent=-] PermissionCompleted requestId=71fe56ed-7e41-4d1e-9279-f8c89829ae48 result=approved
+14:43:34:642	[CliBackend Information] << [id=108488ee parent=b21bf2f8 agent=-] PermissionCompleted requestId=ee5c0c73-8340-4b7a-b696-e123143ab9df result=denied-interactively-by-user
+14:43:34:642	[CliBackend Information] << [id=17a0fdc1 parent=071ceb27 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-96e96b6b8260f39e success=True "..."
+14:43:34:642	[CliBackend Information] << [id=c78c592f parent=af4397c9 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-bd38254273d53545 success=True "..."
+14:43:34:642	[CliBackend Information] << [id=495c8513 parent=4f0c27e5 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-835669f54777c98b success=True "..."
+14:43:34:642	[CliBackend Information] << [id=caea80b2 parent=495c8513 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-8b8c41bb0cfc7b29 success=False "..."
+14:43:35:996	[CliBackend Information] << [id=a3d86c03 parent=86d42d72 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-a27131058d31e407 name=view args="..."
+14:43:35:996	[CliBackend Information] << [id=abab11c2 parent=a3d86c03 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-8417ca7c6be6c0b3 name=view args="..."
+14:43:35:996	[CliBackend Information] << [id=d9683d30 parent=d9c98199 agent=-] PermissionRequested requestId=cce4cb4b-f98a-4dba-a93f-785d536082d5 kind=read toolCallId=chatcmpl-tool-a27131058d31e407 title=...
+14:43:35:996	[CliBackend Information] << [id=ad7e7952 parent=d9683d30 agent=-] PermissionRequested requestId=037adab7-ec86-49f4-90d6-35f9303f6cb5 kind=read toolCallId=chatcmpl-tool-8417ca7c6be6c0b3 title=...
+14:43:35:996	[CliBackend Information] << [id=27d80860 parent=ad7e7952 agent=-] PermissionCompleted requestId=cce4cb4b-f98a-4dba-a93f-785d536082d5 result=approved
+14:43:35:996	[CliBackend Information] << [id=d2124307 parent=27d80860 agent=-] PermissionCompleted requestId=037adab7-ec86-49f4-90d6-35f9303f6cb5 result=approved
+14:43:35:997	[CliBackend Information] << [id=46b8b562 parent=afd8b614 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-a27131058d31e407 success=True "..."
+14:43:35:997	[CliBackend Information] << [id=e17bbd41 parent=3933797d agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-8417ca7c6be6c0b3 success=True "..."
+14:44:04:702	[CliBackend Information] << [id=bac2076a parent=cd0c8346 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-90bb1dd960e9f5d6 name=view args="..."
+14:44:04:702	[CliBackend Information] << [id=30644cf4 parent=bac2076a agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-bb93a5e3b77784a3 name=view args="..."
+14:44:04:702	[CliBackend Information] << [id=9ab18c94 parent=f6cd7acc agent=-] PermissionRequested requestId=b9ea5817-bf70-4d00-9384-d2b063a1c350 kind=read toolCallId=chatcmpl-tool-90bb1dd960e9f5d6 title=...
+14:44:04:702	[CliBackend Information] << [id=839efd51 parent=9ab18c94 agent=-] PermissionRequested requestId=1bf51a9e-b179-4aa5-ac9e-a1710616da35 kind=read toolCallId=chatcmpl-tool-bb93a5e3b77784a3 title=...
+14:44:04:702	[CliBackend Information] << [id=232f5d1e parent=839efd51 agent=-] PermissionCompleted requestId=b9ea5817-bf70-4d00-9384-d2b063a1c350 result=approved
+14:44:04:702	[CliBackend Information] << [id=dc92ba53 parent=232f5d1e agent=-] PermissionCompleted requestId=1bf51a9e-b179-4aa5-ac9e-a1710616da35 result=approved
+14:44:04:702	[CliBackend Information] << [id=c1b25c01 parent=46126c15 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-90bb1dd960e9f5d6 success=True "..."
+14:44:04:703	[CliBackend Information] << [id=314792e4 parent=513823c9 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-bb93a5e3b77784a3 success=True "..."
+14:44:06:888	[CliBackend Information] << [id=d8b7e022 parent=553449d8 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-8a18fdd521b49d8b name=ask_question args="..."
+14:44:06:890	[CliBackend Information] << [id=9f393f2a parent=f4939e9b agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-8a18fdd521b49d8b success=False "..."

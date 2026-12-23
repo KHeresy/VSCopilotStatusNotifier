@@ -95,6 +95,14 @@ internal sealed class CopilotEventParser
         @"^\[CliBackend Information\] << \[[^\]]*\] PermissionCompleted requestId=(\S+) result=(\S+)",
         Options);
 
+    private static readonly Regex BrokerConfirmSurfacingRegex = new(
+        @"^\[CliBackend Information\] \[broker-confirm\] SURFACING entry requestId=(\S+) tool=(\S+) brokerCallId=(\S+?)\.?$",
+        Options);
+
+    private static readonly Regex ConfirmationResolvedRegex = new(
+        @"^\[CliBackend Information\] \[confirmation\] RESOLVED tool=(\S+) brokerCallId=(\S+) state=(\S+) source=(\S+) -> (\S+)",
+        Options);
+
     private static readonly Regex ExitPlanModeRequestedRegex = new(
         @"^\[CliBackend Information\] << \[[^\]]*\] ExitPlanModeRequestedEvent\b",
         Options);
@@ -125,6 +133,10 @@ internal sealed class CopilotEventParser
 
     private static readonly Regex SessionErrorRegex = new(
         @"^\[CliBackend (?:Information|Error)\] (?:<< \[[^\]]*\] )?(?:SDK )?SessionError(?:Event)?\b",
+        Options);
+
+    private static readonly Regex SdkSessionExceptionRegex = new(
+        @"^\[CliBackend Warning\] SDK session exception:",
         Options);
 
     private static readonly Regex SessionIdleRegex = new(
@@ -315,6 +327,23 @@ internal sealed class CopilotEventParser
             return Enrich(CopilotEvent.ForPermissionComplete(timestamp, match.Groups[1].Value, match.Groups[2].Value));
         }
 
+        if ((match = BrokerConfirmSurfacingRegex.Match(line)).Success)
+        {
+            return Enrich(CopilotEvent.ForPermissionSurfaced(
+                timestamp,
+                match.Groups[3].Value,
+                match.Groups[2].Value));
+        }
+
+        if ((match = ConfirmationResolvedRegex.Match(line)).Success)
+        {
+            return Enrich(CopilotEvent.ForPermissionComplete(
+                timestamp,
+                match.Groups[2].Value,
+                match.Groups[5].Value,
+                match.Groups[2].Value));
+        }
+
         if (ExitPlanModeRequestedRegex.IsMatch(line))
         {
             return Enrich(CopilotEvent.Simple(CopilotEventKind.ExitPlanModeRequested, timestamp));
@@ -343,6 +372,11 @@ internal sealed class CopilotEventParser
         if (SessionErrorRegex.IsMatch(line))
         {
             return Enrich(CopilotEvent.Simple(CopilotEventKind.SessionError, timestamp));
+        }
+
+        if (SdkSessionExceptionRegex.IsMatch(line))
+        {
+            return Enrich(CopilotEvent.Simple(CopilotEventKind.SessionException, timestamp));
         }
 
         if (SessionIdleRegex.IsMatch(line))

@@ -23,7 +23,12 @@
 	<Compile Include="CopilotSourceCoordinatorTests.cs" />
 	<Compile Include="CopilotStateCoreParityTests.cs" />
 	<Compile Include="CopilotStateMachineTests.cs" />
+	<Compile Include="LogReplay\LogReplayHarness.cs" />
+	<Compile Include="LogReplay\LogReplayScenario.cs" />
+	<Compile Include="LogReplay\LogReplayScenarioTests.cs" />
 	<Compile Include="TaskbarAttentionPolicyTests.cs" />
+	<Compile Include="TestDoubles\FakeCopilotClock.cs" />
+	<Compile Include="TestDoubles\FakeCopilotOutputSource.cs" />
 	<Compile Include="VisualStudioSdkStubs.cs" />
   </ItemGroup>
 

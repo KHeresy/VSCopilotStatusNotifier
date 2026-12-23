@@ -261,6 +261,9 @@ internal sealed class CopilotStateMachine
             case CopilotEventKind.SendFailed:
                 HandleSendFailed(resolvedEvent, isForeground);
                 break;
+            case CopilotEventKind.SessionException:
+                HandleSessionException(resolvedEvent, isForeground);
+                break;
             case CopilotEventKind.SessionAborted:
                 HandleSessionAborted(resolvedEvent, isForeground);
                 break;
@@ -551,6 +554,16 @@ internal sealed class CopilotStateMachine
     }
 
     private void HandleSendFailed(CopilotEvent copilotEvent, bool isForeground)
+    {
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
+        {
+            return;
+        }
+
+        FinalizeSession(session, CopilotTerminalOutcome.Failed, isForeground, copilotEvent.Timestamp);
+    }
+
+    private void HandleSessionException(CopilotEvent copilotEvent, bool isForeground)
     {
         if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
         {

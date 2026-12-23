@@ -410,6 +410,59 @@ public sealed class CopilotStateMachineTests
     }
 
     [TestMethod]
+    public void SurfacedPermission_ShowsWaitingAfterGraceAndClearsOnResolved()
+    {
+        var machine = new CopilotStateMachine();
+        machine.BeginPoll();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionSurfaced(Now.AddSeconds(1), "broker_call_1", "mcp_DeepWiki_ask_wiki_question"),
+            true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(Now.AddSeconds(3), "broker_call_1", "Accepted", "broker_call_1"),
+            true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+    }
+
+    [TestMethod]
+    public void AutoResolvedPermissionWithoutSurfacing_DoesNotShowWaiting()
+    {
+        var machine = new CopilotStateMachine();
+        machine.BeginPoll();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(Now.AddSeconds(1), "broker_call_1", "Accepted", "broker_call_1"),
+            true);
+        for (var i = 0; i < 4; i++) machine.BeginPoll();
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+    }
+
+    [TestMethod]
+    public void SessionException_FailsActiveSessionImmediately()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), false);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionException, Now.AddSeconds(1)), false);
+        var snapshot = machine.GetSnapshot(Now.AddSeconds(1));
+
+        Assert.AreEqual(CopilotActivity.Failed, snapshot.Activity);
+        Assert.IsTrue(snapshot.HasUnacknowledgedTerminal);
+    }
+
+    [TestMethod]
     public void ExitPlanMode_ShowsWaitingAfterGraceAndClearsOnCompleted()
     {
         var machine = new CopilotStateMachine();

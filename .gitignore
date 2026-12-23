@@ -3,3 +3,4 @@
 /*.log
 bin/
 obj/
+/log_pattern/raw/

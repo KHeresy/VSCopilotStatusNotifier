@@ -23,6 +23,15 @@
 - [x] **高：錨點混用 DTE offset 與 .NET 字串長度。** `CopilotOutputMonitor` 改以 DTE 起始／結束 offset 保存錨點，並對實際 DTE 範圍文字計算雜湊，不再以 `string.Length` 反推 DTE 起點。fake `TextDocument` 模擬 CRLF 等 newline sequence 只佔一個 DTE offset；新增連續 CRLF 追加與 idle poll 不 Reset、不重播事件的回歸測試。
 - [x] **低：Adapter 直接訂閱者仍可能收到舊世代回呼。** EventsReceived／StatusChanged 在每位訂閱者呼叫前重新檢查 generation；回呼中 Stop／Start／Dispose 後，後續訂閱者不再收到舊世代資料，並補上重新 attach 後新世代事件／狀態測試。
 
+## 真實日誌發現（2026-12-22，待修正）
+
+- [ ] **高：DeepWiki 工具權限要求未被偵測為 WaitingForPermission。** 依 `c.log`（舊 session `daffdfee-a72c-4057-8317-a915d5ae3704` 第 152–160 行、第 250–258 行；新 session `fe228434-f74c-4114-98b7-845dbabf2301` 第 896–904 行、第 957–965 行）的 manual 權限要求，`PermissionRequested` 與 `PermissionCompleted result=approved` 時間戳相同，在同一個 poll 內加入後立即移除 `PendingPermission`；`IsPermissionConfirmed` 要求 4 個 poll 且 1 秒寬限期，因此永遠不成立。真正的人類等待區間是 `[confirmation] REQUESTED`／`[broker-confirm] SURFACING` → `[confirmation] RESOLVED ... state=Accepted source=LocalUser`（舊 log 約 10.4 秒、11.0 秒；新 log 約 1.4 秒、6.9 秒），但 parser 沒有對應 regex，這些行目前被忽略。
+  - 修正方向：新增 `[confirmation] REQUESTED`／`[broker-confirm] SURFACING` → `[confirmation] RESOLVED` 的解析，以 `brokerCallId`（等於 `PermissionRequested` 的 `toolCallId`）關聯；只有 `source=LocalUser`（或 `[broker-confirm] SURFACING` → `RESOLVED` 區間）視為人類等待；`[broker-confirm]` 的 `requestId` 是 32 位十六進位，與 SDK GUID `requestId` 不同。
+  - allow all：新 `c.log` 第一次 Send 的 4 次權限（第 247、413、414、588 行）是 `[confirmation] RESOLVED ... state=Accepted source=Auto -> Accepted`，與 `REQUESTED` 同時間戳、沒有 `[broker-confirm] SURFACING`、沒有等待；`kind=read`（第 239–240 行）完全沒有 `[confirmation]` 行。`source=Auto` 必須明確視為自動核准，不可進入 `WaitingForPermission`。
+  - `PermissionCompleted result=approved` 不可當成使用者核准，只能當 SDK 層 request 建立／完成配對。
+  - 回歸測試：補上「`PermissionRequested` 與 `PermissionCompleted` 同 poll 成對出現」、`[confirmation]`／`[broker-confirm]` 等待窗口（`source=LocalUser`）及 allow all（`source=Auto` 不觸發等待）的 parser／狀態機測試；現有 `PermissionRequest_ShowsWaitingOnlyAfterGracePeriod` 等測試只涵蓋兩者相隔 ≥1 秒／4 個 poll 的情況。
+  - 驗證素材：`log_pattern/`（`completion-01-normal-completion.log`、`permission-01-allow-all-auto-approved.log`、`permission-02-manual-permission-pending.log`、`permission-03-manual-permission-approved.log`；其餘同情境的重複檔案已於 2026-12-22 依狀態切換驗證需求移除，見該資料夾 README）。
+
 - [ ] 評估使用 `WM_SETICON` 修改 Visual Studio 圖示
 - [ ] 加入聲音通知設定
   - 提供開啟或關閉 Copilot 狀態聲音通知的選項。
