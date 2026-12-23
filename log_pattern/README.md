@@ -115,7 +115,7 @@ manual 權限等待現在由 `[broker-confirm] SURFACING entry ... brokerCallId=
 
 shell 權限不會產生 `[broker-confirm] SURFACING`／`[confirmation] RESOLVED`，使用者決定只出現在原始 `PermissionRequested`／`PermissionCompleted` 配對（`permission-04-shell-and-mcp-denied.log`）。parser 現在把 `kind=shell`、`kind=read`、`kind=url` 的原始 `PermissionRequested` 轉成等待事件，`PermissionCompleted` 一律轉成完成事件（`result` 含 `denied`／`rejected` 時記錄拒絕時間）；`kind=custom-tool` 的原始 `PermissionRequested` 仍為 `Envelope`，allow-all 不會誤報。
 
-manual 模式的檔案讀取授權（`view` 工具）只會出現在原始 `PermissionRequested ... kind=read` 行，不會產生 `[broker-confirm] SURFACING`／`[confirmation] RESOLVED`（例如 `PermissionRequested requestId=8d2d4fbd-a26b-4e36-90eb-1bf7431a797a kind=read toolCallId=call_566e6b8b5cc84626a3c4aded title=Read S:\_mcp\LookingGlass\package.json`，之後停在等待核准、沒有 `PermissionCompleted`）。`kind=read` 納入等待事件後，這種情況在 1 秒 + 4 poll 後會進入 `WaitingForPermission`；allow-all 的 `kind=read` 配對間隔 ≤3ms，未達寬限期，不會誤報。
+manual 模式的檔案讀取授權（`view` 工具）只會出現在原始 `PermissionRequested ... kind=read` 行，不會產生 `[broker-confirm] SURFACING`／`[confirmation] RESOLVED`（例如 `PermissionRequested requestId=8d2d4fbd-a26b-4e36-90eb-1bf7431a797a kind=read toolCallId=call_566e6b8b5cc84626a3c4aded title=Read S:\_mcp\LookingGlass\package.json`，之後停在等待核准、沒有 `PermissionCompleted`）。`kind=read` 納入等待事件後，這種情況在 1 秒 + 4 poll 後會進入 `WaitingForPermission`；allow-all 的 `kind=read` 配對間隔 ≤3ms，未達寬限期，不會誤報。但若同一批 request/completion 因 Output 寫入延遲跨 poll 抵達，仍可能誤報；因此確認條件另加 session 安靜期（見架構文件）。
 
 shell 權限被拒（`result=denied-interactively-by-user`）後會出現 `AbortEvent`，但沒有 `Aborting session ... Send cancellation observed.`。狀態機在拒絕後 5 秒內（`permissionDenialAbortWindow`）忽略 `AbortEvent`，因此 `Send complete` 仍為 `Succeeded`，不會變成 `Cancelled`；超過 5 秒的 `AbortEvent` 仍視為使用者取消。
 
@@ -133,7 +133,7 @@ allow-all 權限以 `[confirmation] RESOLVED ... state=Accepted source=Auto -> A
 - allow-all 的 `kind=read` 完全沒有 `[confirmation]` 行，屬於不經確認 UI 的自動核准（manual 模式則只有原始 `PermissionRequested`／`PermissionCompleted` 配對，見「已修正的 gap」）。
 - `debugger-*.log` 的 12 組 `PermissionRequested`／`PermissionCompleted result=approved` 全部同時間戳，其中只有 `debugger_attach_to_process` 有 `[confirmation]` 行（`source=Auto`）；其餘 11 組（含 `kind=shell`、`kind=custom-tool`）完全沒有 `[confirmation]` 行。
 
-parser 現在把 `[broker-confirm] SURFACING` → `[confirmation] RESOLVED` 與 `kind=shell`／`kind=read`／`kind=url` 的原始 `PermissionRequested`／`PermissionCompleted` 視為權限等待；`kind=custom-tool` 的原始 `PermissionRequested` 降級為 `Envelope` 事件，不進入 `session.Permissions`。`source=Auto` 的 `RESOLVED` 沒有對應的 `SURFACING`，因此 allow all 不進入 `WaitingForPermission` 是正確結果；allow-all log 中的 shell 配對 request/completion 間隔 ≤458ms，未達寬限期，也不會誤報。
+parser 現在把 `[broker-confirm] SURFACING` → `[confirmation] RESOLVED` 與 `kind=shell`／`kind=read`／`kind=url` 的原始 `PermissionRequested`／`PermissionCompleted` 視為權限等待；`kind=custom-tool` 的原始 `PermissionRequested` 降級為 `Envelope` 事件，不進入 `session.Permissions`。`source=Auto` 的 `RESOLVED` 沒有對應的 `SURFACING`，因此 allow all 不進入 `WaitingForPermission` 是正確結果；allow-all log 中的 shell 配對 request/completion 間隔 ≤458ms，未達寬限期，也不會誤報。若 completion 跨 poll 延遲，仍可能誤報；session 安靜期用於過濾這種情況。
 
 ### 工具失敗（`[CliBackend Error] tool fault`）
 

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Improved detection of the Waiting for permission state: some permission requests that previously did not show as waiting now do, and auto-approved requests no longer falsely appear as waiting.
+- Waiting for permission now also requires the session's output to be quiet for the grace period, preventing false alerts when a batch of auto-approved permission requests is written across multiple polls.
 - Fixed permission denial sometimes being reported as Cancelled.
 - Closing a Visual Studio window now clears its unhandled system notifications without affecting other Visual Studio windows.
 

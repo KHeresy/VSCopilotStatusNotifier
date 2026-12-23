@@ -792,6 +792,7 @@ internal sealed class CopilotStateMachine
         session.PlanPending = true;
         session.PlanRequestedAt = copilotEvent.Timestamp;
         session.PlanRequestedPoll = _pollSequence;
+        session.PlanConfirmed = false;
         session.LastActivity = copilotEvent.Timestamp;
         session.IdleSince = null;
         session.ErrorPending = false;
@@ -809,6 +810,7 @@ internal sealed class CopilotStateMachine
         session.PlanPending = false;
         session.PlanRequestedPoll = 0;
         session.PlanRequestedAt = null;
+        session.PlanConfirmed = false;
         session.LastActivity = copilotEvent.Timestamp;
         session.IdleSince = null;
         session.ErrorPending = false;
@@ -959,7 +961,7 @@ internal sealed class CopilotStateMachine
         if (session.Permissions.Count > 0 || session.PlanPending)
         {
             // Pending permissions prevent expiry even before they are visible.
-            waits |= IsWaitingForPermission(session, now) ? Waits.PermissionConfirmed : Waits.PermissionPending;
+            waits |= UpdatePermissionWait(session, now) ? Waits.PermissionConfirmed : Waits.PermissionPending;
         }
 
         if (HasWaitingQuestion(session))
@@ -984,12 +986,36 @@ internal sealed class CopilotStateMachine
             _ => CopilotActivity.Busy,
         };
 
-    private bool IsWaitingForPermission(SessionState session, DateTimeOffset now)
-        => session.Permissions.Values.Any(
-               permission => IsPermissionConfirmed(permission.RequestedAt, permission.CreatedPoll, now)) ||
-           (session.PlanPending &&
+    private bool UpdatePermissionWait(SessionState session, DateTimeOffset now)
+    {
+        // Output-pane writes can arrive in batches. Wait until this session has been
+        // quiet for the grace period so a trailing auto-approval is not shown as a
+        // user-blocking permission request. Once confirmed, a wait stays visible
+        // until its request completes.
+        var isQuiet = now - session.LastActivity >= _permissionGracePeriod;
+        var anyConfirmed = false;
+
+        foreach (var permission in session.Permissions.Values)
+        {
+            if (permission.IsConfirmed ||
+                (isQuiet && IsPermissionConfirmed(permission.RequestedAt, permission.CreatedPoll, now)))
+            {
+                permission.IsConfirmed = true;
+                anyConfirmed = true;
+            }
+        }
+
+        if (session.PlanPending &&
             session.PlanRequestedAt.HasValue &&
-            IsPermissionConfirmed(session.PlanRequestedAt.Value, session.PlanRequestedPoll, now));
+            (session.PlanConfirmed ||
+             (isQuiet && IsPermissionConfirmed(session.PlanRequestedAt.Value, session.PlanRequestedPoll, now))))
+        {
+            session.PlanConfirmed = true;
+            anyConfirmed = true;
+        }
+
+        return anyConfirmed;
+    }
 
     private bool IsPermissionConfirmed(DateTimeOffset requestedAt, long createdPoll, DateTimeOffset now)
         => _pollSequence - createdPoll >= _permissionConfirmationPolls &&
@@ -1043,6 +1069,7 @@ internal sealed class CopilotStateMachine
         public bool PlanPending { get; set; }
         public DateTimeOffset? PlanRequestedAt { get; set; }
         public long PlanRequestedPoll { get; set; }
+        public bool PlanConfirmed { get; set; }
         public HashSet<string> ToolCalls { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> UserActionWaits { get; } = new(StringComparer.OrdinalIgnoreCase);
         public List<PendingQuestion> Questions { get; } = new();
@@ -1074,5 +1101,6 @@ internal sealed class CopilotStateMachine
         public string RequestId { get; }
         public DateTimeOffset RequestedAt { get; }
         public long CreatedPoll { get; }
+        public bool IsConfirmed { get; set; }
     }
 }

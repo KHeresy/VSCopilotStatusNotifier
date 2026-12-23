@@ -228,7 +228,10 @@ public sealed class CopilotStateMachineTests
         machine.Tick(Now.AddMinutes(31), true);
         Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddMinutes(31)).Activity);
         for (var i = 0; i < 4; i++) machine.BeginPoll();
-        Assert.AreEqual(CopilotActivity.WaitingForPermission, machine.GetSnapshot(Now.AddMinutes(31)).Activity);
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddMinutes(31)).Activity);
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(Now.AddMinutes(31) + TimeSpan.FromSeconds(1)).Activity);
     }
 
     [TestMethod]
@@ -391,6 +394,99 @@ public sealed class CopilotStateMachineTests
         Assert.AreEqual(
             CopilotActivity.Busy,
             machine.GetSnapshot(Now.AddSeconds(1) + TimeSpan.FromMilliseconds(1100)).Activity);
+    }
+
+    [TestMethod]
+    public void AutoApprovedPermissionBatch_CompletionsAtConfirmationPoll_DoesNotShowWaiting()
+    {
+        var machine = new CopilotStateMachine();
+        machine.BeginPoll();
+        machine.Process(Start(Session1, Now), true);
+
+        var requestedAt = Now.AddSeconds(1);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(requestedAt, "req_1", "read", "toolu_1"),
+            true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(requestedAt, "req_2", "read", "toolu_2"),
+            true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(requestedAt, "req_3", "read", "toolu_3"),
+            true);
+
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+
+        var firstCompletionsAt = requestedAt.AddSeconds(1);
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(firstCompletionsAt, "req_1", "approved"),
+            true);
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(firstCompletionsAt, "req_2", "approved"),
+            true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(firstCompletionsAt).Activity);
+
+        machine.BeginPoll();
+        var lastCompletionAt = firstCompletionsAt.AddMilliseconds(250);
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(lastCompletionAt, "req_3", "approved"),
+            true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(lastCompletionAt).Activity);
+    }
+
+    [TestMethod]
+    public void PermissionRequest_ActivityAtConfirmationThreshold_WaitsForQuietPeriod()
+    {
+        var machine = new CopilotStateMachine();
+        machine.BeginPoll();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "read", "toolu_1"),
+            true);
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+
+        var activityAt = Now.AddSeconds(2);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.SessionIdle, activityAt), true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(activityAt).Activity);
+        Assert.AreEqual(
+            CopilotActivity.Busy,
+            machine.GetSnapshot(activityAt + TimeSpan.FromMilliseconds(999)).Activity);
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(activityAt + TimeSpan.FromMilliseconds(1000)).Activity);
+    }
+
+    [TestMethod]
+    public void PermissionRequest_QuietPeriodIsPerSession()
+    {
+        var machine = new CopilotStateMachine();
+        machine.BeginPoll();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(Start(Session2, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "read", "toolu_1").WithSession(Session1),
+            true);
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+
+        var otherSessionActivityAt = Now.AddSeconds(2);
+        machine.Process(
+            CopilotEvent.ForSession(CopilotEventKind.SessionIdle, otherSessionActivityAt, Session2),
+            true);
+
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(otherSessionActivityAt).Activity);
     }
 
     [TestMethod]
