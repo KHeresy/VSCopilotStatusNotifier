@@ -73,6 +73,7 @@ internal sealed class CopilotStateMachine
 {
     private static readonly TimeSpan DefaultPermissionGracePeriod = TimeSpan.FromSeconds(1);
     private const int DefaultPermissionConfirmationPolls = 4;
+    private static readonly TimeSpan DefaultPermissionDenialAbortWindow = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan DefaultIdleWithoutCompletionTimeout = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan DefaultErrorConfirmationDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultAbortConfirmationDelay = TimeSpan.FromSeconds(2);
@@ -87,6 +88,7 @@ internal sealed class CopilotStateMachine
     private readonly ICopilotClock _clock;
     private readonly TimeSpan _permissionGracePeriod;
     private readonly int _permissionConfirmationPolls;
+    private readonly TimeSpan _permissionDenialAbortWindow;
     private readonly TimeSpan _idleWithoutCompletionTimeout;
     private readonly TimeSpan _errorConfirmationDelay;
     private readonly TimeSpan _abortConfirmationDelay;
@@ -102,11 +104,13 @@ internal sealed class CopilotStateMachine
         TimeSpan? staleSessionTimeout = null,
         TimeSpan? sendLivenessTimeout = null,
         int? permissionConfirmationPolls = null,
+        TimeSpan? permissionDenialAbortWindow = null,
         ICopilotClock clock = null)
     {
         _clock = clock ?? SystemCopilotClock.Instance;
         _permissionGracePeriod = permissionGracePeriod ?? DefaultPermissionGracePeriod;
         _permissionConfirmationPolls = Math.Max(0, permissionConfirmationPolls ?? DefaultPermissionConfirmationPolls);
+        _permissionDenialAbortWindow = permissionDenialAbortWindow ?? DefaultPermissionDenialAbortWindow;
         _idleWithoutCompletionTimeout = idleWithoutCompletionTimeout ?? DefaultIdleWithoutCompletionTimeout;
         _errorConfirmationDelay = errorConfirmationDelay ?? DefaultErrorConfirmationDelay;
         _abortConfirmationDelay = abortConfirmationDelay ?? DefaultAbortConfirmationDelay;
@@ -590,6 +594,14 @@ internal sealed class CopilotStateMachine
             return;
         }
 
+        // Denying a shell permission emits an AbortEvent without "Aborting session";
+        // it is a permission denial, not a user cancellation.
+        if (session.PermissionDeniedSince.HasValue &&
+            copilotEvent.Timestamp - session.PermissionDeniedSince.Value <= _permissionDenialAbortWindow)
+        {
+            return;
+        }
+
         session.AbortPendingSince = copilotEvent.Timestamp;
         session.LastActivity = copilotEvent.Timestamp;
     }
@@ -612,6 +624,7 @@ internal sealed class CopilotStateMachine
         session.IdleSince = null;
         session.ErrorPending = false;
         session.AbortPendingSince = null;
+        session.PermissionDeniedSince = null;
 
         if (copilotEvent.Tool.WaitKind == ToolWaitKind.Answer)
         {
@@ -736,6 +749,7 @@ internal sealed class CopilotStateMachine
         session.ErrorPending = false;
         session.ErrorPendingSince = null;
         session.AbortPendingSince = null;
+        session.PermissionDeniedSince = null;
     }
 
     private void HandlePermissionCompleted(CopilotEvent copilotEvent)
@@ -745,8 +759,17 @@ internal sealed class CopilotStateMachine
             return;
         }
 
-        if (!TryGetActiveSession(copilotEvent.SessionId, out var session) ||
-            !session.Permissions.Remove(copilotEvent.RequestId))
+        if (!TryGetActiveSession(copilotEvent.SessionId, out var session))
+        {
+            return;
+        }
+
+        if (IsPermissionDeniedResult(copilotEvent.Result))
+        {
+            session.PermissionDeniedSince = copilotEvent.Timestamp;
+        }
+
+        if (!session.Permissions.Remove(copilotEvent.RequestId))
         {
             return;
         }
@@ -870,6 +893,7 @@ internal sealed class CopilotStateMachine
         session.IdleSince = null;
         session.ErrorPending = false;
         session.AbortPendingSince = null;
+        session.PermissionDeniedSince = null;
         session.PlanPending = false;
         session.PlanRequestedAt = null;
         session.PlanRequestedPoll = 0;
@@ -971,6 +995,11 @@ internal sealed class CopilotStateMachine
         => _pollSequence - createdPoll >= _permissionConfirmationPolls &&
            now - requestedAt >= _permissionGracePeriod;
 
+    private static bool IsPermissionDeniedResult(string result)
+        => !string.IsNullOrEmpty(result) &&
+           (result.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            result.IndexOf("rejected", StringComparison.OrdinalIgnoreCase) >= 0);
+
     private static bool HasWaitingQuestion(SessionState session)
         => session.Questions.Any(question => question.IsWaiting && !question.IsCompleted);
 
@@ -1010,6 +1039,7 @@ internal sealed class CopilotStateMachine
         public bool ErrorPending { get; set; }
         public DateTimeOffset? ErrorPendingSince { get; set; }
         public DateTimeOffset? AbortPendingSince { get; set; }
+        public DateTimeOffset? PermissionDeniedSince { get; set; }
         public bool PlanPending { get; set; }
         public DateTimeOffset? PlanRequestedAt { get; set; }
         public long PlanRequestedPoll { get; set; }

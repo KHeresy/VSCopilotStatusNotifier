@@ -410,6 +410,67 @@ public sealed class CopilotStateMachineTests
     }
 
     [TestMethod]
+    public void ShellPermission_ShowsWaitingAfterGraceAndClearsOnApproved()
+    {
+        var machine = new CopilotStateMachine();
+        machine.BeginPoll();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
+            true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(1)).Activity);
+
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+        machine.BeginPoll();
+        Assert.AreEqual(
+            CopilotActivity.WaitingForPermission,
+            machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(Now.AddSeconds(3), "req_1", "approved"),
+            true);
+
+        Assert.AreEqual(CopilotActivity.Busy, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+    }
+
+    [TestMethod]
+    public void ShellPermissionDenied_ThenAbortEvent_DoesNotCancelSession()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
+            true);
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(Now.AddSeconds(2), "req_1", "denied-interactively-by-user"),
+            true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.AbortObserved, Now.AddSeconds(2) + TimeSpan.FromMilliseconds(300)), true);
+        machine.Process(Complete(Session1, Now.AddSeconds(3)), true);
+
+        Assert.AreEqual(CopilotActivity.Succeeded, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+    }
+
+    [TestMethod]
+    public void AbortEvent_AfterDenialWindow_StillCancelsSession()
+    {
+        var machine = new CopilotStateMachine();
+        machine.Process(Start(Session1, Now), true);
+        machine.Process(
+            CopilotEvent.ForPermissionRequest(Now.AddSeconds(1), "req_1", "shell", "toolu_1"),
+            true);
+        machine.Process(
+            CopilotEvent.ForPermissionComplete(Now.AddSeconds(2), "req_1", "denied-interactively-by-user"),
+            true);
+        machine.Process(CopilotEvent.Simple(CopilotEventKind.AbortObserved, Now.AddSeconds(8)), true);
+        machine.Process(Complete(Session1, Now.AddSeconds(9)), true);
+
+        Assert.AreEqual(CopilotActivity.Cancelled, machine.GetSnapshot(Now.AddSeconds(9)).Activity);
+    }
+
+    [TestMethod]
     public void SurfacedPermission_ShowsWaitingAfterGraceAndClearsOnResolved()
     {
         var machine = new CopilotStateMachine();

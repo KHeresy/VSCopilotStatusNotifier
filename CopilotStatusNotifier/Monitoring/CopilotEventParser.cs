@@ -87,14 +87,18 @@ internal sealed class CopilotEventParser
         @"^\[CliBackend Information\] (?:<< \[[^\]]*\] )?tool result: name=ask_question brokerCallId=(\S+)",
         Options);
 
-    private static readonly Regex PermissionRequestedRegex = new(
+    // Shell permissions never emit broker-confirm SURFACING/RESOLVED; the user decision is only
+    // visible in the raw PermissionRequested/PermissionCompleted pair. Other kinds auto-approve
+    // immediately and stay Envelope events.
+    private static readonly Regex RawPermissionRequestedRegex = new(
         @"^\[CliBackend Information\] << \[[^\]]*\] PermissionRequested requestId=(\S+) kind=(\S+) toolCallId=(\S+)",
         Options);
 
-    private static readonly Regex PermissionCompletedRegex = new(
+    private static readonly Regex RawPermissionCompletedRegex = new(
         @"^\[CliBackend Information\] << \[[^\]]*\] PermissionCompleted requestId=(\S+) result=(\S+)",
         Options);
 
+    // Broker-confirm SURFACING/RESOLVED represent a user-facing wait for non-shell permissions.
     private static readonly Regex BrokerConfirmSurfacingRegex = new(
         @"^\[CliBackend Information\] \[broker-confirm\] SURFACING entry requestId=(\S+) tool=(\S+) brokerCallId=(\S+?)\.?$",
         Options);
@@ -313,18 +317,27 @@ internal sealed class CopilotEventParser
             return Enrich(CopilotEvent.ForAskQuestionComplete(timestamp, match.Groups[1].Value));
         }
 
-        if ((match = PermissionRequestedRegex.Match(line)).Success)
+        if ((match = RawPermissionRequestedRegex.Match(line)).Success)
         {
-            return Enrich(CopilotEvent.ForPermissionRequest(
-                timestamp,
-                match.Groups[1].Value,
-                match.Groups[2].Value,
-                match.Groups[3].Value));
+            var permissionKind = match.Groups[2].Value;
+            if (string.Equals(permissionKind, "shell", StringComparison.OrdinalIgnoreCase))
+            {
+                return Enrich(CopilotEvent.ForPermissionRequest(
+                    timestamp,
+                    match.Groups[1].Value,
+                    permissionKind,
+                    match.Groups[3].Value));
+            }
+
+            return Enrich(CopilotEvent.ForEnvelope(timestamp));
         }
 
-        if ((match = PermissionCompletedRegex.Match(line)).Success)
+        if ((match = RawPermissionCompletedRegex.Match(line)).Success)
         {
-            return Enrich(CopilotEvent.ForPermissionComplete(timestamp, match.Groups[1].Value, match.Groups[2].Value));
+            return Enrich(CopilotEvent.ForPermissionComplete(
+                timestamp,
+                match.Groups[1].Value,
+                match.Groups[2].Value));
         }
 
         if ((match = BrokerConfirmSurfacingRegex.Match(line)).Success)

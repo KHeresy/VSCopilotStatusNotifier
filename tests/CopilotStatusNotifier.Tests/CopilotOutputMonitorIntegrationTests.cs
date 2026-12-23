@@ -679,6 +679,53 @@ public sealed class CopilotOutputMonitorIntegrationTests
             dispatcher.ToastActivities.ToArray());
     }
 
+    [TestMethod]
+    public void OutputAdapter_AutoApprovedRawPermissionSplitAcrossPolls_DoesNotShowWaiting()
+    {
+        var source = new FakeCopilotOutputSource();
+        var clock = new FakeCopilotClock(Now);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var adapter = new CopilotOutputSourceAdapter(
+            new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
+            clock);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
+        var dispatcher = new RecordingToastDispatcher();
+        using var notificationCoordinator = new CopilotNotificationCoordinator(dispatcher);
+        var settings = CreateSettings();
+
+        coordinator.Start();
+        coordinator.Poll(isForeground: false);
+        notificationCoordinator.ApplySettings(CopilotActivity.Idle);
+        source.AppendLine(SendStart(Session1));
+        coordinator.Poll(isForeground: false);
+        clock.Now = Now.AddSeconds(1);
+        source.AppendLine("[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=read toolCallId=toolu_1");
+        coordinator.Poll(isForeground: false);
+
+        for (var i = 0; i < 6; i++)
+        {
+            clock.Now = clock.Now.AddMilliseconds(250);
+            coordinator.Poll(isForeground: false);
+            coordinator.Tick(new CopilotStateCoreTick(clock.Now, false));
+            notificationCoordinator.DispatchSnapshot(core.GetSnapshot(clock.Now).Activity, false, settings, "VS");
+        }
+
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(clock.Now).Activity);
+        CollectionAssert.AreEqual(
+            new[] { CopilotActivity.Busy },
+            dispatcher.ToastActivities.ToArray());
+
+        source.AppendLine("[CliBackend Information] << [id=1f0bc20d parent=057c9aa1 agent=-] PermissionCompleted requestId=req_1 result=approved");
+        coordinator.Poll(isForeground: false);
+        coordinator.Tick(new CopilotStateCoreTick(clock.Now, false));
+        notificationCoordinator.DispatchSnapshot(core.GetSnapshot(clock.Now).Activity, false, settings, "VS");
+
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(clock.Now).Activity);
+        CollectionAssert.AreEqual(
+            new[] { CopilotActivity.Busy },
+            dispatcher.ToastActivities.ToArray());
+    }
+
     private static string SendStart(string sessionId)
         => $"[CliBackend Information] Send start. session={sessionId}, promptChars=1, chatMode=(default), conversationMode=interactive, agentMode=Interactive.";
 

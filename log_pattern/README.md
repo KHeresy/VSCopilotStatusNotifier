@@ -1,6 +1,6 @@
 # 模擬日誌（log_pattern）
 
-本機 `raw/` 下的原始 `.log` 檔都是從當時的 `c.log` 直接切出的前綴或片段（byte-for-byte 相同，UTF-8 無 BOM、CRLF），沒有新增或改寫任何內容，保留作為真實樣本。`raw/` 不納入版本控制，回放測試也不需要它。
+本機 `raw/` 下的原始 `.log` 檔都是從當時的 `c.log` 直接切出的前綴或片段（byte-for-byte 相同，UTF-8 無 BOM、CRLF），沒有新增或改寫任何內容，保留作為真實樣本；唯一例外是 `permission-04-shell-and-mcp-denied.log`，其來源 `c.log` 沒有時間戳，因此只在每行前補上合成的 `HH:mm:ss:fff\t` 時間戳，其餘內容不變。`raw/` 不納入版本控制，回放測試也不需要它。
 
 `log_pattern/` 頂層的 `.log` 是對應的簡化版（見下方「簡化策略（A 方案）」）；回放測試使用頂層的簡化版，`raw/` 的原始檔只用來對照與重新產生簡化版。
 
@@ -13,7 +13,7 @@
 `scenarios.json` 定義每個 log 的預期狀態轉換（`expectedTransitions`）、禁止出現的狀態（`forbiddenActivities`）、預期診斷與終態，以及 history／replay 匯入數量。`tests/CopilotStatusNotifier.Tests/LogReplay/LogReplayScenarioTests.cs` 會用假的輸出窗格與假時鐘，把每個 log 逐行餵給真正的 `CopilotOutputMonitor` → `CopilotOutputSourceAdapter` → `CopilotSourceCoordinator` → `CopilotStateCoreAdapter` → `CopilotStateMachine`，並比對實際觀察到的狀態序列。
 
 - 執行全部回放測試：`dotnet test tests/CopilotStatusNotifier.Tests/CopilotStatusNotifier.Tests.csproj --filter "FullyQualifiedName~LogReplayScenarioTests"`
-- 24 個情境（含 `ScenarioSet_IsValid` 共 25 個測試）全部通過。
+- 25 個情境（含 `ScenarioSet_IsValid` 共 26 個測試）全部通過。
 - 調整情境時只需修改 `scenarios.json`，不需要改測試程式。
 
 ## 簡化策略（A 方案）
@@ -27,7 +27,7 @@
 只保留會產生 `CopilotEvent` 且狀態機有處理的行：
 
 - 流程控制：`Send start`、`Send complete`、`Aborting session`、`[session-open]`、`[restore] resuming`、`[restore] replaying`、`[restore] silent resume`、`[reload]`、`Hydrating listed session`。
-- 工具與權限：`ToolExecutionStart`、`ToolExecutionComplete`、`PermissionRequested`、`PermissionCompleted`、`[broker-confirm] SURFACING`、`[confirmation] RESOLVED`、`[ask_question] Questions asked`、`tool result: name=ask_question`、`ExitPlanModeRequestedEvent`、`ExitPlanModeCompletedEvent`。
+- 工具與權限：`ToolExecutionStart`、`ToolExecutionComplete`、`PermissionRequested`／`PermissionCompleted`（`kind=shell` 會觸發等待，其他 kind 僅作為 envelope 事件）、`[broker-confirm] SURFACING`、`[confirmation] RESOLVED`、`[ask_question] Questions asked`、`tool result: name=ask_question`、`ExitPlanModeRequestedEvent`、`ExitPlanModeCompletedEvent`。
 - 等待與錯誤：`AssistantIdleEvent`、`SessionIdle`、`SessionError`、`SDK SessionErrorEvent`、`[CliBackend Warning] SDK session exception`、`ModelCallFailureEvent`、`AssistantTurnRetryEvent`、`AbortEvent`、`SessionStartEvent`、`Session snapshot rewind to`、`Snapshot rewind removed`、`Restore truncated`。
 
 ### 移除的行
@@ -49,7 +49,7 @@
 
 ### 時間戳
 
-簡化版保留原始時間戳，因此等待時間與逾時判斷不變；manual permission 的 `SURFACING` → `RESOLVED` 間隔仍大於 1 秒且跨至少 4 個 poll（250 ms），確保 `WaitingForPermission` 會被觀察到。
+簡化版保留原始時間戳，因此等待時間與逾時判斷不變；manual permission 的 `SURFACING` → `RESOLVED` 間隔仍大於 1 秒且跨至少 4 個 poll（250 ms），確保 `WaitingForPermission` 會被觀察到。`permission-04-shell-and-mcp-denied.log` 的來源 `c.log` 沒有時間戳，使用合成的時間戳：MCP 等待 3 秒、shell 核准 2 秒、shell 拒絕 3 秒，拒絕後 300ms 的 `AbortEvent` 在 5 秒窗口內。
 
 ## 檔案情境
 
@@ -62,6 +62,7 @@
 | `permission-01-allow-all-auto-approved.log` | 1–247 | 10 | 第一次 Send 的第一個 allow-all 權限（`[confirmation] RESOLVED ... source=Auto`，同時間戳；含 `kind=read` 無 confirmation） | Busy（allow all 沒有等待） | Busy（正確） |
 | `permission-02-manual-permission-pending.log` | 1–903 | 35 | 第二次 Send 的第一個 manual 權限要求，停在 `[broker-confirm] SURFACING`（前段含第一次 Send） | Succeeded → Busy → WaitingForPermission | Succeeded → Busy → WaitingForPermission |
 | `permission-03-manual-permission-approved.log` | 1–904 | 36 | 第二次 Send 的第一個 manual 權限已核准（`source=LocalUser`，約 1.4 秒） | Succeeded → Busy → WaitingForPermission → Busy | Succeeded → Busy → WaitingForPermission → Busy |
+| `permission-04-shell-and-mcp-denied.log` | 1–462 | 25 | MCP 權限被拒（`[broker-confirm] SURFACING` → `[confirmation] RESOLVED ... state=Rejected source=LocalUser`）與 shell 權限核准／拒絕（raw pair，無 broker-confirm）；shell 拒絕後 300ms 有 `AbortEvent`（無 `Aborting session`） | Busy → WaitingForPermission → Busy → Succeeded → Busy → WaitingForPermission → Busy → WaitingForPermission → Busy → Succeeded | 同左 |
 | `plan-01-plan-mode-shell-denied.log` | 1–609 | 21 | Plan mode controller 拒絕 shell 權限（`denied-interactively-by-user`） | Busy（不是 Failed、不是 WaitingForPermission） | Busy |
 | `plan-02-exit-plan-mode-pending.log` | 1–6797 | 55 | `exit_plan_mode` 已要求（`ExitPlanModeRequestedEvent`） | Busy → WaitingForPermission（約 1 秒後） | WaitingForPermission（約 1 秒後） |
 | `question-01-ask-question-fault.log` | 1–3344 | 39 | 第一次 `ask_question` 工具參數錯誤（`tool fault` + `ToolExecutionComplete success=False`） | Busy（不是 Failed、不是 WaitingForAnswer） | Busy |
@@ -91,13 +92,19 @@
 - 失敗：最終的 `ModelCallFailureEvent`、`SessionError`、`[CliBackend Error] SDK SessionErrorEvent` 都會設定 `ErrorPending`；`Send complete` 時 `ErrorPending` 為 true 會直接進入 `Failed`（`error-03-send-complete-failed.log`；`error-04-provider-404-failed.log` 的 `kind=Unknown status=404` 與 `error-03-send-complete-failed.log` 的 `kind=Transient status=500` 走同一條路徑）。若沒有 `Send complete`，`AssistantIdleEvent`／`SessionIdle` 後 2 秒會由 `Tick` 確認 `Failed`（`error-02-session-error-idle.log`）。
 - 非狀態行：`[Conversations Information]` 的 BYOK 模型管理行（`BringYourOwnKeyManager.*`、`ManageModelsListViewModel.*`）、`[model] switching live SDK session ...`、`[host-tool] no invoke path ...`、`AgentInterruptedEvent`（ephemeral）都會被忽略（`abort-03-ask-second-send-start.log`）。
 - session 切換：`Send start` 只會移除終態 session 與同 id 的 session，其他 active session 會保留；原 `session-03` 的兩段合併時，第一個 session 停在 `Busy` 會遮蔽新 session 的 `Failed`，拆分後 `session-03-session-switch-404-failed.log` 驗證第一個 session 的 `Busy → Failed`，`error-04-provider-404-failed.log` 驗證新 session 的 `Busy → Failed`。snapshot rewind／`Restore truncated`／`SessionCompaction` 事件與 `[Conversations Information]` 行都不影響狀態。
-- 並行 session：`session-04-concurrent-sessions-complete-and-abort.log` 驗證兩個並行 session；第一個完成時第二個仍 active，整體維持 `Busy`，第二個被取消後兩個都 terminal，`Cancelled` 優先於 `Succeeded`。159 組 `PermissionRequested`／`PermissionCompleted` 間隔皆小於 1 秒，不產生 `WaitingForPermission`；`[confirmation] RESOLVED ... source=Auto` 沒有對應的 `SURFACING`，也不產生等待。
+- 並行 session：`session-04-concurrent-sessions-complete-and-abort.log` 驗證兩個並行 session；第一個完成時第二個仍 active，整體維持 `Busy`，第二個被取消後兩個都 terminal，`Cancelled` 優先於 `Succeeded`。159 組 `PermissionRequested`／`PermissionCompleted` 中 shell 配對的 request/completion 間隔 ≤458ms（未達 1 秒 + 4 poll 寬限期），其他 kind 為 envelope 事件，都不產生 `WaitingForPermission`；`[confirmation] RESOLVED ... source=Auto` 沒有對應的 `SURFACING`，也不產生等待。
 
 ## 已修正的 gap
 
 ### WaitingForPermission（manual 模式）
 
-manual 權限等待現在由 `[broker-confirm] SURFACING entry ... brokerCallId=<id>` 開始，`[confirmation] RESOLVED ... brokerCallId=<id>` 結束；parser 會把兩者轉成以 `brokerCallId` 為 key 的 `PermissionRequested`／`PermissionCompleted`，因此沿用既有的 1 秒 + 4 poll 寬限期。`source=Auto` 的 `RESOLVED` 沒有對應的 `SURFACING`，不會產生等待。
+manual 權限等待現在由 `[broker-confirm] SURFACING entry ... brokerCallId=<id>` 開始，`[confirmation] RESOLVED ... brokerCallId=<id>` 結束；parser 會把兩者轉成以 `brokerCallId` 為 key 的 `PermissionRequested`／`PermissionCompleted`，因此沿用既有的 1 秒 + 4 poll 寬限期。非 shell 的原始 `PermissionRequested` 不再解析為等待事件，而是降級為 `Envelope` 事件（仍保留事件鏈與重播計數），因此 allow-all 即使 raw pair 跨 poll 或 completion 遺失也不會誤報。`source=Auto` 的 `RESOLVED` 沒有對應的 `SURFACING`，不會產生等待。
+
+### shell 權限等待與拒絕（`kind=shell`）
+
+shell 權限不會產生 `[broker-confirm] SURFACING`／`[confirmation] RESOLVED`，使用者決定只出現在原始 `PermissionRequested`／`PermissionCompleted` 配對（`permission-04-shell-and-mcp-denied.log`）。parser 現在只把 `kind=shell` 的原始 `PermissionRequested` 轉成等待事件，`PermissionCompleted` 一律轉成完成事件（`result` 含 `denied`／`rejected` 時記錄拒絕時間）；其他 kind 的原始 `PermissionRequested` 仍為 `Envelope`，allow-all 不會誤報。
+
+shell 權限被拒（`result=denied-interactively-by-user`）後會出現 `AbortEvent`，但沒有 `Aborting session ... Send cancellation observed.`。狀態機在拒絕後 5 秒內（`permissionDenialAbortWindow`）忽略 `AbortEvent`，因此 `Send complete` 仍為 `Succeeded`，不會變成 `Cancelled`；超過 5 秒的 `AbortEvent` 仍視為使用者取消。
 
 ### SDK session exception（Warning 層級）
 
@@ -113,7 +120,7 @@ allow-all 權限以 `[confirmation] RESOLVED ... state=Accepted source=Auto -> A
 - `kind=read` 完全沒有 `[confirmation]` 行，屬於不經確認 UI 的自動核准。
 - `debugger-*.log` 的 12 組 `PermissionRequested`／`PermissionCompleted result=approved` 全部同時間戳，其中只有 `debugger_attach_to_process` 有 `[confirmation]` 行（`source=Auto`）；其餘 11 組（含 `kind=shell`、`kind=custom-tool`）完全沒有 `[confirmation]` 行。
 
-parser 現在會解析 `[confirmation]`／`[broker-confirm]`；`source=Auto` 的 `RESOLVED` 沒有對應的 `SURFACING`，因此 allow all 不進入 `WaitingForPermission` 是正確結果。
+parser 現在把 `[broker-confirm] SURFACING` → `[confirmation] RESOLVED` 與 `kind=shell` 的原始 `PermissionRequested`／`PermissionCompleted` 視為權限等待；其他 kind 的原始 `PermissionRequested` 降級為 `Envelope` 事件，不進入 `session.Permissions`。`source=Auto` 的 `RESOLVED` 沒有對應的 `SURFACING`，因此 allow all 不進入 `WaitingForPermission` 是正確結果；allow-all log 中的 shell 配對 request/completion 間隔 ≤458ms，未達寬限期，也不會誤報。
 
 ### 工具失敗（`[CliBackend Error] tool fault`）
 
@@ -125,4 +132,4 @@ Plan mode 下的 shell 權限由 `[SdkPlanModeController Information] Rejecting 
 
 ### 其他未包含在 c.log 的情境
 
-以下情境不在這些 log 中，因此沒有對應的模擬檔，也無法驗證目前是否偵測得到：人類權限拒絕、`Send failed`、`session.task_complete`、`session.completion_receipt`、`user_input.*`、`elicitation.*`、autopilot、MCP OAuth。
+以下情境不在這些 log 中，因此沒有對應的模擬檔，也無法驗證目前是否偵測得到：`Send failed`、`session.task_complete`、`session.completion_receipt`、`user_input.*`、`elicitation.*`、autopilot、MCP OAuth。

@@ -287,28 +287,51 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
-    public void ParseLine_PermissionRequested_ExtractsOnlySafeFields()
+    public void ParseLine_PermissionRequested_NonShell_IsEnvelopeNotWaitingPermission()
     {
         var result = _parser.ParseLine(
-            "[CliBackend Information] << [14] PermissionRequested requestId=req_1 kind=shell toolCallId=toolu_123 title=Remove-Item secret.txt",
+            "[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=read toolCallId=toolu_123 title=Read secret.txt",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.Envelope, result.Kind);
+        Assert.IsTrue(result.HasEnvelope);
+        Assert.AreEqual("1f0bc20c", result.EventId);
+        Assert.AreEqual("057c9aa1", result.ParentId);
+        Assert.IsNull(result.RequestId);
+        Assert.IsNull(result.PermissionKind);
+        Assert.IsNull(result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_PermissionRequested_Shell_IsWaitingPermission()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=shell toolCallId=toolu_123 title=Remove-Item secret.txt",
             Timestamp);
 
         Assert.IsNotNull(result);
         Assert.AreEqual(CopilotEventKind.PermissionRequested, result.Kind);
+        Assert.IsTrue(result.HasEnvelope);
+        Assert.AreEqual("1f0bc20c", result.EventId);
+        Assert.AreEqual("057c9aa1", result.ParentId);
         Assert.AreEqual("req_1", result.RequestId);
         Assert.AreEqual("shell", result.PermissionKind);
         Assert.AreEqual("toolu_123", result.ToolCallId);
     }
 
     [TestMethod]
-    public void ParseLine_PermissionCompleted_ExtractsResult()
+    public void ParseLine_PermissionCompleted_ExtractsRequestIdAndResult()
     {
         var result = _parser.ParseLine(
-            "[CliBackend Information] << [14] PermissionCompleted requestId=req_1 result=denied-interactively-by-user",
+            "[CliBackend Information] << [id=1f0bc20d parent=057c9aa1 agent=-] PermissionCompleted requestId=req_1 result=denied-interactively-by-user",
             Timestamp);
 
         Assert.IsNotNull(result);
         Assert.AreEqual(CopilotEventKind.PermissionCompleted, result.Kind);
+        Assert.IsTrue(result.HasEnvelope);
+        Assert.AreEqual("1f0bc20d", result.EventId);
+        Assert.AreEqual("057c9aa1", result.ParentId);
         Assert.AreEqual("req_1", result.RequestId);
         Assert.AreEqual("denied-interactively-by-user", result.Result);
     }
