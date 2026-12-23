@@ -147,6 +147,10 @@ internal sealed class CopilotEventParser
         @"(?:^|\s)parent=(?<value>[^\s]+)",
         Options);
 
+    private static readonly Regex EnvelopeTypeRegex = new(
+        @"(?:^|\s)\(type=(?<value>[^)\s]+)\)",
+        Options);
+
     private static readonly Regex BodyEventNameRegex = new(
         @"^\s*(?<name>\S+)",
         Options);
@@ -351,7 +355,7 @@ internal sealed class CopilotEventParser
             return Enrich(CopilotEvent.Simple(CopilotEventKind.AssistantIdle, timestamp));
         }
 
-        if (envelope != null && IsProgressEvent(envelope.EventName))
+        if (envelope != null && IsProgressEvent(envelope.EventName, envelope.WireType))
         {
             return Enrich(CopilotEvent.Simple(CopilotEventKind.ActivityObserved, timestamp));
         }
@@ -364,15 +368,54 @@ internal sealed class CopilotEventParser
         return null;
     }
 
-    private static bool IsProgressEvent(string eventName)
+    private static bool IsProgressEvent(string eventName, string wireType)
         => eventName is "ModelCallStartEvent" or
             "ModelCallFinishedEvent" or
             "AssistantTurnStart" or
+            "AssistantTurnStartEvent" or
             "AssistantTurnEnd" or
+            "AssistantTurnEndEvent" or
             "AssistantReasoningDelta" or
+            "AssistantReasoningDeltaEvent" or
             "AssistantMessageStart" or
+            "AssistantMessageStartEvent" or
             "AssistantMessageDelta" or
-            "AssistantMessage(WHOLE)";
+            "AssistantMessageDeltaEvent" or
+            "AssistantMessage" or
+            "AssistantMessageEvent" or
+            "AssistantMessage(WHOLE)" or
+            "ToolExecutionProgress" or
+            "ToolExecutionProgressEvent" or
+            "ToolExecutionPartialResult" or
+            "ToolExecutionPartialResultEvent" or
+            "ToolShellOutput" or
+            "ToolShellOutputEvent" or
+            "AssistantToolCallDelta" or
+            "AssistantToolCallDeltaEvent" or
+            "AssistantServerToolProgress" or
+            "AssistantServerToolProgressEvent" or
+            "AssistantStreamingDelta" or
+            "AssistantStreamingDeltaEvent" or
+            "AssistantUsage" or
+            "AssistantUsageEvent" or
+            "ModelCallFinalResult" or
+            "ModelCallFinalResultEvent" ||
+        wireType is "model.call_start" or
+            "model.call_finished" or
+            "model.call_final_result" or
+            "assistant.turn_start" or
+            "assistant.turn_end" or
+            "assistant.reasoning_delta" or
+            "assistant.message_start" or
+            "assistant.message_delta" or
+            "assistant.message" or
+            "assistant.tool_call_delta" or
+            "assistant.server_tool_progress" or
+            "assistant.streaming_delta" or
+            "assistant.usage" or
+            "tool.execution_progress" or
+            "tool.execution_partial_result" or
+            "tool.shell_output";
 
     private static EnvelopeInfo ParseEnvelope(string line)
     {
@@ -392,28 +435,32 @@ internal sealed class CopilotEventParser
         var parentMatch = EnvelopeParentRegex.Match(meta);
         var body = envelopeMatch.Groups["body"].Value;
         var nameMatch = BodyEventNameRegex.Match(body);
+        var typeMatch = EnvelopeTypeRegex.Match(body);
         var isEphemeral = Regex.IsMatch(meta, @"(?:^|\s)ephemeral(?:\s|$)", Options);
 
         return new EnvelopeInfo(
             idMatch.Groups["value"].Value,
             parentMatch.Success ? parentMatch.Groups["value"].Value : "-",
             nameMatch.Success ? nameMatch.Groups["name"].Value.TrimEnd(':', ',') : null,
+            typeMatch.Success ? typeMatch.Groups["value"].Value : null,
             isEphemeral);
     }
 
     private sealed class EnvelopeInfo
     {
-        public EnvelopeInfo(string id, string parentId, string eventName, bool isEphemeral)
+        public EnvelopeInfo(string id, string parentId, string eventName, string wireType, bool isEphemeral)
         {
             Id = id;
             ParentId = parentId;
             EventName = eventName;
+            WireType = wireType;
             IsEphemeral = isEphemeral;
         }
 
         public string Id { get; }
         public string ParentId { get; }
         public string EventName { get; }
+        public string WireType { get; }
         public bool IsEphemeral { get; }
     }
 }

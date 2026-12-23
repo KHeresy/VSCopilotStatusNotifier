@@ -176,6 +176,47 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
+    public void ParseLine_SdkActivityEvents_AreRecognizedWithoutCapturingPayload()
+    {
+        var eventNames = new[]
+        {
+            "ToolExecutionProgress",
+            "ToolExecutionPartialResultEvent",
+            "ToolShellOutput",
+            "AssistantToolCallDeltaEvent",
+            "AssistantServerToolProgress",
+            "AssistantStreamingDeltaEvent",
+            "AssistantUsage",
+            "ModelCallFinalResultEvent",
+        };
+
+        foreach (var eventName in eventNames)
+        {
+            var result = _parser.ParseLine(
+                $"[CliBackend Information] << [id=activity01 parent=parent01 agent=- ephemeral] {eventName} payload=private",
+                Timestamp);
+
+            Assert.IsNotNull(result, eventName);
+            Assert.AreEqual(CopilotEventKind.ActivityObserved, result.Kind, eventName);
+            Assert.AreEqual("activity01", result.EventId, eventName);
+            Assert.AreEqual("parent01", result.ParentId, eventName);
+        }
+    }
+
+    [TestMethod]
+    public void ParseLine_SdkActivityWireType_IsRecognizedWhenDisplayNameIsDifferent()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=activity02 parent=parent02 agent=-] VSActivity (type=tool.execution_progress) payload=private",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.ActivityObserved, result.Kind);
+        Assert.AreEqual("activity02", result.EventId);
+        Assert.AreEqual("parent02", result.ParentId);
+    }
+
+    [TestMethod]
     public void ParseLine_TimestampedEnvelope_RetainsEventAttribution()
     {
         var result = _parser.ParseLine(
