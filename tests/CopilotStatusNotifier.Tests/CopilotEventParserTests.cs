@@ -91,6 +91,22 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
+    public void ParseLine_AskUserToolStart_MarksAnswerWait()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=f4af333a parent=1cf2e4a1 agent=-] ToolExecutionStart toolCallId=call_82245ef6e6094a1ea187cc6c name=ask_user args=\"{}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.ToolStarted, result.Kind);
+        Assert.AreEqual("call_82245ef6e6094a1ea187cc6c", result.ToolCallId);
+        Assert.AreEqual("ask_user", result.ToolName);
+        Assert.AreEqual(ToolWaitKind.Answer, result.Tool.WaitKind);
+        Assert.AreEqual("f4af333a", result.EventId);
+        Assert.AreEqual("1cf2e4a1", result.ParentId);
+    }
+
+    [TestMethod]
     public void ParseLine_DebuggerWaitUI_MarksUserActionWaitAndPreservesMetadata()
     {
         var result = _parser.ParseLine(
@@ -144,6 +160,48 @@ public sealed class CopilotEventParserTests
         Assert.IsNotNull(result);
         Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
         Assert.AreEqual(SessionId, result.SessionId);
+    }
+
+    [TestMethod]
+    public void ParseLine_UserInputRequested_IsQuestionsAskedWithEnvelope()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=e98ea372 parent=469dfcb3 agent=- ephemeral] UserInputRequestedEvent (type=user_input.requested)",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
+        Assert.IsNull(result.SessionId);
+        Assert.AreEqual("e98ea372", result.EventId);
+        Assert.AreEqual("469dfcb3", result.ParentId);
+        Assert.AreEqual("UserInputRequestedEvent", result.EventName);
+        Assert.IsTrue(result.IsEphemeral);
+    }
+
+    [TestMethod]
+    public void ParseLine_UserInputRequestedWithoutEnvelope_IsQuestionsAsked()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] UserInputRequestedEvent (type=user_input.requested)",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
+        Assert.IsFalse(result.HasEnvelope);
+    }
+
+    [TestMethod]
+    public void ParseLine_UserInputSurfacingAndResolved_AreNotQuestionsAsked()
+    {
+        var surfacing = _parser.ParseLine(
+            "[CliBackend Information] [user-input] SURFACING requestId=1cadf02f02bb41a99cf5efe47782b90b choices=3 allowFreeform=True question=\"continue?\"",
+            Timestamp);
+        var resolved = _parser.ParseLine(
+            "[CliBackend Information] [user-input] RESOLVED requestId=1cadf02f02bb41a99cf5efe47782b90b state=Answered source=LocalUser",
+            Timestamp);
+
+        Assert.IsNull(surfacing);
+        Assert.IsNull(resolved);
     }
 
     [TestMethod]
@@ -287,10 +345,10 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
-    public void ParseLine_PermissionRequested_NonShell_IsEnvelopeNotWaitingPermission()
+    public void ParseLine_PermissionRequested_CustomTool_IsEnvelopeNotWaitingPermission()
     {
         var result = _parser.ParseLine(
-            "[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=read toolCallId=toolu_123 title=Read secret.txt",
+            "[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=custom-tool toolCallId=toolu_123 title=Run MCP tool",
             Timestamp);
 
         Assert.IsNotNull(result);
@@ -317,6 +375,37 @@ public sealed class CopilotEventParserTests
         Assert.AreEqual("057c9aa1", result.ParentId);
         Assert.AreEqual("req_1", result.RequestId);
         Assert.AreEqual("shell", result.PermissionKind);
+        Assert.AreEqual("toolu_123", result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_PermissionRequested_Read_IsWaitingPermission()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=3b819618 parent=6bdd61d4 agent=-] PermissionRequested requestId=8d2d4fbd-a26b-4e36-90eb-1bf7431a797a kind=read toolCallId=call_566e6b8b5cc84626a3c4aded title=Read S:\\_mcp\\LookingGlass\\package.json: \"Read file: S:\\_mcp\\LookingGlass\\package.json\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionRequested, result.Kind);
+        Assert.IsTrue(result.HasEnvelope);
+        Assert.AreEqual("3b819618", result.EventId);
+        Assert.AreEqual("6bdd61d4", result.ParentId);
+        Assert.AreEqual("8d2d4fbd-a26b-4e36-90eb-1bf7431a797a", result.RequestId);
+        Assert.AreEqual("read", result.PermissionKind);
+        Assert.AreEqual("call_566e6b8b5cc84626a3c4aded", result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_PermissionRequested_Url_IsWaitingPermission()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=url toolCallId=toolu_123 title=Fetch URL: \"https://example.com\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionRequested, result.Kind);
+        Assert.AreEqual("req_1", result.RequestId);
+        Assert.AreEqual("url", result.PermissionKind);
         Assert.AreEqual("toolu_123", result.ToolCallId);
     }
 

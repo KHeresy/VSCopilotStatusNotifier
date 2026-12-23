@@ -87,9 +87,13 @@ internal sealed class CopilotEventParser
         @"^\[CliBackend Information\] (?:<< \[[^\]]*\] )?tool result: name=ask_question brokerCallId=(\S+)",
         Options);
 
-    // Shell permissions never emit broker-confirm SURFACING/RESOLVED; the user decision is only
-    // visible in the raw PermissionRequested/PermissionCompleted pair. Other kinds auto-approve
-    // immediately and stay Envelope events.
+    private static readonly Regex UserInputRequestedRegex = new(
+        @"^\[CliBackend (?:Information|Error)\] << \[[^\]]*\] UserInputRequestedEvent\b",
+        Options);
+
+    // Shell, read, and url permissions never emit broker-confirm SURFACING/RESOLVED; the user
+    // decision is only visible in the raw PermissionRequested/PermissionCompleted pair. Custom-tool
+    // permissions are surfaced through broker-confirm and stay Envelope events here.
     private static readonly Regex RawPermissionRequestedRegex = new(
         @"^\[CliBackend Information\] << \[[^\]]*\] PermissionRequested requestId=(\S+) kind=(\S+) toolCallId=(\S+)",
         Options);
@@ -289,6 +293,7 @@ internal sealed class CopilotEventParser
             var waitKind = toolName switch
             {
                 "ask_question" => ToolWaitKind.Answer,
+                "ask_user" => ToolWaitKind.Answer,
                 "debugger_wait" when UserActionWaitRegex.IsMatch(line) => ToolWaitKind.UserAction,
                 _ => ToolWaitKind.None,
             };
@@ -317,10 +322,15 @@ internal sealed class CopilotEventParser
             return Enrich(CopilotEvent.ForAskQuestionComplete(timestamp, match.Groups[1].Value));
         }
 
+        if (UserInputRequestedRegex.IsMatch(line) || IsUserInputRequested(envelope))
+        {
+            return Enrich(CopilotEvent.ForQuestionsAsked(timestamp, null));
+        }
+
         if ((match = RawPermissionRequestedRegex.Match(line)).Success)
         {
             var permissionKind = match.Groups[2].Value;
-            if (string.Equals(permissionKind, "shell", StringComparison.OrdinalIgnoreCase))
+            if (IsRawPermissionWaitKind(permissionKind))
             {
                 return Enrich(CopilotEvent.ForPermissionRequest(
                     timestamp,
@@ -414,6 +424,16 @@ internal sealed class CopilotEventParser
 
         return null;
     }
+
+    private static bool IsUserInputRequested(EnvelopeInfo envelope)
+        => envelope != null &&
+           (string.Equals(envelope.EventName, "UserInputRequestedEvent", StringComparison.Ordinal) ||
+            string.Equals(envelope.WireType, "user_input.requested", StringComparison.Ordinal));
+
+    private static bool IsRawPermissionWaitKind(string permissionKind)
+        => string.Equals(permissionKind, "shell", StringComparison.OrdinalIgnoreCase) ||
+           string.Equals(permissionKind, "read", StringComparison.OrdinalIgnoreCase) ||
+           string.Equals(permissionKind, "url", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsProgressEvent(string eventName, string wireType)
         => eventName is "ModelCallStartEvent" or

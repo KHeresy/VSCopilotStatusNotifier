@@ -309,6 +309,46 @@ public sealed class CopilotOutputMonitorIntegrationTests
     }
 
     [TestMethod]
+    public void Poll_AskUserQuestionFlow_RaisesWaitingForAnswerAndClearsOnToolComplete()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var clock = new FakeCopilotClock(Now);
+        var monitor = new CopilotOutputMonitor(source.Dte, log, clock);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        monitor.EventsReceived += (_, e) =>
+        {
+            foreach (var copilotEvent in e.Events)
+            {
+                core.Process(CopilotStateCoreEventAdapter.FromCopilotEvent(copilotEvent, isForeground: false));
+            }
+        };
+
+        void PollLine(string line)
+        {
+            source.AppendLine(line);
+            core.BeginPoll();
+            monitor.Poll();
+        }
+
+        core.BeginPoll();
+        monitor.Poll();
+        PollLine(SendStart(Session1));
+        PollLine("[CliBackend Information] << [id=f4af333a parent=1cf2e4a1 agent=-] ToolExecutionStart toolCallId=call_82245ef6e6094a1ea187cc6c name=ask_user args=\"{}\"");
+        PollLine("[CliBackend Information] << [id=cef3d78f parent=f4af333a agent=-] HookStartEvent (type=hook.start)");
+        PollLine("[CliBackend Information] << [id=469dfcb3 parent=cef3d78f agent=-] HookEndEvent (type=hook.end)");
+        PollLine("[CliBackend Information] << [id=e98ea372 parent=469dfcb3 agent=- ephemeral] UserInputRequestedEvent (type=user_input.requested)");
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, core.GetSnapshot(Now).Activity);
+        PollLine("[CliBackend Information] << [id=6c098507 parent=469dfcb3 agent=-] ToolExecutionComplete toolCallId=call_82245ef6e6094a1ea187cc6c success=True \"User selected: ...\"");
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(Now).Activity);
+        PollLine(SendComplete(Session1));
+        Assert.AreEqual(CopilotActivity.Succeeded, core.GetSnapshot(Now).Activity);
+        Assert.AreEqual(0, core.GetSnapshot(Now).ActiveSessionCount);
+        Assert.IsTrue(monitor.IsAttached);
+        Assert.AreEqual(0, log.Errors.Count);
+    }
+
+    [TestMethod]
     public void Poll_ToolWaitCategoriesFlowThroughCoreAndRestoreLowerPriorityWaits()
     {
         var source = new FakeCopilotOutputSource();
@@ -699,7 +739,7 @@ public sealed class CopilotOutputMonitorIntegrationTests
         source.AppendLine(SendStart(Session1));
         coordinator.Poll(isForeground: false);
         clock.Now = Now.AddSeconds(1);
-        source.AppendLine("[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=read toolCallId=toolu_1");
+        source.AppendLine("[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=custom-tool toolCallId=toolu_1");
         coordinator.Poll(isForeground: false);
 
         for (var i = 0; i < 6; i++)
@@ -723,6 +763,53 @@ public sealed class CopilotOutputMonitorIntegrationTests
         Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(clock.Now).Activity);
         CollectionAssert.AreEqual(
             new[] { CopilotActivity.Busy },
+            dispatcher.ToastActivities.ToArray());
+    }
+
+    [TestMethod]
+    public void OutputAdapter_ManualReadPermissionPending_ShowsWaitingPermission()
+    {
+        var source = new FakeCopilotOutputSource();
+        var clock = new FakeCopilotClock(Now);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        using var adapter = new CopilotOutputSourceAdapter(
+            new CopilotOutputMonitor(source.Dte, new CopilotStatusNotifierLog(), clock),
+            clock);
+        using var coordinator = new CopilotSourceCoordinator(adapter, core);
+        var dispatcher = new RecordingToastDispatcher();
+        using var notificationCoordinator = new CopilotNotificationCoordinator(dispatcher);
+        var settings = CreateSettings();
+
+        coordinator.Start();
+        coordinator.Poll(isForeground: false);
+        notificationCoordinator.ApplySettings(CopilotActivity.Idle);
+        source.AppendLine(SendStart(Session1));
+        coordinator.Poll(isForeground: false);
+        clock.Now = Now.AddSeconds(1);
+        source.AppendLine("[CliBackend Information] << [id=3b819618 parent=6bdd61d4 agent=-] PermissionRequested requestId=8d2d4fbd-a26b-4e36-90eb-1bf7431a797a kind=read toolCallId=call_566e6b8b5cc84626a3c4aded title=Read S:\\_mcp\\LookingGlass\\package.json");
+        coordinator.Poll(isForeground: false);
+
+        for (var i = 0; i < 6; i++)
+        {
+            clock.Now = clock.Now.AddMilliseconds(250);
+            coordinator.Poll(isForeground: false);
+            coordinator.Tick(new CopilotStateCoreTick(clock.Now, false));
+            notificationCoordinator.DispatchSnapshot(core.GetSnapshot(clock.Now).Activity, false, settings, "VS");
+        }
+
+        Assert.AreEqual(CopilotActivity.WaitingForPermission, core.GetSnapshot(clock.Now).Activity);
+        CollectionAssert.AreEqual(
+            new[] { CopilotActivity.Busy, CopilotActivity.WaitingForPermission },
+            dispatcher.ToastActivities.ToArray());
+
+        source.AppendLine("[CliBackend Information] << [id=1f0bc20d parent=057c9aa1 agent=-] PermissionCompleted requestId=8d2d4fbd-a26b-4e36-90eb-1bf7431a797a result=approved");
+        coordinator.Poll(isForeground: false);
+        coordinator.Tick(new CopilotStateCoreTick(clock.Now, false));
+        notificationCoordinator.DispatchSnapshot(core.GetSnapshot(clock.Now).Activity, false, settings, "VS");
+
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(clock.Now).Activity);
+        CollectionAssert.AreEqual(
+            new[] { CopilotActivity.Busy, CopilotActivity.WaitingForPermission, CopilotActivity.Busy },
             dispatcher.ToastActivities.ToArray());
     }
 

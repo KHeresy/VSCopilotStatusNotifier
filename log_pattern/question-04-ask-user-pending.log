@@ -1,0 +1,6 @@
+15:45:46:200	[CliBackend Information] [session-open] session=51a7e000-0000-4000-8000-000000000001 resuming CLI session agent='(default)' hooksConfigured=True.
+15:45:46:200	[CliBackend Information] Send start. session=51a7e000-0000-4000-8000-000000000001.
+15:45:56:837	[CliBackend Information] << [id=f4af333a parent=1cf2e4a1 agent=-] ToolExecutionStart toolCallId=call_82245ef6e6094a1ea187cc6c name=ask_user args="..."
+15:45:56:837	[CliBackend Information] << [id=cef3d78f parent=f4af333a agent=-] HookStartEvent (type=hook.start)
+15:45:56:837	[CliBackend Information] << [id=469dfcb3 parent=cef3d78f agent=-] HookEndEvent (type=hook.end)
+15:45:56:837	[CliBackend Information] << [id=e98ea372 parent=469dfcb3 agent=- ephemeral] UserInputRequestedEvent (type=user_input.requested)

@@ -27,7 +27,7 @@
 
 - [x] **高：DeepWiki 工具權限要求未被偵測為 WaitingForPermission。** 依 `c.log`（舊 session `daffdfee-a72c-4057-8317-a915d5ae3704` 第 152–160 行、第 250–258 行；新 session `fe228434-f74c-4114-98b7-845dbabf2301` 第 896–904 行、第 957–965 行）的 manual 權限要求，`PermissionRequested` 與 `PermissionCompleted result=approved` 時間戳相同，在同一個 poll 內加入後立即移除 `PendingPermission`；`IsPermissionConfirmed` 要求 4 個 poll 且 1 秒寬限期，因此永遠不成立。真正的人類等待區間是 `[confirmation] REQUESTED`／`[broker-confirm] SURFACING` → `[confirmation] RESOLVED ... state=Accepted source=LocalUser`（舊 log 約 10.4 秒、11.0 秒；新 log 約 1.4 秒、6.9 秒），但 parser 沒有對應 regex，這些行目前被忽略。
   - 後續修正（方案 A）：raw `PermissionRequested`／`PermissionCompleted` 已降級為 `Envelope` 事件，不再進入 `session.Permissions`；只有 `[broker-confirm] SURFACING` → `[confirmation] RESOLVED` 會觸發等待，避免 allow-all 在 raw pair 跨 poll 或 completion 遺失時誤報。已補 parser 與跨 poll 回歸測試。
-  - 後續修正（shell 權限，`permission-04-shell-and-mcp-denied.log`）：`kind=shell` 不會產生 `[broker-confirm] SURFACING`，改由原始 `PermissionRequested`／`PermissionCompleted` 偵測等待與拒絕；shell 拒絕後的 `AbortEvent`（沒有 `Aborting session`）在拒絕後 5 秒內忽略，`Send complete` 仍為 `Succeeded` 而非 `Cancelled`。其他 kind 的原始 `PermissionRequested` 維持 `Envelope`。
+  - 後續修正（shell 權限，`permission-04-shell-and-mcp-denied.log`）：`kind=shell` 不會產生 `[broker-confirm] SURFACING`，改由原始 `PermissionRequested`／`PermissionCompleted` 偵測等待與拒絕；shell 拒絕後的 `AbortEvent`（沒有 `Aborting session`）在拒絕後 5 秒內忽略，`Send complete` 仍為 `Succeeded` 而非 `Cancelled`。`kind=read`／`kind=url` 也比照 `kind=shell` 視為等待事件（manual 模式的檔案讀取授權只會有原始 `PermissionRequested kind=read`，沒有 `[broker-confirm] SURFACING`）；`kind=custom-tool` 的原始 `PermissionRequested` 維持 `Envelope`。
   - 修正方向：新增 `[confirmation] REQUESTED`／`[broker-confirm] SURFACING` → `[confirmation] RESOLVED` 的解析，以 `brokerCallId`（等於 `PermissionRequested` 的 `toolCallId`）關聯；只有 `source=LocalUser`（或 `[broker-confirm] SURFACING` → `RESOLVED` 區間）視為人類等待；`[broker-confirm]` 的 `requestId` 是 32 位十六進位，與 SDK GUID `requestId` 不同。
   - allow all：新 `c.log` 第一次 Send 的 4 次權限（第 247、413、414、588 行）是 `[confirmation] RESOLVED ... state=Accepted source=Auto -> Accepted`，與 `REQUESTED` 同時間戳、沒有 `[broker-confirm] SURFACING`、沒有等待；`kind=read`（第 239–240 行）完全沒有 `[confirmation]` 行。`source=Auto` 必須明確視為自動核准，不可進入 `WaitingForPermission`。
   - `PermissionCompleted result=approved` 不可當成使用者核准，只能當 SDK 層 request 建立／完成配對。
@@ -48,7 +48,7 @@
 - [x] 驗證多個 Visual Studio 視窗共用工作列群組時的 Overlay 歸屬。
 - [ ] 判斷 `chatMode`、`conversationMode`、`agentMode` 是否足以區分 Chat 與 Agent。
 - [ ] 清理暫存檢查腳本與截圖。
-- [ ] 確認實際 `GitHub Copilot` Output pane 是否會輸出 `[Conversations Information] [ask_question] Questions asked for session <guid>`；若不會，`WaitingForAnswer` 目前無法被觸發（`ToolExecutionStart name=ask_question` 只會建立非 waiting 狀態）。
+- [x] 確認實際 `GitHub Copilot` Output pane 的提問等待訊號；`ask_question` 與 `ask_user` 是不同情境而非新舊版差異。前者為 `ToolExecutionStart name=ask_question` 搭配 `[Conversations Information] [ask_question] Questions asked for session <guid>`，後者為 `ToolExecutionStart name=ask_user` 搭配 `UserInputRequestedEvent (type=user_input.requested)`（`q.log` 未輸出 `Questions asked`）。Parser 已同時支援兩者，並以 envelope parent chain 歸屬 session；`log_pattern` 的 `question-02`～`question-05` 分別涵蓋兩種情境的等待與回答。
 - [ ] 在 Visual Studio Experimental Instance 驗證實際 `debugger_wait`／`WaitUI`、同類及不同類等待重疊與解除後的通知行為；已實作範圍和限制見[架構計畫](doc/copilot-status-architecture-plan.md#p2-後續同類事件與通知的擴充性已實作實機驗收待完成)。
 
 ## 驗證注意事項

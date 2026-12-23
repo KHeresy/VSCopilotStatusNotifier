@@ -55,7 +55,7 @@
         { "activity": "Busy" }
       ],
       "forbiddenActivities": ["WaitingForPermission", "Failed", "Cancelled"],
-      "notes": "raw PermissionRequested/PermissionCompleted 已降級為 Envelope，不觸發等待；[confirmation] source=Auto 沒有 SURFACING，不進入 WaitingForPermission。"
+      "notes": "raw PermissionRequested/PermissionCompleted（含 kind=read）配對間隔 ≤3ms，未達 1 秒 + 4 poll 寬限期，不觸發等待；[confirmation] source=Auto 沒有 SURFACING，不進入 WaitingForPermission。"
     },
     {
       "id": "permission-02-manual-permission-pending",
@@ -111,7 +111,7 @@
       "perSession": [
         { "sessionId": "09e3a395-4b7d-466b-b259-ba9a03f58a2b", "terminalOutcome": "Succeeded" }
       ],
-      "notes": "MCP 權限等待由 [broker-confirm] SURFACING → [confirmation] RESOLVED 偵測；shell 權限沒有 broker-confirm，改由 raw PermissionRequested kind=shell → PermissionCompleted 偵測（1 秒 + 4 poll 寬限期）。shell 拒絕（denied-interactively-by-user）後 300ms 的 AbortEvent 沒有 Aborting session，視為權限拒絕而非使用者取消，Send complete 仍為 Succeeded。"
+      "notes": "MCP 權限等待由 [broker-confirm] SURFACING → [confirmation] RESOLVED 偵測；shell／read／url 權限沒有 broker-confirm，改由 raw PermissionRequested → PermissionCompleted 偵測（1 秒 + 4 poll 寬限期）。shell 拒絕（denied-interactively-by-user）後 300ms 的 AbortEvent 沒有 Aborting session，視為權限拒絕而非使用者取消，Send complete 仍為 Succeeded。"
     },
     {
       "id": "plan-01-plan-mode-shell-denied",
@@ -179,6 +179,35 @@
       ],
       "forbiddenActivities": ["Failed", "Cancelled"],
       "notes": "目前行為正確；tool result: name=ask_question 立即回到 Busy。"
+    },
+    {
+      "id": "question-04-ask-user-pending",
+      "logFile": "question-04-ask-user-pending.log",
+      "sourceLogFile": "raw/question-04-ask-user-pending.log",
+      "description": "ask_user 等待回答（UserInputRequestedEvent）",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "expectedQuarantinedCount": 0,
+      "notes": "q.log 情境；ToolExecutionStart name=ask_user 建立 PendingQuestion，UserInputRequestedEvent (type=user_input.requested) 立即進入 WaitingForAnswer。[user-input] SURFACING 不另外解析，避免產生孤兒等待。"
+    },
+    {
+      "id": "question-05-ask-user-answered",
+      "logFile": "question-05-ask-user-answered.log",
+      "sourceLogFile": "raw/question-05-ask-user-answered.log",
+      "description": "ask_user 回答後回到 Busy",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "expectedQuarantinedCount": 0,
+      "notes": "q.log 情境；ask_user 的完成訊號是 ToolExecutionComplete（不是 ask_question 的 tool result），會移除 tool call 與對應等待並回到 Busy。"
     },
     {
       "id": "debugger-01-debugger-wait-immediate",
@@ -338,7 +367,7 @@
       "expectedHistoryImportedCount": 0,
       "expectedReplayImportedCount": 0,
       "expectedQuarantinedCount": 0,
-      "notes": "第一個 session 完成時第二個仍 active，整體維持 Busy；第二個被 Aborting session 取消後兩個都 terminal，Cancelled 優先於 Succeeded。159 組 PermissionRequested/PermissionCompleted 已降級為 Envelope，不產生 WaitingForPermission；[confirmation] RESOLVED 為 source=Auto，沒有對應的 SURFACING。"
+      "notes": "第一個 session 完成時第二個仍 active，整體維持 Busy；第二個被 Aborting session 取消後兩個都 terminal，Cancelled 優先於 Succeeded。159 組 PermissionRequested/PermissionCompleted 中 shell／read／url 配對間隔 ≤458ms（未達寬限期），custom-tool 為 Envelope，不產生 WaitingForPermission；[confirmation] RESOLVED 為 source=Auto，沒有對應的 SURFACING。"
     },
     {
       "id": "error-01-session-error",

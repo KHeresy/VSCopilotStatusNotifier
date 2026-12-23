@@ -5,12 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-23
 
 ### Added
 
-- Added a distinct Waiting for user action state for `debugger_wait` calls with `waitMode=WaitUI`, including a teal mouse-pointer taskbar overlay, continuous attention flashing, localized toast messages, and configurable notifications.
-- Existing six-row notification settings are migrated by preserving their choices and adding defaults for the new state.
+- Added a new Waiting for user action state. When Copilot is waiting for the user to act on screen, the taskbar shows a teal mouse-pointer icon with continuous flashing, and system notifications can be configured with localized messages.
+
+### Changed
+
+- Improved status tracking during long-running Copilot work so the status icon no longer disappears while work is still in progress.
+- Improved recovery after Copilot output is reloaded, cleared, or temporarily unavailable, reducing missed or incorrect status updates.
+- Errors in system notifications or status tracking no longer affect other notifications or taskbar status display.
+
+### Fixed
+
+- Improved detection of the Waiting for permission state: some permission requests that previously did not show as waiting now do, and auto-approved requests no longer falsely appear as waiting.
+- Fixed permission denial sometimes being reported as Cancelled.
+- Closing a Visual Studio window now clears its unhandled system notifications without affecting other Visual Studio windows.
 
 ## [0.2.2] - 2026-12-21
 

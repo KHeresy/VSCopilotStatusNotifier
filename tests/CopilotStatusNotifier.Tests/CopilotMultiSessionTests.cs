@@ -730,6 +730,38 @@ public sealed class CopilotMultiSessionTests
         Assert.IsTrue(terminals.All(terminal => terminal.SessionId == Session1));
     }
 
+    [TestMethod]
+    public void AskUserQuestion_IsAttributedToItsOwnSessionThroughParentChain()
+    {
+        var machine = new CopilotStateMachine();
+        var terminals = CaptureTerminals(machine);
+
+        OpenSession(machine, Session1, "aaaa0001", Now);
+        OpenSession(machine, Session2, "bbbb0001", Now.AddSeconds(1));
+
+        ProcessEnvelope(machine, "a1000001", "aaaa0001", "ToolExecutionStart toolCallId=call_askuser name=ask_user args=\"{}\"", Now.AddSeconds(2));
+        ProcessEnvelope(machine, "a1000002", "a1000001", "HookStartEvent (type=hook.start)", Now.AddSeconds(2));
+        ProcessEnvelope(machine, "a1000003", "a1000002", "HookEndEvent (type=hook.end)", Now.AddSeconds(2));
+        Process(machine, Parse(EnvelopeLine("a1000004", "a1000003", "UserInputRequestedEvent (type=user_input.requested)", ephemeral: true), Now.AddSeconds(2)));
+
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, machine.GetSnapshot(Now.AddSeconds(2)).Activity);
+
+        Process(machine, SendComplete(Session2, Now.AddSeconds(3)));
+
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, machine.GetSnapshot(Now.AddSeconds(3)).Activity);
+        Assert.AreEqual(1, machine.GetSnapshot(Now.AddSeconds(3)).ActiveSessionCount);
+        Assert.AreEqual(Session2, terminals[0].SessionId);
+
+        ProcessEnvelope(machine, "a1000005", "a1000003", "ToolExecutionComplete toolCallId=call_askuser success=True", Now.AddSeconds(4));
+        Process(machine, SendComplete(Session1, Now.AddSeconds(5)));
+
+        Assert.AreEqual(CopilotActivity.Succeeded, machine.GetSnapshot(Now.AddSeconds(5)).Activity);
+        Assert.AreEqual(0, machine.GetSnapshot(Now.AddSeconds(5)).ActiveSessionCount);
+        Assert.AreEqual(0, machine.QuarantinedEventCount);
+        Assert.AreEqual(2, terminals.Count);
+        Assert.AreEqual(Session1, terminals[1].SessionId);
+    }
+
     private static CopilotEvent Start(string sessionId, DateTimeOffset timestamp)
         => CopilotEvent.ForSession(CopilotEventKind.SendStarted, timestamp, sessionId);
 

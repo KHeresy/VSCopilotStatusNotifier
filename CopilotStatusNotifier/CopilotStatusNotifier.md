@@ -4,7 +4,7 @@
 
 使用者切到其他程式後，仍能從工作列辨識一般 Chat 與 Agent 的工作狀態。規劃以獨立 C# VSIX 開發，先支援 Visual Studio 2026；只讀取 GitHub Copilot Output，不解析聊天 UI，也不追蹤行內補全或 NES。工作列提示套用於 Visual Studio 主視窗；視窗啟用狀態只用來決定完成結果是否保留。
 
-`copilot.log` 顯示 Agent 可能依序發生模型處理、工具執行、明確提問及等待回答、權限核准、恢復處理與最後完成。提問等待可用 `ask_question` 的外部工具請求與完成事件及相同 `toolCallId` 配對；權限等待則用 `[broker-confirm] SURFACING` / `[confirmation] RESOLVED` 及 `brokerCallId` 配對。原始 `PermissionRequested` / `PermissionCompleted` 是 SDK 層 request/complete 配對，allow-all 會立即自動核准，一般不作為等待訊號；但 `kind=shell` 的權限不會產生 `[broker-confirm] SURFACING`，因此 shell 權限改以原始配對作為等待訊號。`debugger_wait` 且 `waitMode=WaitUI` 代表等待使用者在 UI 執行操作，與一般提問分開追蹤。一般 `ToolExecutionStart`、模型／回合結束或單純安靜，不足以證明正在等待使用者。日誌含問題、回答和巢狀文字，因此只能取用已驗證的事件型別、狀態與必要關聯 ID，不保存或輸出內容。已在 Visual Studio 2026 Exp 的 GitHub Copilot Output 實測到所需事件；目前 Parser 以實際觀察到的 envelope 與無 envelope 格式為準，但這仍不是公開穩定介面，版本變更時必須重新驗證。
+`copilot.log` 顯示 Agent 可能依序發生模型處理、工具執行、明確提問及等待回答、權限核准、恢復處理與最後完成。提問等待可用 `ask_question` 的外部工具請求與完成事件及相同 `toolCallId` 配對；權限等待則用 `[broker-confirm] SURFACING` / `[confirmation] RESOLVED` 及 `brokerCallId` 配對。原始 `PermissionRequested` / `PermissionCompleted` 是 SDK 層 request/complete 配對，allow-all 會立即自動核准，一般不作為等待訊號；但 `kind=shell`、`kind=read`、`kind=url` 的權限不會產生 `[broker-confirm] SURFACING`，因此這些權限改以原始配對作為等待訊號。`debugger_wait` 且 `waitMode=WaitUI` 代表等待使用者在 UI 執行操作，與一般提問分開追蹤。一般 `ToolExecutionStart`、模型／回合結束或單純安靜，不足以證明正在等待使用者。日誌含問題、回答和巢狀文字，因此只能取用已驗證的事件型別、狀態與必要關聯 ID，不保存或輸出內容。已在 Visual Studio 2026 Exp 的 GitHub Copilot Output 實測到所需事件；目前 Parser 以實際觀察到的 envelope 與無 envelope 格式為準，但這仍不是公開穩定介面，版本變更時必須重新驗證。
 
 ## 狀態與呈現
 
@@ -56,7 +56,7 @@
 | `tool result: name=ask_question brokerCallId=<id>` | 依事件鏈或 `toolCallId`／單一 active session | 標記該提問已完成並解除等待 |
 | `[broker-confirm] SURFACING entry requestId=<id> tool=<tool> brokerCallId=<id>` | 依事件鏈或單一 active session | 記錄待核准權限請求與請求時間（以 `brokerCallId` 為 key） |
 | `[confirmation] RESOLVED tool=<tool> brokerCallId=<id> state=<state> source=<source> -> <result>` | 依 `brokerCallId`、事件鏈或單一 active session | 移除權限請求並解除等待；拒絕也會解除，不算失敗 |
-| `PermissionRequested`／`PermissionCompleted`（原始 SDK 事件） | 依事件鏈 | `kind=shell` 的 `PermissionRequested` 建立權限等待，`PermissionCompleted` 移除並解除等待（`result` 含 `denied`／`rejected` 時記錄拒絕時間）；其他 kind 的 `PermissionRequested` 僅保留為 envelope 事件，不建立等待；allow-all 會立即自動核准 |
+| `PermissionRequested`／`PermissionCompleted`（原始 SDK 事件） | 依事件鏈 | `kind=shell`／`kind=read`／`kind=url` 的 `PermissionRequested` 建立權限等待，`PermissionCompleted` 移除並解除等待（`result` 含 `denied`／`rejected` 時記錄拒絕時間）；`kind=custom-tool` 的 `PermissionRequested` 僅保留為 envelope 事件，不建立等待；allow-all 會立即自動核准 |
 | `ExitPlanModeRequestedEvent`／`ExitPlanModeCompletedEvent` | 依事件歸屬 | 設定／清除計畫等待 |
 | `SessionIdle`／`AssistantIdleEvent` | 依事件歸屬 | 只記錄閒置起始時間，不清除錯誤、取消待確認或等待項目 |
 | `SessionSnapshotRewindEvent` | 依事件鏈歸屬 | 重置該 session，見「重播與 rewind」 |
@@ -73,7 +73,7 @@
 
 | 狀態 | 條件 |
 | --- | --- |
-| Waiting for permission | 任一 active session 的 `SURFACING` 權限請求、`kind=shell` 權限請求或計畫等待，自入庫後已歷經至少 4 次輪詢（`BeginPoll`）且已達 1 秒時間下限 |
+| Waiting for permission | 任一 active session 的 `SURFACING` 權限請求、`kind=shell`／`kind=read`／`kind=url` 權限請求或計畫等待，自入庫後已歷經至少 4 次輪詢（`BeginPoll`）且已達 1 秒時間下限 |
 | Waiting for an answer | 未達上述條件，且任一 active session 有 `IsWaiting` 且未完成的提問（無寬限期） |
 | Waiting for user action | 未達上述條件，且任一 active session 有尚未完成的 `debugger_wait`／`WaitUI` 工具呼叫 |
 | Working（Busy） | 其餘情況；包含寬限期內的權限／計畫請求與一般工具執行 |
