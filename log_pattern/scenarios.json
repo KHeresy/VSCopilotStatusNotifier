@@ -114,6 +114,25 @@
       "notes": "MCP 權限等待由 [broker-confirm] SURFACING → [confirmation] RESOLVED 偵測；shell／read／url 權限沒有 broker-confirm，改由 raw PermissionRequested → PermissionCompleted 偵測（1 秒 + 4 poll 寬限期）。shell 拒絕（denied-interactively-by-user）後 300ms 的 AbortEvent 沒有 Aborting session，視為權限拒絕而非使用者取消，Send complete 仍為 Succeeded。"
     },
     {
+      "id": "permission-05-abort-after-denial-window",
+      "logFile": "permission-05-abort-after-denial-window.log",
+      "sourceLogFile": "raw/permission-05-abort-after-denial-window.log",
+      "description": "shell 權限拒絕後超過 5 秒才收到 AbortEvent，應視為使用者取消",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" },
+        { "activity": "Cancelled" }
+      ],
+      "forbiddenActivities": ["Failed", "Succeeded"],
+      "perSession": [
+        { "sessionId": "44444444-4444-4444-4444-444444444444", "terminalOutcome": "Cancelled" }
+      ],
+      "expectedQuarantinedCount": 0,
+      "notes": "合成 dummy log；PermissionRequested → PermissionCompleted 間隔 1.8 秒，先觀察 WaitingForPermission。拒絕後 6.001 秒的 AbortEvent 超出 5 秒窗口，會設定 AbortPendingSince，Send complete 因此為 Cancelled。"
+    },
+    {
       "id": "plan-01-plan-mode-shell-denied",
       "logFile": "plan-01-plan-mode-shell-denied.log",
       "sourceLogFile": "raw/plan-01-plan-mode-shell-denied.log",
@@ -370,6 +389,89 @@
       "notes": "第一個 session 完成時第二個仍 active，整體維持 Busy；第二個被 Aborting session 取消後兩個都 terminal，Cancelled 優先於 Succeeded。159 組 PermissionRequested/PermissionCompleted 中 shell／read／url 配對間隔 ≤458ms（未達寬限期），custom-tool 為 Envelope，不產生 WaitingForPermission；[confirmation] RESOLVED 為 source=Auto，沒有對應的 SURFACING。"
     },
     {
+      "id": "session-05-quarantine-unattributed-event",
+      "logFile": "session-05-quarantine-unattributed-event.log",
+      "sourceLogFile": "raw/session-05-quarantine-unattributed-event.log",
+      "description": "兩個 active session 時收到無 session 的 SessionError，應 quarantine 而不是猜 session",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "perSession": [
+        { "sessionId": "22222222-2222-2222-2222-222222222222", "terminalOutcome": "Succeeded" },
+        { "sessionId": "33333333-3333-3333-3333-333333333333", "terminalOutcome": "Succeeded" }
+      ],
+      "expectedHistoryImportedCount": 0,
+      "expectedReplayImportedCount": 0,
+      "expectedQuarantinedCount": 1,
+      "expectedDiagnostics": [
+        { "area": "Quarantine", "messageContains": "multiple active sessions" }
+      ],
+      "notes": "合成 dummy log；SessionError 沒有 envelope，兩個 active sessions 時 resolver 無法歸屬，計入 quarantine；後續兩個 Send complete 仍正常 Succeeded。"
+    },
+    {
+      "id": "session-06-replay-terminal-isolation",
+      "logFile": "session-06-replay-terminal-isolation.log",
+      "sourceLogFile": "raw/session-06-replay-terminal-isolation.log",
+      "description": "replay 中的 Send failed 只匯入 history，不可終結 live session",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "perSession": [
+        { "sessionId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "terminalOutcome": "Succeeded" }
+      ],
+      "expectedHistoryImportedCount": 2,
+      "expectedReplayImportedCount": 2,
+      "expectedQuarantinedCount": 0,
+      "notes": "合成 dummy log；replay 期間的 SessionStartEvent 與 Send failed 都只進 history，Send failed 不會把 live session A 終結為 Failed；silent resume 結束 replay 後，Send complete 才將 A 終結為 Succeeded。"
+    },
+    {
+      "id": "session-07-rewind-resets-only-target-session",
+      "logFile": "session-07-rewind-resets-only-target-session.log",
+      "sourceLogFile": "raw/session-07-rewind-resets-only-target-session.log",
+      "description": "SessionSnapshotRewindEvent 只重置被歸屬的 session，不影響另一個 active session",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "perSession": [
+        { "sessionId": "dddddddd-dddd-dddd-dddd-dddddddddddd", "terminalOutcome": "Succeeded" }
+      ],
+      "expectedHistoryImportedCount": 0,
+      "expectedReplayImportedCount": 0,
+      "expectedQuarantinedCount": 0,
+      "expectedDiagnostics": [
+        { "area": "Rewind", "messageContains": "state reset" }
+      ],
+      "notes": "合成 dummy log；session C 被 Aborting session 終結後，parent 指向 C root 的 SessionSnapshotRewindEvent 只移除 C；session D 仍 active，最後 Send complete 為 Succeeded。若 rewind 誤清 D 或未清 C，最終聚合狀態會是 Cancelled。"
+    },
+    {
+      "id": "session-08-reload-binds-new-root",
+      "logFile": "session-08-reload-binds-new-root.log",
+      "sourceLogFile": "raw/session-08-reload-binds-new-root.log",
+      "description": "reload／silent resume 後，新 root 的 envelope 事件應綁定回原 session",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Failed" }
+      ],
+      "forbiddenActivities": ["Succeeded", "Cancelled"],
+      "perSession": [
+        { "sessionId": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", "terminalOutcome": "Failed" }
+      ],
+      "expectedHistoryImportedCount": 0,
+      "expectedReplayImportedCount": 0,
+      "expectedQuarantinedCount": 0,
+      "notes": "合成 dummy log；silent resume 設定 root context 後，parent=new-root 的 AssistantTurnRetryEvent 與 ModelCallFailureEvent 依 root context 歸屬 session E；ModelCallFailureEvent 設定 ErrorPending，Send complete 因此為 Failed。"
+    },
+    {
       "id": "error-01-session-error",
       "logFile": "error-01-session-error.log",
       "sourceLogFile": "raw/error-01-session-error.log",
@@ -429,6 +531,23 @@
         { "sessionId": "37d44652-4abf-4669-86c4-119e35fd67b2", "terminalOutcome": "Failed" }
       ],
       "notes": "目前行為正確；log 開頭有兩行空白（原 session-03 第 37–38 行），replay 需忽略無時間戳行。provider 404 走 Send complete + ErrorPending 路徑。"
+    },
+    {
+      "id": "error-05-send-failed",
+      "logFile": "error-05-send-failed.log",
+      "sourceLogFile": "raw/error-05-send-failed.log",
+      "description": "Send failed 直接將 active session 終結為 Failed",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Failed" }
+      ],
+      "forbiddenActivities": ["Succeeded", "Cancelled"],
+      "perSession": [
+        { "sessionId": "11111111-1111-1111-1111-111111111111", "terminalOutcome": "Failed" }
+      ],
+      "expectedQuarantinedCount": 0,
+      "notes": "合成 dummy log；Send failed 由 SendFailedRegex 解析，HandleSendFailed 直接 finalize 為 Failed。"
     }
   ]
 }
