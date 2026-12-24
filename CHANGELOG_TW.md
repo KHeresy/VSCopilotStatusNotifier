@@ -5,6 +5,16 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [0.3.1] - 2026-12-24
+
+### 變更
+
+- 開發文件新增 NuGet 套件維護限制：不得脫離目標 Visual Studio／VSSDK 版本任意更新；升級前須確認組件繫結支援，並在 Experimental Instance 驗證。
+
+### 修正
+
+- 修正 VSIX 的 `System.Text.Json` 組件繫結：改用 VSSDK 對齊的 `10.0.10`，不再使用 `11.0.1`，避免解析 `debugger_wait` 輸出時發生 `FileNotFoundException`；測試專案同步使用相同版本。
+
 ## [0.3.0] - 2026-12-24
 
 ### 新增

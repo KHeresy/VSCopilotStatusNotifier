@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="Heresy.CopilotStatusNotifier" Version="0.3.0" Language="en-US" Publisher="Heresy" />
+    <Identity Id="Heresy.CopilotStatusNotifier" Version="0.3.1" Language="en-US" Publisher="Heresy" />
     <DisplayName>Copilot Status Notifier for Visual Studio</DisplayName>
     <Description xml:space="preserve">Monitors the GitHub Copilot Output pane to recognize Copilot activity, notifies them by updating the taskbar button icon or sending Windows notifications, making it easier to multitask.</Description>
     <MoreInfo>https://github.com/KHeresy/VSCopilotStatusNotifier</MoreInfo>
