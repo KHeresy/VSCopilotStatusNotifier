@@ -219,10 +219,17 @@ jobs:
           $config.Save($configPath)
           Write-Host "Configured Microsoft.Identity.Client binding redirect to $msalVersion"
 
-          & $vsixPublisher publish `
-            -payload '.\release-assets\CopilotStatusNotifier.vsix' `
-            -publishManifest '.\vs-publish.json' `
-            -personalAccessToken $exchange.credential
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
+          $payload = (Resolve-Path '.\release-assets\CopilotStatusNotifier.vsix').Path
+          Push-Location '.\Deployment'
+          try {
+            & $vsixPublisher publish `
+              -payload $payload `
+              -publishManifest '.\vs-publish.json' `
+              -personalAccessToken $exchange.credential
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+          }
+          finally {
+            Pop-Location
           }

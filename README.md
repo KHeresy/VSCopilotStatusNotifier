@@ -20,9 +20,9 @@ Notification behavior for each state can be configured separately for when Visua
 
 Each Copilot state shows a different badge on the Visual Studio taskbar icon:
 
-| Working | Waiting for an answer | Waiting for permission | Succeeded | Cancelled | Failed |
-|---|---|---|---|---|---|
-| ![Working](doc/images/busy.png) | ![Waiting for an answer](doc/images/ask.png) | ![Waiting for permission](doc/images/request.png) | ![Succeeded](doc/images/successeded.png) | ![Cancelled](doc/images/canceled.png) | ![Failed](doc/images/error.png) |
+| Working | Waiting for an answer | Waiting for permission | Waiting for user action | Succeeded | Cancelled | Failed |
+|---|---|---|---|---|---|---|
+| ![Working](doc/images/busy.png) | ![Waiting for an answer](doc/images/ask.png) | ![Waiting for permission](doc/images/request.png) | ![Waiting for user action](doc/images/action.png) | ![Succeeded](doc/images/successeded.png) | ![Cancelled](doc/images/canceled.png) | ![Failed](doc/images/error.png) |
 
 ### Default notifications
 
@@ -33,13 +33,15 @@ The defaults match the tables in **Tools > Options > Copilot Status Notifier**. 
 | Working | Yes / Yes | No / No | No / No |
 | Waiting for an answer | Yes / Yes | Yes / Yes | No / Yes |
 | Waiting for permission | Yes / Yes | Yes / Yes | No / Yes |
+| Waiting for user action | Yes / Yes | Yes / Yes | No / Yes |
 | Succeeded | Yes / Yes | No / No | No / No |
 | Cancelled | Yes / Yes | No / No | No / No |
 | Failed | Yes / Yes | No / Yes | Yes / Yes |
 
 Notes:
-- Taskbar icons: Working shows a busy icon, Waiting for an answer a question mark, Waiting for permission a yellow warning triangle with an exclamation mark, Succeeded a green check mark, Cancelled a gray horizontal line, and Failed a red circular exclamation mark; Idle clears the icon.
-- Taskbar flash: continuous while waiting for an answer or permission, three flashes for other enabled states.
+- Taskbar icons: Working shows a busy icon, Waiting for an answer a question mark, Waiting for permission a yellow warning triangle with an exclamation mark, Waiting for user action a teal mouse pointer, Succeeded a green check mark, Cancelled a gray horizontal line, and Failed a red circular exclamation mark; Idle clears the icon.
+- Waiting for user action is triggered by a `debugger_wait` tool call with `waitMode=WaitUI`; it is distinct from a question that needs an answer.
+- Taskbar flash: continuous while waiting for an answer, permission, or user action, three flashes for other enabled states.
 
 Foreground terminal states are shown briefly (about one second); background terminal states remain until Visual Studio returns to the foreground.
 
@@ -52,12 +54,12 @@ Open **Tools > Options > Copilot Status Notifier** to configure notifications. T
 - **Foreground notifications**
 - **Background notifications**
 
-Each table has one row per configurable Copilot state (Working, Waiting for an answer, Waiting for permission, Succeeded, Cancelled, Failed) with three channels. The Idle state (no active Copilot session) is not listed; it always clears the taskbar icon and never flashes or shows a notification.
+Each table has one row per configurable Copilot state (Working, Waiting for an answer, Waiting for permission, Waiting for user action, Succeeded, Cancelled, Failed) with three channels. The Idle state (no active Copilot session) is not listed; it always clears the taskbar icon and never flashes or shows a notification.
 
 | Column | Effect |
 |---|---|
 | Taskbar icon | Shows the state's icon on the Visual Studio taskbar button |
-| Taskbar flash | Flashes the taskbar button and window title bar: continuous while waiting for an answer or permission, three flashes for other enabled states |
+| Taskbar flash | Flashes the taskbar button and window title bar: continuous while waiting for an answer, permission, or user action, three flashes for other enabled states |
 | System notification | Shows a Windows system notification |
 
 Rows cannot be added, removed, or renamed. Changes take effect without restarting Visual Studio. The defaults match the table in [Default notifications](#default-notifications).
@@ -93,6 +95,11 @@ The extension starts automatically in Visual Studio. To view diagnostics, open *
 ## Development
 
 Build, test, debugging, and Experimental Instance instructions are in [DEVELOPMENT.md](doc/DEVELOPMENT.md).
+
+## Changelog and known issues
+
+- [Changelog](CHANGELOG.md)
+- [Known issues](KNOWN_ISSUES.md)
 
 ## Privacy and limitations
 

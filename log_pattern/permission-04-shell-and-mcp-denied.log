@@ -1,0 +1,25 @@
+10:00:00:000	[CliBackend Information] Send start. session=09e3a395-4b7d-466b-b259-ba9a03f58a2b.
+10:00:01:000	[CliBackend Information] << [id=99d65be9 parent=2fdd218b agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-9aa29a6daa2bb18a name=tool_search_tool args="..."
+10:00:01:100	[CliBackend Information] << [id=8ad729a4 parent=37946f94 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-9aa29a6daa2bb18a success=True "..."
+10:00:02:000	[CliBackend Information] << [id=a857180f parent=f39e5a89 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-b38b0f30107ab3c4 name=mcp_DeepWiki_ask_wiki_question_c10164c091f7c683 args="..."
+10:00:02:000	[CliBackend Information] << [id=a6bc0ce2 parent=a5a3352f agent=-] PermissionRequested requestId=4c3d5a2b-4631-4e11-a77a-4b7818771f12 kind=custom-tool toolCallId=chatcmpl-tool-b38b0f30107ab3c4 title=...
+10:00:02:000	[CliBackend Information] << [id=83bf8d3e parent=a6bc0ce2 agent=-] PermissionCompleted requestId=4c3d5a2b-4631-4e11-a77a-4b7818771f12 result=approved
+10:00:02:100	[CliBackend Information] [broker-confirm] SURFACING entry requestId=549e989f5f8a4048bd0318d20a6b1469 tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-b38b0f30107ab3c4.
+10:00:05:100	[CliBackend Information] [confirmation] RESOLVED tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-b38b0f30107ab3c4 state=Rejected source=LocalUser -> Rejected
+10:00:05:200	[CliBackend Information] << [id=84d95da7 parent=5e9d13b6 agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-b38b0f30107ab3c4 success=False ERROR rejected: The user rejected this tool call.
+10:00:05:400	[CliBackend Information] << [id=72738456 parent=41d1ecf4 agent=- ephemeral] AssistantIdleEvent (type=assistant.idle)
+10:00:05:400	[CliBackend Information] << [id=126563a2 parent=41d1ecf4 agent=- ephemeral] SessionIdle
+10:00:05:500	[CliBackend Information] Send complete. session=09e3a395-4b7d-466b-b259-ba9a03f58a2b.
+10:00:06:000	[CliBackend Information] Send start. session=09e3a395-4b7d-466b-b259-ba9a03f58a2b.
+10:00:07:000	[CliBackend Information] << [id=42d7578b parent=04bcad25 agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-94441bbe6d25985f name=powershell args="..."
+10:00:08:000	[CliBackend Information] << [id=49845dc1 parent=9322e18f agent=-] PermissionRequested requestId=41d1374d-5df9-490b-8788-0075cbd99996 kind=shell toolCallId=chatcmpl-tool-94441bbe6d25985f title=...
+10:00:10:000	[CliBackend Information] << [id=db0ac2dd parent=49845dc1 agent=-] PermissionCompleted requestId=41d1374d-5df9-490b-8788-0075cbd99996 result=approved
+10:00:10:100	[CliBackend Information] << [id=efbf3aaa parent=a3ba2d7d agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-94441bbe6d25985f success=True "..."
+10:00:11:000	[CliBackend Information] << [id=26e3d28c parent=7d07d2ea agent=-] ToolExecutionStart toolCallId=chatcmpl-tool-8e85f262b8e07484 name=powershell args="..."
+10:00:12:000	[CliBackend Information] << [id=ab0e6d12 parent=863cf254 agent=-] PermissionRequested requestId=976730a1-989b-4d85-9e7d-f45adee591ed kind=shell toolCallId=chatcmpl-tool-8e85f262b8e07484 title=...
+10:00:15:000	[CliBackend Information] << [id=708e1a7c parent=ab0e6d12 agent=-] PermissionCompleted requestId=976730a1-989b-4d85-9e7d-f45adee591ed result=denied-interactively-by-user
+10:00:15:100	[CliBackend Information] << [id=0b3eff83 parent=708e1a7c agent=-] ToolExecutionComplete toolCallId=chatcmpl-tool-8e85f262b8e07484 success=False ERROR rejected: The user rejected this tool call.
+10:00:15:300	[CliBackend Information] << [id=ccfa09bb parent=bf3ac71c agent=-] AbortEvent (type=abort)
+10:00:15:400	[CliBackend Information] << [id=a33bad8f parent=ccfa09bb agent=- ephemeral] AssistantIdleEvent (type=assistant.idle)
+10:00:15:400	[CliBackend Information] << [id=f7f7341f parent=ccfa09bb agent=- ephemeral] SessionIdle
+10:00:15:500	[CliBackend Information] Send complete. session=09e3a395-4b7d-466b-b259-ba9a03f58a2b.

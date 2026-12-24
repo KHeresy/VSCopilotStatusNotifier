@@ -1,0 +1,553 @@
+{
+  "version": 1,
+  "defaults": {
+    "baseDate": "2026-01-02",
+    "pollIntervalMs": 250,
+    "isForeground": false,
+    "tailSimulationMs": 0
+  },
+  "scenarios": [
+    {
+      "id": "completion-01-normal-completion",
+      "logFile": "completion-01-normal-completion.log",
+      "sourceLogFile": "raw/completion-01-normal-completion.log",
+      "description": "兩次 DeepWiki 權限核准後完成",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "notes": "兩次 manual permission 等待由 [broker-confirm] SURFACING → [confirmation] RESOLVED 偵測。"
+    },
+    {
+      "id": "completion-02-idle-without-completion",
+      "logFile": "completion-02-idle-without-completion.log",
+      "sourceLogFile": "raw/completion-02-idle-without-completion.log",
+      "description": "沒有 Send complete，6 秒後 idle timeout 回到 Idle",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" },
+        { "activity": "Idle" }
+      ],
+      "forbiddenActivities": ["Succeeded", "Failed", "Cancelled"],
+      "expectedDiagnostics": [
+        { "area": "SessionExpired", "messageContains": "idle without completion" }
+      ],
+      "tailSimulationMs": 7000,
+      "notes": "log 內含兩次 manual permission 等待；tail 需大於 6 秒 idle timeout。"
+    },
+    {
+      "id": "permission-01-allow-all-auto-approved",
+      "logFile": "permission-01-allow-all-auto-approved.log",
+      "sourceLogFile": "raw/permission-01-allow-all-auto-approved.log",
+      "description": "allow-all 自動核准，不應出現 WaitingForPermission",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["WaitingForPermission", "Failed", "Cancelled"],
+      "notes": "raw PermissionRequested/PermissionCompleted（含 kind=read）配對間隔 ≤3ms，未達 1 秒 + 4 poll 寬限期，不觸發等待；[confirmation] source=Auto 沒有 SURFACING，不進入 WaitingForPermission。"
+    },
+    {
+      "id": "permission-02-manual-permission-pending",
+      "logFile": "permission-02-manual-permission-pending.log",
+      "sourceLogFile": "raw/permission-02-manual-permission-pending.log",
+      "description": "第一次 Send 完成後，第二次 Send 的 manual permission 等待中",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "tailSimulationMs": 2000,
+      "notes": "manual permission 等待由 [broker-confirm] SURFACING 偵測；tail 需大於 1 秒 permission grace。"
+    },
+    {
+      "id": "permission-03-manual-permission-approved",
+      "logFile": "permission-03-manual-permission-approved.log",
+      "sourceLogFile": "raw/permission-03-manual-permission-approved.log",
+      "description": "manual permission 核准後回到 Busy",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "notes": "manual permission 等待由 [broker-confirm] SURFACING → [confirmation] RESOLVED 偵測；log 內 request 與 LocalUser 核准相隔約 1.4 秒，足以觀察等待。"
+    },
+    {
+      "id": "permission-04-shell-and-mcp-denied",
+      "logFile": "permission-04-shell-and-mcp-denied.log",
+      "sourceLogFile": "raw/permission-04-shell-and-mcp-denied.log",
+      "description": "MCP 權限被拒（broker-confirm）與 shell 權限核准／拒絕（raw pair），拒絕後的 AbortEvent 不應變成 Cancelled",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "perSession": [
+        { "sessionId": "09e3a395-4b7d-466b-b259-ba9a03f58a2b", "terminalOutcome": "Succeeded" }
+      ],
+      "notes": "MCP 權限等待由 [broker-confirm] SURFACING → [confirmation] RESOLVED 偵測；shell／read／url 權限沒有 broker-confirm，改由 raw PermissionRequested → PermissionCompleted 偵測（1 秒 + 4 poll 寬限期）。shell 拒絕（denied-interactively-by-user）後 300ms 的 AbortEvent 沒有 Aborting session，視為權限拒絕而非使用者取消，Send complete 仍為 Succeeded。"
+    },
+    {
+      "id": "permission-05-abort-after-denial-window",
+      "logFile": "permission-05-abort-after-denial-window.log",
+      "sourceLogFile": "raw/permission-05-abort-after-denial-window.log",
+      "description": "shell 權限拒絕後超過 5 秒才收到 AbortEvent，應視為使用者取消",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Busy" },
+        { "activity": "Cancelled" }
+      ],
+      "forbiddenActivities": ["Failed", "Succeeded"],
+      "perSession": [
+        { "sessionId": "44444444-4444-4444-4444-444444444444", "terminalOutcome": "Cancelled" }
+      ],
+      "expectedQuarantinedCount": 0,
+      "notes": "合成 dummy log；PermissionRequested → PermissionCompleted 間隔 1.8 秒，先觀察 WaitingForPermission。拒絕後 6.001 秒的 AbortEvent 超出 5 秒窗口，會設定 AbortPendingSince，Send complete 因此為 Cancelled。"
+    },
+    {
+      "id": "plan-01-plan-mode-shell-denied",
+      "logFile": "plan-01-plan-mode-shell-denied.log",
+      "sourceLogFile": "raw/plan-01-plan-mode-shell-denied.log",
+      "description": "Plan mode 拒絕 shell 權限，不應變成 Failed 或 WaitingForPermission",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["Failed", "WaitingForPermission", "Cancelled"],
+      "notes": "目前行為正確；[SdkPlanModeController] 拒絕訊息 parser 未解析，但 PermissionCompleted denied 不會設定 ErrorPending。"
+    },
+    {
+      "id": "plan-02-exit-plan-mode-pending",
+      "logFile": "plan-02-exit-plan-mode-pending.log",
+      "sourceLogFile": "raw/plan-02-exit-plan-mode-pending.log",
+      "description": "exit_plan_mode 等待核准（log 內含先前的 ask_question 等待）",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "tailSimulationMs": 2000,
+      "notes": "WaitingForPermission 約在 ExitPlanModeRequestedEvent 後 1 秒出現；前一個轉換是 Send start 的 Busy，不適用 withinMs。tail 需大於 1 秒 permission grace。"
+    },
+    {
+      "id": "question-01-ask-question-fault",
+      "logFile": "question-01-ask-question-fault.log",
+      "sourceLogFile": "raw/question-01-ask-question-fault.log",
+      "description": "ask_question tool fault，不應變成 Failed 或 WaitingForAnswer",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["Failed", "WaitingForAnswer", "Cancelled"],
+      "notes": "目前行為正確；tool fault 無 regex，ToolExecutionComplete success=False 只移除 tool call。"
+    },
+    {
+      "id": "question-02-ask-question-pending",
+      "logFile": "question-02-ask-question-pending.log",
+      "sourceLogFile": "raw/question-02-ask-question-pending.log",
+      "description": "ask_question 等待回答",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "notes": "目前行為正確；Questions asked 立即進入 WaitingForAnswer。"
+    },
+    {
+      "id": "question-03-ask-question-answered",
+      "logFile": "question-03-ask-question-answered.log",
+      "sourceLogFile": "raw/question-03-ask-question-answered.log",
+      "description": "ask_question 回答後回到 Busy",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "notes": "目前行為正確；tool result: name=ask_question 立即回到 Busy。"
+    },
+    {
+      "id": "question-04-ask-user-pending",
+      "logFile": "question-04-ask-user-pending.log",
+      "sourceLogFile": "raw/question-04-ask-user-pending.log",
+      "description": "ask_user 等待回答（UserInputRequestedEvent）",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "expectedQuarantinedCount": 0,
+      "notes": "q.log 情境；ToolExecutionStart name=ask_user 建立 PendingQuestion，UserInputRequestedEvent (type=user_input.requested) 立即進入 WaitingForAnswer。[user-input] SURFACING 不另外解析，避免產生孤兒等待。"
+    },
+    {
+      "id": "question-05-ask-user-answered",
+      "logFile": "question-05-ask-user-answered.log",
+      "sourceLogFile": "raw/question-05-ask-user-answered.log",
+      "description": "ask_user 回答後回到 Busy",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "expectedQuarantinedCount": 0,
+      "notes": "q.log 情境；ask_user 的完成訊號是 ToolExecutionComplete（不是 ask_question 的 tool result），會移除 tool call 與對應等待並回到 Busy。"
+    },
+    {
+      "id": "debugger-01-debugger-wait-immediate",
+      "logFile": "debugger-01-debugger-wait-immediate.log",
+      "sourceLogFile": "raw/debugger-01-debugger-wait-immediate.log",
+      "description": "debugger_wait 立即完成，不應出現 WaitingForAction",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["WaitingForAction", "Failed", "Cancelled"],
+      "notes": "目前行為正確；ToolExecutionStart 與 tool result 同時間戳，同一 poll 內完成。"
+    },
+    {
+      "id": "debugger-02-debugger-wait-pending",
+      "logFile": "debugger-02-debugger-wait-pending.log",
+      "sourceLogFile": "raw/debugger-02-debugger-wait-pending.log",
+      "description": "debugger_wait 等待中（log 內含三次 ask_question 等待與一次 ask_question fault）",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAction" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "notes": "目前行為正確；ask_question fault 沒有 Questions asked，不產生 WaitingForAnswer。前兩次 debugger_wait 在同一 poll 內完成，不產生 WaitingForAction。"
+    },
+    {
+      "id": "debugger-03-debugger-wait-completed",
+      "logFile": "debugger-03-debugger-wait-completed.log",
+      "sourceLogFile": "raw/debugger-03-debugger-wait-completed.log",
+      "description": "debugger_wait 完成後回到 Busy（log 內含三次 ask_question 等待）",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAction" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "notes": "目前行為正確；tool result: name=debugger_wait 立即回到 Busy。"
+    },
+    {
+      "id": "abort-01-abort-cancelled",
+      "logFile": "abort-01-abort-cancelled.log",
+      "sourceLogFile": "raw/abort-01-abort-cancelled.log",
+      "description": "exit_plan_mode 等待中取消（log 內含先前的 ask_question 等待）",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForAnswer" },
+        { "activity": "Busy" },
+        { "activity": "WaitingForPermission" },
+        { "activity": "Cancelled" }
+      ],
+      "forbiddenActivities": ["Failed", "Succeeded"],
+      "notes": "目前行為正確；Aborting session 立即 Cancelled。"
+    },
+    {
+      "id": "abort-02-ask-abort-cancelled",
+      "logFile": "abort-02-ask-abort-cancelled.log",
+      "sourceLogFile": "raw/abort-02-ask-abort-cancelled.log",
+      "description": "ask mode Send 取消",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Cancelled" }
+      ],
+      "forbiddenActivities": ["Failed", "Succeeded"],
+      "notes": "目前行為正確；Aborting session 立即 Cancelled。"
+    },
+    {
+      "id": "abort-03-ask-second-send-start",
+      "logFile": "abort-03-ask-second-send-start.log",
+      "sourceLogFile": "raw/abort-03-ask-second-send-start.log",
+      "description": "取消後第二次 Send start 回到 Busy",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Cancelled" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["Failed", "Succeeded"],
+      "notes": "目前行為正確；第二次 Send start 移除 terminal session 並建立新的 active session。"
+    },
+    {
+      "id": "session-01-restore-replay",
+      "logFile": "session-01-restore-replay.log",
+      "sourceLogFile": "raw/session-01-restore-replay.log",
+      "description": "restore replay 28 個 persisted events（含 SessionStartEvent 共匯入 29 個），只匯入 history，不產生通知",
+      "expectedTransitions": [
+        { "activity": "Idle" }
+      ],
+      "forbiddenActivities": ["Busy", "WaitingForAnswer", "WaitingForPermission", "WaitingForAction", "Succeeded", "Cancelled", "Failed"],
+      "expectedHistoryImportedCount": 29,
+      "expectedReplayImportedCount": 29,
+      "expectedQuarantinedCount": 0,
+      "notes": "目前行為正確；replay 不應產生 terminal 或等待狀態。"
+    },
+    {
+      "id": "session-02-ask-reload-silent-resume",
+      "logFile": "session-02-ask-reload-silent-resume.log",
+      "sourceLogFile": "raw/session-02-ask-reload-silent-resume.log",
+      "description": "ask mode reload 後 silent resume，不 replay history",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["WaitingForAnswer", "WaitingForPermission", "WaitingForAction", "Succeeded", "Cancelled", "Failed"],
+      "expectedHistoryImportedCount": 0,
+      "expectedReplayImportedCount": 0,
+      "expectedQuarantinedCount": 0,
+      "notes": "目前行為正確；silent resume 不匯入 history。"
+    },
+    {
+      "id": "session-03-session-switch-404-failed",
+      "logFile": "session-03-session-switch-404-failed.log",
+      "sourceLogFile": "raw/session-03-session-switch-404-failed.log",
+      "description": "session 切換時 SDK session exception 404，應回報 Failed",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Failed" }
+      ],
+      "forbiddenActivities": ["Cancelled", "Succeeded"],
+      "perSession": [
+        { "sessionId": "3e49f839-0b56-4954-933e-7c119160ea44", "terminalOutcome": "Failed" }
+      ],
+      "tailSimulationMs": 3000,
+      "notes": "SDK session exception 直接將 active session 終結為 Failed；tail 保留 3 秒。"
+    },
+    {
+      "id": "session-04-concurrent-sessions-complete-and-abort",
+      "logFile": "session-04-concurrent-sessions-complete-and-abort.log",
+      "sourceLogFile": "raw/session-04-concurrent-sessions-complete-and-abort.log",
+      "description": "兩個並行 session：第一個完成（Succeeded），第二個被取消（Cancelled）",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Cancelled" }
+      ],
+      "forbiddenActivities": ["Failed", "Succeeded", "WaitingForPermission", "WaitingForAnswer", "WaitingForAction"],
+      "perSession": [
+        { "sessionId": "a46a65d2-a4a2-45ed-ac8b-dbdef4850147", "terminalOutcome": "Succeeded" },
+        { "sessionId": "9c69dddc-d745-47d8-8eeb-568259ffa330", "terminalOutcome": "Cancelled" }
+      ],
+      "expectedHistoryImportedCount": 0,
+      "expectedReplayImportedCount": 0,
+      "expectedQuarantinedCount": 0,
+      "notes": "第一個 session 完成時第二個仍 active，整體維持 Busy；第二個被 Aborting session 取消後兩個都 terminal，Cancelled 優先於 Succeeded。159 組 PermissionRequested/PermissionCompleted 中 shell／read／url 配對間隔 ≤458ms（未達寬限期），custom-tool 為 Envelope，不產生 WaitingForPermission；[confirmation] RESOLVED 為 source=Auto，沒有對應的 SURFACING。"
+    },
+    {
+      "id": "session-05-quarantine-unattributed-event",
+      "logFile": "session-05-quarantine-unattributed-event.log",
+      "sourceLogFile": "raw/session-05-quarantine-unattributed-event.log",
+      "description": "兩個 active session 時收到無 session 的 SessionError，應 quarantine 而不是猜 session",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "perSession": [
+        { "sessionId": "22222222-2222-2222-2222-222222222222", "terminalOutcome": "Succeeded" },
+        { "sessionId": "33333333-3333-3333-3333-333333333333", "terminalOutcome": "Succeeded" }
+      ],
+      "expectedHistoryImportedCount": 0,
+      "expectedReplayImportedCount": 0,
+      "expectedQuarantinedCount": 1,
+      "expectedDiagnostics": [
+        { "area": "Quarantine", "messageContains": "multiple active sessions" }
+      ],
+      "notes": "合成 dummy log；SessionError 沒有 envelope，兩個 active sessions 時 resolver 無法歸屬，計入 quarantine；後續兩個 Send complete 仍正常 Succeeded。"
+    },
+    {
+      "id": "session-06-replay-terminal-isolation",
+      "logFile": "session-06-replay-terminal-isolation.log",
+      "sourceLogFile": "raw/session-06-replay-terminal-isolation.log",
+      "description": "replay 中的 Send failed 只匯入 history，不可終結 live session",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "perSession": [
+        { "sessionId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "terminalOutcome": "Succeeded" }
+      ],
+      "expectedHistoryImportedCount": 2,
+      "expectedReplayImportedCount": 2,
+      "expectedQuarantinedCount": 0,
+      "notes": "合成 dummy log；replay 期間的 SessionStartEvent 與 Send failed 都只進 history，Send failed 不會把 live session A 終結為 Failed；silent resume 結束 replay 後，Send complete 才將 A 終結為 Succeeded。"
+    },
+    {
+      "id": "session-07-rewind-resets-only-target-session",
+      "logFile": "session-07-rewind-resets-only-target-session.log",
+      "sourceLogFile": "raw/session-07-rewind-resets-only-target-session.log",
+      "description": "SessionSnapshotRewindEvent 只重置被歸屬的 session，不影響另一個 active session",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Succeeded" }
+      ],
+      "forbiddenActivities": ["Failed", "Cancelled"],
+      "perSession": [
+        { "sessionId": "dddddddd-dddd-dddd-dddd-dddddddddddd", "terminalOutcome": "Succeeded" }
+      ],
+      "expectedHistoryImportedCount": 0,
+      "expectedReplayImportedCount": 0,
+      "expectedQuarantinedCount": 0,
+      "expectedDiagnostics": [
+        { "area": "Rewind", "messageContains": "state reset" }
+      ],
+      "notes": "合成 dummy log；session C 被 Aborting session 終結後，parent 指向 C root 的 SessionSnapshotRewindEvent 只移除 C；session D 仍 active，最後 Send complete 為 Succeeded。若 rewind 誤清 D 或未清 C，最終聚合狀態會是 Cancelled。"
+    },
+    {
+      "id": "session-08-reload-binds-new-root",
+      "logFile": "session-08-reload-binds-new-root.log",
+      "sourceLogFile": "raw/session-08-reload-binds-new-root.log",
+      "description": "reload／silent resume 後，新 root 的 envelope 事件應綁定回原 session",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Failed" }
+      ],
+      "forbiddenActivities": ["Succeeded", "Cancelled"],
+      "perSession": [
+        { "sessionId": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", "terminalOutcome": "Failed" }
+      ],
+      "expectedHistoryImportedCount": 0,
+      "expectedReplayImportedCount": 0,
+      "expectedQuarantinedCount": 0,
+      "notes": "合成 dummy log；silent resume 設定 root context 後，parent=new-root 的 AssistantTurnRetryEvent 與 ModelCallFailureEvent 依 root context 歸屬 session E；ModelCallFailureEvent 設定 ErrorPending，Send complete 因此為 Failed。"
+    },
+    {
+      "id": "error-01-session-error",
+      "logFile": "error-01-session-error.log",
+      "sourceLogFile": "raw/error-01-session-error.log",
+      "description": "SessionError 後沒有 idle 事件，維持 Busy（ErrorPending 為 true）",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Cancelled" },
+        { "activity": "Busy" }
+      ],
+      "forbiddenActivities": ["Failed", "Succeeded"],
+      "notes": "目前行為正確；沒有 AssistantIdleEvent/SessionIdle 或 Send complete，Tick 不會確認 Failed。tail 設 0 避免 10 分鐘 liveness timeout。"
+    },
+    {
+      "id": "error-02-session-error-idle",
+      "logFile": "error-02-session-error-idle.log",
+      "sourceLogFile": "raw/error-02-session-error-idle.log",
+      "description": "SessionError 後有 idle 事件，2 秒後確認 Failed",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Cancelled" },
+        { "activity": "Busy" },
+        { "activity": "Failed" }
+      ],
+      "forbiddenActivities": ["Succeeded"],
+      "tailSimulationMs": 3000,
+      "notes": "目前行為正確；tail 需大於 2 秒 error confirmation delay。"
+    },
+    {
+      "id": "error-03-send-complete-failed",
+      "logFile": "error-03-send-complete-failed.log",
+      "sourceLogFile": "raw/error-03-send-complete-failed.log",
+      "description": "SessionError 後 Send complete，立即 Failed",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Cancelled" },
+        { "activity": "Busy" },
+        { "activity": "Failed" }
+      ],
+      "forbiddenActivities": ["Succeeded"],
+      "notes": "目前行為正確；Send complete 時 ErrorPending 為 true，立即 Failed。"
+    },
+    {
+      "id": "error-04-provider-404-failed",
+      "logFile": "error-04-provider-404-failed.log",
+      "sourceLogFile": "raw/error-04-provider-404-failed.log",
+      "description": "provider HTTP 404 後 Send complete，Failed",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Failed" }
+      ],
+      "forbiddenActivities": ["Cancelled", "Succeeded"],
+      "perSession": [
+        { "sessionId": "37d44652-4abf-4669-86c4-119e35fd67b2", "terminalOutcome": "Failed" }
+      ],
+      "notes": "目前行為正確；log 開頭有兩行空白（原 session-03 第 37–38 行），replay 需忽略無時間戳行。provider 404 走 Send complete + ErrorPending 路徑。"
+    },
+    {
+      "id": "error-05-send-failed",
+      "logFile": "error-05-send-failed.log",
+      "sourceLogFile": "raw/error-05-send-failed.log",
+      "description": "Send failed 直接將 active session 終結為 Failed",
+      "expectedTransitions": [
+        { "activity": "Idle" },
+        { "activity": "Busy" },
+        { "activity": "Failed" }
+      ],
+      "forbiddenActivities": ["Succeeded", "Cancelled"],
+      "perSession": [
+        { "sessionId": "11111111-1111-1111-1111-111111111111", "terminalOutcome": "Failed" }
+      ],
+      "expectedQuarantinedCount": 0,
+      "notes": "合成 dummy log；Send failed 由 SendFailedRegex 解析，HandleSendFailed 直接 finalize 為 Failed。"
+    }
+  ]
+}

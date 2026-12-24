@@ -1,0 +1,7 @@
+00:00:00:000	[CliBackend Information] Send start. session=eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee
+00:00:00:100	[CliBackend Information] [reload] replacing SDK session eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee
+00:00:00:200	[CliBackend Information] [session-open] session=eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee
+00:00:00:300	[CliBackend Information] [restore] silent resume of session eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee; not replaying history.
+00:00:00:400	[CliBackend Information] << [id=f1 parent=new-root agent=-] AssistantTurnRetryEvent (type=assistant.turn_retry)
+00:00:00:500	[CliBackend Information] << [id=f2 parent=new-root agent=-] ModelCallFailureEvent (type=model.call_failure)
+00:00:00:600	[CliBackend Information] Send complete. session=eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee

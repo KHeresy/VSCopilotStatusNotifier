@@ -1,0 +1,25 @@
+15:00:34:619	[CliBackend Information] Send start. session=0861bd8a-853e-46b7-a9ae-6c7cf0094b89.
+15:00:34:746	[CliBackend Information] [reload] agent selection changed (debugger -> ask); replacing SDK session 0861bd8a-853e-46b7-a9ae-6c7cf0094b89.
+15:00:34:808	[CliBackend Information] [session-open] session=0861bd8a-853e-46b7-a9ae-6c7cf0094b89 resuming CLI session agent='ask' hooksConfigured=True.
+15:00:34:812	[CliBackend Information] [restore] resuming existing session 0861bd8a-853e-46b7-a9ae-6c7cf0094b89.
+15:00:34:933	[CliBackend Information] [restore] silent resume of session 0861bd8a-853e-46b7-a9ae-6c7cf0094b89; not replaying history.
+15:00:37:126	[CliBackend Information] Aborting session 0861bd8a-853e-46b7-a9ae-6c7cf0094b89. Send cancellation observed.
+15:00:37:126	[CliBackend Information] << [id=bbcd845b parent=61729b41 agent=-] AbortEvent (type=abort)
+15:00:37:126	[CliBackend Information] << [id=44d3c76f parent=5ee61e28 agent=- ephemeral] AssistantIdleEvent (type=assistant.idle)
+15:00:37:126	[CliBackend Information] << [id=3e05b2ef parent=5ee61e28 agent=- ephemeral] SessionIdle
+15:01:57:767	[CliBackend Information] Send start. session=0861bd8a-853e-46b7-a9ae-6c7cf0094b89.
+15:02:18:452	[CliBackend Information] << [id=2d7ecc99 parent=af246381 agent=- ephemeral] ModelCallFailureEvent (type=model.call_failure)
+15:02:19:027	[CliBackend Information] << [id=3a8db272 parent=328983a0 agent=- ephemeral] AssistantTurnRetryEvent (type=assistant.turn_retry)
+15:02:39:063	[CliBackend Information] << [id=8028d395 parent=328983a0 agent=- ephemeral] ModelCallFailureEvent (type=model.call_failure)
+15:02:40:222	[CliBackend Information] << [id=621d931e parent=acb94f4d agent=- ephemeral] AssistantTurnRetryEvent (type=assistant.turn_retry)
+15:03:00:090	[CliBackend Information] << [id=4575f852 parent=acb94f4d agent=- ephemeral] ModelCallFailureEvent (type=model.call_failure)
+15:03:01:903	[CliBackend Information] << [id=886760ba parent=7c9ee8b7 agent=- ephemeral] AssistantTurnRetryEvent (type=assistant.turn_retry)
+15:03:21:011	[CliBackend Information] << [id=4a56e1e7 parent=7c9ee8b7 agent=- ephemeral] ModelCallFailureEvent (type=model.call_failure)
+15:03:25:170	[CliBackend Information] << [id=2fe7030b parent=bf50a615 agent=- ephemeral] AssistantTurnRetryEvent (type=assistant.turn_retry)
+15:03:47:983	[CliBackend Information] << [id=a4ff1a88 parent=bf50a615 agent=- ephemeral] ModelCallFailureEvent (type=model.call_failure)
+15:03:54:599	[CliBackend Information] << [id=daffb3d6 parent=93a5b11b agent=- ephemeral] AssistantTurnRetryEvent (type=assistant.turn_retry)
+15:04:14:947	[CliBackend Information] << [id=17981d6c parent=93a5b11b agent=- ephemeral] ModelCallFailureEvent (type=model.call_failure)
+15:04:15:018	[CliBackend Information] << [id=6d87c655 parent=d840e958 agent=-] SessionError ...
+15:04:15:018	[CliBackend Error] SDK SessionErrorEvent: kind=Transient, status=500, code=(none), providerCallId=(none), message=Failed to get response from the AI model; retried 5 times (total retry wait time: 14.09 seconds) Last error: 500 litellm.InternalServerError: InternalServerError: OpenAIException - litellm.InternalServerError: InternalServerError: OpenAIException - Error code: 500 - {'detail': 'An unexpected internal error occurred while processing your request. Please try again. If the problem continues, contact support and provide the error details in the debug field.', 'hint': 'Try again or contact support with the error details.', 'suggested_fixes': ['Retry your request.', 'If the error persists, visit https://github.com/speaches-ai/speaches/issues or contact support and provide the debug information.'], 'error_id': '335df20e-3a71-4acc-875f-b2ccc271b862'}
+15:04:15:018	[CliBackend Information] << [id=bce73025 parent=6d87c655 agent=- ephemeral] AssistantIdleEvent (type=assistant.idle)
+15:04:15:018	[CliBackend Information] << [id=16688c4f parent=6d87c655 agent=- ephemeral] SessionIdle

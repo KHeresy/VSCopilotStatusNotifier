@@ -1,0 +1,9 @@
+00:00:00:000	[CliBackend Information] [session-open] session=cccccccc-cccc-cccc-cccc-cccccccccccc
+00:00:00:050	[CliBackend Information] << [id=c-root parent=- agent=-] SessionStartEvent (type=session.start)
+00:00:00:100	[CliBackend Information] Send start. session=cccccccc-cccc-cccc-cccc-cccccccccccc
+00:00:00:200	[CliBackend Information] [session-open] session=dddddddd-dddd-dddd-dddd-dddddddddddd
+00:00:00:250	[CliBackend Information] << [id=d-root parent=- agent=-] SessionStartEvent (type=session.start)
+00:00:00:300	[CliBackend Information] Send start. session=dddddddd-dddd-dddd-dddd-dddddddddddd
+00:00:00:400	[CliBackend Information] Aborting session cccccccc-cccc-cccc-cccc-cccccccccccc. Send cancellation observed.
+00:00:00:500	[CliBackend Information] << [id=c-rewind parent=c-root agent=-] SessionSnapshotRewindEvent (type=session.snapshot_rewind)
+00:00:00:600	[CliBackend Information] Send complete. session=dddddddd-dddd-dddd-dddd-dddddddddddd

@@ -1,0 +1,6 @@
+00:00:00:000	[CliBackend Information] Send start. session=44444444-4444-4444-4444-444444444444
+00:00:00:100	[CliBackend Information] << [id=p1 parent=- agent=-] ToolExecutionStart toolCallId=call_1 name=powershell args="{}"
+00:00:00:200	[CliBackend Information] << [id=p2 parent=p1 agent=-] PermissionRequested requestId=req_1 kind=shell toolCallId=call_1 title=Run command
+00:00:02:000	[CliBackend Information] << [id=p3 parent=p2 agent=-] PermissionCompleted requestId=req_1 result=denied-interactively-by-user
+00:00:08:001	[CliBackend Information] << [id=p4 parent=p3 agent=-] AbortEvent (type=abort)
+00:00:08:100	[CliBackend Information] Send complete. session=44444444-4444-4444-4444-444444444444

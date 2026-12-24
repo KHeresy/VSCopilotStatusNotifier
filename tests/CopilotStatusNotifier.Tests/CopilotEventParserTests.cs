@@ -87,6 +87,87 @@ public sealed class CopilotEventParserTests
         Assert.AreEqual(CopilotEventKind.ToolStarted, result.Kind);
         Assert.AreEqual("toolu_123", result.ToolCallId);
         Assert.AreEqual("ask_question", result.ToolName);
+        Assert.AreEqual(ToolWaitKind.Answer, result.Tool.WaitKind);
+    }
+
+    [TestMethod]
+    public void ParseLine_AskUserToolStart_MarksAnswerWait()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=f4af333a parent=1cf2e4a1 agent=-] ToolExecutionStart toolCallId=call_82245ef6e6094a1ea187cc6c name=ask_user args=\"{}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.ToolStarted, result.Kind);
+        Assert.AreEqual("call_82245ef6e6094a1ea187cc6c", result.ToolCallId);
+        Assert.AreEqual("ask_user", result.ToolName);
+        Assert.AreEqual(ToolWaitKind.Answer, result.Tool.WaitKind);
+        Assert.AreEqual("f4af333a", result.EventId);
+        Assert.AreEqual("1cf2e4a1", result.ParentId);
+    }
+
+    [TestMethod]
+    public void ParseLine_DebuggerWaitUI_MarksUserActionWaitAndPreservesMetadata()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=21a42413 parent=d1c3df69 agent=-] ToolExecutionStart toolCallId=call_336fb1d240ef42848c72f86f name=debugger_wait args=\"{\"temporaryBreakpoints\":[],\"waitMode\":\"WaitUI\",\"waitReason\":\"IssueReproduction\",\"logpointCount\":0}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.ToolStarted, result.Kind);
+        Assert.AreEqual("debugger_wait", result.ToolName);
+        Assert.AreEqual(ToolWaitKind.UserAction, result.Tool.WaitKind);
+        Assert.AreEqual(result.Tool, result.WithSession(SessionId).Tool);
+        Assert.AreEqual(result.Tool, result.WithOrigin(CopilotEventOrigin.Replay).Tool);
+    }
+
+    [TestMethod]
+    public void ParseLine_DebuggerWaitWithoutWaitUI_OrAnotherTool_DoesNotMarkUserActionWait()
+    {
+        var otherWaitMode = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_1 name=debugger_wait args=\"{\"waitMode\":\"WaitForBreakpoint\"}\"",
+            Timestamp);
+        var unrelatedTool = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_2 name=other_tool args=\"{\"waitMode\":\"WaitUI\"}\"",
+            Timestamp);
+
+        Assert.IsNotNull(otherWaitMode);
+        Assert.AreEqual(ToolWaitKind.None, otherWaitMode.Tool.WaitKind);
+        Assert.IsNotNull(unrelatedTool);
+        Assert.AreEqual(ToolWaitKind.None, unrelatedTool.Tool.WaitKind);
+    }
+
+    [TestMethod]
+    public void ParseLine_DebuggerWaitNestedWaitMode_DoesNotMarkUserActionWait()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_1 name=debugger_wait args=\"{\"waitMode\":\"WaitForBreakpoint\",\"note\":\"{\\\"waitMode\\\":\\\"WaitUI\\\"}\"}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(ToolWaitKind.None, result.Tool.WaitKind);
+    }
+
+    [TestMethod]
+    public void ParseLine_DebuggerWaitEscapedArgs_MarksUserActionWait()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_1 name=debugger_wait args=\"{\\\"waitMode\\\":\\\"WaitUI\\\"}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(ToolWaitKind.UserAction, result.Tool.WaitKind);
+    }
+
+    [TestMethod]
+    public void ParseLine_DebuggerWaitMalformedArgs_DoesNotMarkUserActionWait()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_1 name=debugger_wait args=\"{not-json}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(ToolWaitKind.None, result.Tool.WaitKind);
     }
 
     [TestMethod]
@@ -112,6 +193,94 @@ public sealed class CopilotEventParserTests
         Assert.IsNotNull(result);
         Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
         Assert.AreEqual(SessionId, result.SessionId);
+    }
+
+    [TestMethod]
+    public void ParseLine_UserInputRequested_IsQuestionsAskedWithEnvelope()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=e98ea372 parent=469dfcb3 agent=- ephemeral] UserInputRequestedEvent (type=user_input.requested)",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
+        Assert.IsNull(result.SessionId);
+        Assert.AreEqual("e98ea372", result.EventId);
+        Assert.AreEqual("469dfcb3", result.ParentId);
+        Assert.AreEqual("UserInputRequestedEvent", result.EventName);
+        Assert.IsTrue(result.IsEphemeral);
+    }
+
+    [TestMethod]
+    public void ParseLine_UserInputRequestedWithoutEnvelope_IsQuestionsAsked()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] UserInputRequestedEvent (type=user_input.requested)",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
+        Assert.IsFalse(result.HasEnvelope);
+    }
+
+    [TestMethod]
+    public void ParseLine_UserInputRequestedWireType_WithDifferentDisplayName_IsQuestionsAsked()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=e98ea372 parent=469dfcb3 agent=- ephemeral] SessionEvent (type=user_input.requested)",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
+        Assert.AreEqual("SessionEvent", result.EventName);
+    }
+
+    [TestMethod]
+    public void ParseLine_ToolShellOutputContainingUserInputRequested_IsActivityNotQuestionsAsked()
+    {
+        var lines = new[]
+        {
+            "08:20:40:967\t[CliBackend Information] << [id=542b9912 parent=f37ef01d agent=- ephemeral] ToolShellOutput toolCallId=call_310938647ee64b23a043f277 sequence=89 stream=stdout len=198 \" `UserInputRequestedEvent (type=user_input.requested)`（`q.log` 未輸出 `Questions asked`）。Parser 已同時支援兩者，並以 envelope parent chain 歸屬 session；`log_pattern` 的 `question-02`～`question-05` 分別涵蓋兩種情境的等待與回答。⏎\"",
+            "08:20:55:962\t[CliBackend Information] << [id=d8df8431 parent=56007613 agent=- ephemeral] ToolShellOutput toolCallId=call_8b1022c44dba48ba88aefe1f sequence=50 stream=stdout len=212 \"CING`、`[confirmation] RESOLVED`、`[ask_question] Questions asked`、`UserInputRequestedEvent (type=user_input.requested)`、`tool result: name=ask_question`、`ExitPlanModeRequestedEvent`、`ExitPlanModeCompletedEvent`。⏎\"",
+            "08:21:48:682\t[CliBackend Information] << [id=04e1f3ce parent=cebd8dbd agent=- ephemeral] ToolShellOutput toolCallId=call_b9737ede7a2b44ac9fc147af sequence=40 stream=stdout len=147 \"6189: [2026-12-23 07:45:56.780 CliBackend I] << [id=e98ea372 parent=469dfcb3 agent=- ephemeral] UserInputRequestedEvent (type=user_input.requested)\"",
+        };
+        var expectedIds = new[] { "542b9912", "d8df8431", "04e1f3ce" };
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var result = _parser.ParseLine(lines[i], Timestamp);
+
+            Assert.IsNotNull(result, lines[i]);
+            Assert.AreEqual(CopilotEventKind.ActivityObserved, result.Kind, lines[i]);
+            Assert.AreEqual(expectedIds[i], result.EventId, lines[i]);
+            Assert.AreEqual("ToolShellOutput", result.EventName, lines[i]);
+        }
+    }
+
+    [TestMethod]
+    public void ParseLine_PayloadWireType_DoesNotSpoofProgressEvent()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=spoof01 parent=parent01 agent=-] UnknownEvent payload=\"(type=tool.execution_progress)\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.Envelope, result.Kind);
+        Assert.AreEqual("UnknownEvent", result.EventName);
+    }
+
+    [TestMethod]
+    public void ParseLine_UserInputSurfacingAndResolved_AreNotQuestionsAsked()
+    {
+        var surfacing = _parser.ParseLine(
+            "[CliBackend Information] [user-input] SURFACING requestId=1cadf02f02bb41a99cf5efe47782b90b choices=3 allowFreeform=True question=\"continue?\"",
+            Timestamp);
+        var resolved = _parser.ParseLine(
+            "[CliBackend Information] [user-input] RESOLVED requestId=1cadf02f02bb41a99cf5efe47782b90b state=Answered source=LocalUser",
+            Timestamp);
+
+        Assert.IsNull(surfacing);
+        Assert.IsNull(resolved);
     }
 
     [TestMethod]
@@ -141,6 +310,47 @@ public sealed class CopilotEventParserTests
         Assert.AreEqual("97a38650", progress.EventId);
         Assert.AreEqual("ff867f25", progress.ParentId);
         Assert.AreEqual(CopilotEventKind.Envelope, unrelated.Kind);
+    }
+
+    [TestMethod]
+    public void ParseLine_SdkActivityEvents_AreRecognizedWithoutCapturingPayload()
+    {
+        var eventNames = new[]
+        {
+            "ToolExecutionProgress",
+            "ToolExecutionPartialResultEvent",
+            "ToolShellOutput",
+            "AssistantToolCallDeltaEvent",
+            "AssistantServerToolProgress",
+            "AssistantStreamingDeltaEvent",
+            "AssistantUsage",
+            "ModelCallFinalResultEvent",
+        };
+
+        foreach (var eventName in eventNames)
+        {
+            var result = _parser.ParseLine(
+                $"[CliBackend Information] << [id=activity01 parent=parent01 agent=- ephemeral] {eventName} payload=private",
+                Timestamp);
+
+            Assert.IsNotNull(result, eventName);
+            Assert.AreEqual(CopilotEventKind.ActivityObserved, result.Kind, eventName);
+            Assert.AreEqual("activity01", result.EventId, eventName);
+            Assert.AreEqual("parent01", result.ParentId, eventName);
+        }
+    }
+
+    [TestMethod]
+    public void ParseLine_SdkActivityWireType_IsRecognizedWhenDisplayNameIsDifferent()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=activity02 parent=parent02 agent=-] VSActivity (type=tool.execution_progress) payload=private",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.ActivityObserved, result.Kind);
+        Assert.AreEqual("activity02", result.EventId);
+        Assert.AreEqual("parent02", result.ParentId);
     }
 
     [TestMethod]
@@ -214,30 +424,123 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
-    public void ParseLine_PermissionRequested_ExtractsOnlySafeFields()
+    public void ParseLine_PermissionRequested_CustomTool_IsEnvelopeNotWaitingPermission()
     {
         var result = _parser.ParseLine(
-            "[CliBackend Information] << [14] PermissionRequested requestId=req_1 kind=shell toolCallId=toolu_123 title=Remove-Item secret.txt",
+            "[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=custom-tool toolCallId=toolu_123 title=Run MCP tool",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.Envelope, result.Kind);
+        Assert.IsTrue(result.HasEnvelope);
+        Assert.AreEqual("1f0bc20c", result.EventId);
+        Assert.AreEqual("057c9aa1", result.ParentId);
+        Assert.IsNull(result.RequestId);
+        Assert.IsNull(result.PermissionKind);
+        Assert.IsNull(result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_PermissionRequested_Shell_IsWaitingPermission()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=shell toolCallId=toolu_123 title=Remove-Item secret.txt",
             Timestamp);
 
         Assert.IsNotNull(result);
         Assert.AreEqual(CopilotEventKind.PermissionRequested, result.Kind);
+        Assert.IsTrue(result.HasEnvelope);
+        Assert.AreEqual("1f0bc20c", result.EventId);
+        Assert.AreEqual("057c9aa1", result.ParentId);
         Assert.AreEqual("req_1", result.RequestId);
         Assert.AreEqual("shell", result.PermissionKind);
         Assert.AreEqual("toolu_123", result.ToolCallId);
     }
 
     [TestMethod]
-    public void ParseLine_PermissionCompleted_ExtractsResult()
+    public void ParseLine_PermissionRequested_Read_IsWaitingPermission()
     {
         var result = _parser.ParseLine(
-            "[CliBackend Information] << [14] PermissionCompleted requestId=req_1 result=denied-interactively-by-user",
+            "[CliBackend Information] << [id=3b819618 parent=6bdd61d4 agent=-] PermissionRequested requestId=8d2d4fbd-a26b-4e36-90eb-1bf7431a797a kind=read toolCallId=call_566e6b8b5cc84626a3c4aded title=Read S:\\_mcp\\LookingGlass\\package.json: \"Read file: S:\\_mcp\\LookingGlass\\package.json\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionRequested, result.Kind);
+        Assert.IsTrue(result.HasEnvelope);
+        Assert.AreEqual("3b819618", result.EventId);
+        Assert.AreEqual("6bdd61d4", result.ParentId);
+        Assert.AreEqual("8d2d4fbd-a26b-4e36-90eb-1bf7431a797a", result.RequestId);
+        Assert.AreEqual("read", result.PermissionKind);
+        Assert.AreEqual("call_566e6b8b5cc84626a3c4aded", result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_PermissionRequested_Url_IsWaitingPermission()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=1f0bc20c parent=057c9aa1 agent=-] PermissionRequested requestId=req_1 kind=url toolCallId=toolu_123 title=Fetch URL: \"https://example.com\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionRequested, result.Kind);
+        Assert.AreEqual("req_1", result.RequestId);
+        Assert.AreEqual("url", result.PermissionKind);
+        Assert.AreEqual("toolu_123", result.ToolCallId);
+    }
+
+    [TestMethod]
+    public void ParseLine_PermissionCompleted_ExtractsRequestIdAndResult()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=1f0bc20d parent=057c9aa1 agent=-] PermissionCompleted requestId=req_1 result=denied-interactively-by-user",
             Timestamp);
 
         Assert.IsNotNull(result);
         Assert.AreEqual(CopilotEventKind.PermissionCompleted, result.Kind);
+        Assert.IsTrue(result.HasEnvelope);
+        Assert.AreEqual("1f0bc20d", result.EventId);
+        Assert.AreEqual("057c9aa1", result.ParentId);
         Assert.AreEqual("req_1", result.RequestId);
         Assert.AreEqual("denied-interactively-by-user", result.Result);
+    }
+
+    [TestMethod]
+    public void ParseLine_BrokerConfirmSurfacing_ExtractsBrokerCallIdAndTool()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] [broker-confirm] SURFACING entry requestId=702096996a3043178c4b11b9c85d7bc8 tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-a7a4bad60b7b84ae.",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionRequested, result.Kind);
+        Assert.AreEqual("chatcmpl-tool-a7a4bad60b7b84ae", result.RequestId);
+        Assert.AreEqual("chatcmpl-tool-a7a4bad60b7b84ae", result.ToolCallId);
+        Assert.AreEqual("mcp_DeepWiki_ask_wiki_question", result.PermissionKind);
+    }
+
+    [TestMethod]
+    public void ParseLine_ConfirmationResolved_ExtractsBrokerCallIdAndResult()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] [confirmation] RESOLVED tool=mcp_DeepWiki_ask_wiki_question brokerCallId=chatcmpl-tool-a7a4bad60b7b84ae state=Accepted source=LocalUser -> Accepted",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.PermissionCompleted, result.Kind);
+        Assert.AreEqual("chatcmpl-tool-a7a4bad60b7b84ae", result.RequestId);
+        Assert.AreEqual("chatcmpl-tool-a7a4bad60b7b84ae", result.ToolCallId);
+        Assert.AreEqual("Accepted", result.Result);
+    }
+
+    [TestMethod]
+    public void ParseLine_SdkSessionException_IsRecognized()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Warning] SDK session exception: System.IO.IOException: Communication error with Copilot CLI: Request session.commands.invoke failed with message: host-rethrow: 404 Not Found",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.SessionException, result.Kind);
     }
 
     [TestMethod]

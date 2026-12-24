@@ -1,0 +1,7 @@
+15:13:42:749	[CliBackend Information] Send start. session=37d44652-4abf-4669-86c4-119e35fd67b2.
+15:13:43:090	[CliBackend Information] << [id=24be8ebe parent=c360c035 agent=- ephemeral] ModelCallFailureEvent (type=model.call_failure)
+15:13:43:152	[CliBackend Information] << [id=88d7c887 parent=b0a9b4cc agent=-] SessionError ...
+15:13:43:152	[CliBackend Error] SDK SessionErrorEvent: kind=Unknown, status=404, code=(none), providerCallId=(none), message=Resource not found on provider at https://chaos2.nchc.org.tw/api/v1 (HTTP 404).
+15:13:43:152	[CliBackend Information] << [id=87d3176f parent=88d7c887 agent=- ephemeral] AssistantIdleEvent (type=assistant.idle)
+15:13:43:152	[CliBackend Information] << [id=7cb40234 parent=88d7c887 agent=- ephemeral] SessionIdle
+15:13:43:152	[CliBackend Information] Send complete. session=37d44652-4abf-4669-86c4-119e35fd67b2.

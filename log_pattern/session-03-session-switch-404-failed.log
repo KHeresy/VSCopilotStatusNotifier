@@ -1,0 +1,5 @@
+15:13:02:449	[CliBackend Information] Session snapshot rewind to 5729395f-897e-4272-9ae2-c20ab5b0097a.
+15:13:02:744	[CliBackend Information] Snapshot rewind removed 7 chat entries from boundary 5729395f-897e-4272-9ae2-c20ab5b0097a.
+15:13:02:744	[CliBackend Information] Restore truncated 24 event(s). session=3e49f839-0b56-4954-933e-7c119160ea44, messageId=5729395f-897e-4272-9ae2-c20ab5b0097a.
+15:13:09:788	[CliBackend Information] Send start. session=3e49f839-0b56-4954-933e-7c119160ea44.
+15:13:09:979	[CliBackend Warning] SDK session exception: ...

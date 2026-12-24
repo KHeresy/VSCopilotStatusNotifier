@@ -14,6 +14,7 @@
   "CopilotStatusNotifier.Settings.State.Working": "處理中",
   "CopilotStatusNotifier.Settings.State.WaitingForAnswer": "等待回答",
   "CopilotStatusNotifier.Settings.State.WaitingForPermission": "等待權限核准",
+  "CopilotStatusNotifier.Settings.State.WaitingForAction": "等待使用者操作",
   "CopilotStatusNotifier.Settings.State.Succeeded": "成功",
   "CopilotStatusNotifier.Settings.State.Cancelled": "已取消",
   "CopilotStatusNotifier.Settings.State.Failed": "失敗"

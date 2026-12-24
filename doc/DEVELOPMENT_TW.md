@@ -32,12 +32,18 @@ GitHub Actions 流程位於 `.github/workflows/build.yml`，會在推送與 Pull
 ## 專案結構
 
 - `CopilotStatusNotifier/` — 主要 VSIX 專案
+  - `Hosting/` — Package、Controller、記錄與設定整合
+  - `Monitoring/` — Output 監看、事件解析、歷史匯入與來源健康狀態
+  - `State/` — 事件／State Core 合約、歸屬、階段追蹤與狀態機
+  - `Notifications/` — 通知政策、協調、dispatch 與 Toast 整合
+  - `Shell/` — 工作列、Overlay、Windows 原生 API 與 Visual Studio 視窗整合
 - `CopilotStatusNotifierToastHelper/` — Windows 系統通知 helper
+- `Deployment/` — Visual Studio Marketplace 發佈 manifest 與 overview
 - `tests/CopilotStatusNotifier.Tests/` — 單元測試
 - `CopilotStatusNotifier/CopilotStatusNotifier.md` — 設計細節與驗證狀態
 - `TODO.md` — 尚未完成的驗證項目
 
-專案檔已逐一列出 `Compile` 項目（`EnableDefaultItems` 已停用）。新增 `.cs` 檔案時，請同時加入對應的 `.csproj`；SDK-style 專案不支援 `.csproj.filters`。
+專案檔已逐一列出 `Compile` 項目（`EnableDefaultItems` 已停用）。新增 `.cs` 檔案時，請同時加入對應的 `.csproj`；SDK-style 專案不支援 `.csproj.filters`。這些資料夾只分類實體檔案，所有既有類別仍維持 `CopilotStatusNotifier` namespace。
 
 ## 架構
 
@@ -71,9 +77,13 @@ AttributionResolver ◄── EventIndex（eventId、parentId、toolCallId、req
         └── HistoryImporter（重播事件只建立歷史，不觸發通知）
 ```
 
-此架構將事件解析、session 歸屬、狀態縮減與呈現分開，實作對應為 `CopilotEventParser`、`CopilotEventPhaseTracker`、`CopilotAttributionResolver`／`CopilotEventIndex`、`CopilotStateMachine`、`CopilotHistoryImporter` 與 `CopilotStatusNotifierController`。事件會依明確 session id、tool/request 對應及 `parentId` 事件鏈歸屬到 session；無法歸屬的事件先進入 quarantine，不會直接猜測，並透過診斷事件記錄。重播事件只建立歷史，不影響即時狀態與通知；rewind 會重置被回溯的 session。
+此架構將事件解析、session 歸屬、狀態縮減與呈現分開，實作對應為 `CopilotEventParser`、`CopilotEventPhaseTracker`、`CopilotAttributionResolver`／`CopilotEventIndex`、`CopilotStateMachine`、`CopilotHistoryImporter` 與 `CopilotStatusNotifierController`。通知政策由 `CopilotNotificationPolicy` 與 `CopilotToastCoordinator` 產生計畫，`CopilotNotificationCoordinator` 再透過 `ICopilotNotificationDispatcher` 呼叫既有 Overlay、Flash、Toast 平台控制器；測試可用 fake dispatcher 取代 Visual Studio／Windows 元件。事件會依明確 session id、tool/request 對應及 `parentId` 事件鏈歸屬到 session；無法歸屬的事件先進入 quarantine，不會直接猜測，並透過診斷事件記錄。重播事件只建立歷史，不影響即時狀態與通知；rewind 會重置被回溯的 session。
 
-多 session 呈現使用單一聚合狀態，不在 session 之間輪播圖示：有 active session 時，工作列依 Waiting for permission > Waiting for an answer > Working 顯示；只有終態 session 時，依 Failed > Cancelled > Succeeded 顯示。終態系統通知則在每個 session 進入終態時獨立發出，避免聚合優先序遮蔽其他 session 的結果。
+P2 新增明確的 State Core 邊界，包含 `CopilotStateCoreEvent`、`CopilotStateCoreTick`、`CopilotStateCoreTransition` 與 `ICopilotStateCore`。`CopilotStateCoreAdapter` 包住既有 `CopilotStateMachine`；Controller 從此邊界取得 snapshot 與有序的 diagnostic／terminal outputs，再在狀態縮減外發布這些輸出。通知 dispatch 仍由 P1 coordinator 負責，核心合約不依賴通知或 VS SDK。`CopilotStateCoreParityTests` 使用固定時鐘，比對舊／新入口在 replay、quarantine、等待、多 session 終態、timeout、reset 與 session reuse 的結果。
+
+P3 將 Output 來源封裝為 `CopilotOutputSourceAdapter`，由 `CopilotSourceCoordinator` 管理 Start／Stop／Poll、Primary／Shadow 路由與 generation。Coordinator 在事件進入 State Core 前驗證 generation；舊 generation 或 Shadow 事件不會更新正式狀態，來源 status 也經同一路由。reset／unavailable 清除 projection 但不產生終態，重連從目前 Output 尾端開始，避免 backlog 重播。Controller 只處理目前 Primary 的 transition／status，通知政策與派送仍在通知層；卸載時 adapter 解除 monitor 訂閱並釋放 State Core。目前 Shadow 僅提供隔離契約，尚未接入替代來源或差異比較。
+
+多 session 呈現使用單一聚合狀態，不在 session 之間輪播圖示：有 active session 時，工作列依 Waiting for permission > Waiting for an answer > Waiting for user action > Working 顯示；只有終態 session 時，依 Failed > Cancelled > Succeeded 顯示。終態系統通知則在每個 session 進入終態時獨立發出，避免聚合優先序遮蔽其他 session 的結果。
 
 ## 偵錯與診斷
 

@@ -11,24 +11,49 @@
 	<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
 	<PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
 	<PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
+	<PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
 	<Compile Include="CopilotEventParserTests.cs" />
 	<Compile Include="CopilotMultiSessionTests.cs" />
+	<Compile Include="CopilotNotificationCoordinatorTests.cs" />
 	<Compile Include="CopilotNotificationPolicyTests.cs" />
+	<Compile Include="CopilotOutputMonitorIntegrationTests.cs" />
+	<Compile Include="CopilotP0ContractTests.cs" />
+	<Compile Include="CopilotSourceCoordinatorTests.cs" />
+	<Compile Include="CopilotStateCoreParityTests.cs" />
+	<Compile Include="CopilotToastNotificationProtocolTests.cs" />
 	<Compile Include="CopilotStateMachineTests.cs" />
+	<Compile Include="LogReplay\LogReplayHarness.cs" />
+	<Compile Include="LogReplay\LogReplayScenario.cs" />
+	<Compile Include="LogReplay\LogReplayScenarioTests.cs" />
 	<Compile Include="TaskbarAttentionPolicyTests.cs" />
+	<Compile Include="TestDoubles\FakeCopilotClock.cs" />
+	<Compile Include="TestDoubles\FakeCopilotOutputSource.cs" />
+	<Compile Include="VisualStudioSdkStubs.cs" />
   </ItemGroup>
 
   <ItemGroup>
-	<Compile Include="..\..\CopilotStatusNotifier\CopilotEvent.cs" Link="CopilotEvent.cs" />
-	<Compile Include="..\..\CopilotStatusNotifier\CopilotEventAttribution.cs" Link="CopilotEventAttribution.cs" />
-	<Compile Include="..\..\CopilotStatusNotifier\CopilotEventParser.cs" Link="CopilotEventParser.cs" />
-	<Compile Include="..\..\CopilotStatusNotifier\CopilotEventPhaseTracker.cs" Link="CopilotEventPhaseTracker.cs" />
-	<Compile Include="..\..\CopilotStatusNotifier\CopilotHistoryImporter.cs" Link="CopilotHistoryImporter.cs" />
-	<Compile Include="..\..\CopilotStatusNotifier\CopilotStateMachine.cs" Link="CopilotStateMachine.cs" />
-	<Compile Include="..\..\CopilotStatusNotifier\TaskbarAttentionPolicy.cs" Link="TaskbarAttentionPolicy.cs" />
-	<Compile Include="..\..\CopilotStatusNotifier\CopilotNotificationPolicy.cs" Link="CopilotNotificationPolicy.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotClock.cs" Link="CopilotClock.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotEvent.cs" Link="CopilotEvent.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotEventAttribution.cs" Link="CopilotEventAttribution.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotEventParser.cs" Link="CopilotEventParser.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotEventPhaseTracker.cs" Link="CopilotEventPhaseTracker.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotHistoryImporter.cs" Link="CopilotHistoryImporter.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotOutputMonitor.cs" Link="CopilotOutputMonitor.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotOutputSourceAdapter.cs" Link="CopilotOutputSourceAdapter.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceContracts.cs" Link="CopilotSourceContracts.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceCoordinator.cs" Link="CopilotSourceCoordinator.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotNotificationCoordinator.cs" Link="CopilotNotificationCoordinator.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotStateMachine.cs" Link="CopilotStateMachine.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Shell\TaskbarAttentionPolicy.cs" Link="TaskbarAttentionPolicy.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotNotificationPolicy.cs" Link="CopilotNotificationPolicy.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotNotificationStateDefinitions.cs" Link="CopilotNotificationStateDefinitions.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceHealth.cs" Link="CopilotSourceHealth.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotStateCore.cs" Link="CopilotStateCore.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\State\CopilotStateCoreAdapter.cs" Link="CopilotStateCoreAdapter.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotToastCoordinator.cs" Link="CopilotToastCoordinator.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotToastNotificationProtocol.cs" Link="CopilotToastNotificationProtocol.cs" />
 </ItemGroup>
 </Project>

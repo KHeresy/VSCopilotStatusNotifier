@@ -1,0 +1,7 @@
+00:00:00:000	[CliBackend Information] Send start. session=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+00:00:00:100	[CliBackend Information] [session-open] session=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
+00:00:00:200	[CliBackend Information] [restore] replaying 1 persisted event(s) into the firehose.
+00:00:00:300	[CliBackend Information] << [id=r1 parent=- agent=-] SessionStartEvent (type=session.start)
+00:00:00:400	[CliBackend Information] Send failed. session=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+00:00:00:500	[CliBackend Information] [restore] silent resume of session bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb; not replaying history.
+00:00:00:600	[CliBackend Information] Send complete. session=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa

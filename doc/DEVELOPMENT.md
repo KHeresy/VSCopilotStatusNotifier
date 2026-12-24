@@ -32,12 +32,18 @@ The GitHub Actions workflow at `.github/workflows/build.yml` builds and tests th
 ## Project layout
 
 - `CopilotStatusNotifier/` — main VSIX project
+  - `Hosting/` — package, controller, logging, and settings integration
+  - `Monitoring/` — output monitoring, event parsing, history import, and source health
+  - `State/` — event/state core contracts, attribution, phase tracking, and state machine
+  - `Notifications/` — notification policy, coordination, dispatch, and toast integration
+  - `Shell/` — taskbar, overlay, native Windows, and Visual Studio window integration
 - `CopilotStatusNotifierToastHelper/` — Windows toast notification helper
+- `Deployment/` — Visual Studio Marketplace publish manifest and overview
 - `tests/CopilotStatusNotifier.Tests/` — unit tests
 - `CopilotStatusNotifier/CopilotStatusNotifier.md` — design details and validation status
 - `TODO.md` — outstanding verification items
 
-The project files explicitly list their `Compile` items (`EnableDefaultItems` is disabled). When adding a `.cs` file, add it to the corresponding `.csproj` as well; SDK-style projects do not support `.csproj.filters`.
+The project files explicitly list their `Compile` items (`EnableDefaultItems` is disabled). When adding a `.cs` file, add it to the corresponding `.csproj` as well; SDK-style projects do not support `.csproj.filters`. Source folders organize the physical files only; all existing classes retain the `CopilotStatusNotifier` namespace.
 
 ## Architecture
 
@@ -71,9 +77,13 @@ AttributionResolver ◄── EventIndex (eventId, parentId, toolCallId, request
         └── HistoryImporter (replay events build history only; no notifications)
 ```
 
-The architecture keeps event parsing, session attribution, state reduction, and presentation separate; the implementation is split across `CopilotEventParser`, `CopilotEventPhaseTracker`, `CopilotAttributionResolver`/`CopilotEventIndex`, `CopilotStateMachine`, `CopilotHistoryImporter`, and `CopilotStatusNotifierController`. Events are attributed to sessions using explicit session IDs, tool/request mappings, and the `parentId` event chain; unattributed events are quarantined and reported diagnostically instead of being guessed. Replay events build history only and do not affect live state or notifications; a rewind resets the rewound session.
+The architecture keeps event parsing, session attribution, state reduction, and presentation separate; the implementation is split across `CopilotEventParser`, `CopilotEventPhaseTracker`, `CopilotAttributionResolver`/`CopilotEventIndex`, `CopilotStateMachine`, `CopilotHistoryImporter`, and `CopilotStatusNotifierController`. `CopilotNotificationPolicy` and `CopilotToastCoordinator` produce notification plans, and `CopilotNotificationCoordinator` dispatches them through `ICopilotNotificationDispatcher` to the existing Overlay, Flash, and Toast platform controllers; tests can substitute a fake dispatcher for Visual Studio/Windows components. Events are attributed to sessions using explicit session IDs, tool/request mappings, and the `parentId` event chain; unattributed events are quarantined and reported diagnostically instead of being guessed. Replay events build history only and do not affect live state or notifications; a rewind resets the rewound session.
 
-Multi-session presentation uses one aggregate state instead of cycling icons between sessions: with any active session, the taskbar shows Waiting for permission > Waiting for an answer > Working; with only terminal sessions, it shows Failed > Cancelled > Succeeded. Terminal toasts are emitted per session so the aggregate priority cannot hide another session's result.
+P2 adds an explicit State Core boundary with `CopilotStateCoreEvent`, `CopilotStateCoreTick`, `CopilotStateCoreTransition`, and `ICopilotStateCore`. `CopilotStateCoreAdapter` wraps the existing `CopilotStateMachine`; the controller consumes its snapshots and ordered diagnostic/terminal outputs, then publishes those outputs outside state reduction. Notification dispatch remains in the P1 coordinator, and the core contracts have no notification or VS SDK dependency. `CopilotStateCoreParityTests` compares legacy and adapter results with a fixed clock across replay, quarantine, waits, multi-session terminal transitions, timeout, reset, and session reuse.
+
+P3 encapsulates the Output source in `CopilotOutputSourceAdapter`, with `CopilotSourceCoordinator` managing Start/Stop/Poll, Primary/Shadow routing, and generations. The coordinator validates the generation before events enter the State Core; stale-generation and Shadow events cannot update the authoritative state, and source status follows the same route. Reset/unavailable clears the projection without fabricating a terminal outcome, while reconnect starts at the current Output tail to avoid replaying backlog. The controller handles only the current Primary's transitions/status, and notification policy and dispatch remain in the notification layer. On unload, the adapter unsubscribes from the monitor and releases the State Core. Shadow currently provides only the isolation contract; no alternative source or difference comparison is connected yet.
+
+Multi-session presentation uses one aggregate state instead of cycling icons between sessions: with any active session, the taskbar shows Waiting for permission > Waiting for an answer > Waiting for user action > Working; with only terminal sessions, it shows Failed > Cancelled > Succeeded. Terminal toasts are emitted per session so the aggregate priority cannot hide another session's result.
 
 ## Debugging and diagnostics
 
