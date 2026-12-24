@@ -1,6 +1,6 @@
 # Copilot Status Notifier 目前架構
 
-> 本文件描述目前 **0.3.0** 的實作，作為程式碼導覽與責任邊界說明；不是未來規劃。
+> 本文件描述目前 **0.3.1** 的實作，作為程式碼導覽與責任邊界說明；不是未來規劃。
 >
 > 原始重構目標、階段規劃與歷次修正紀錄請參閱
 > [copilot-status-architecture-plan.md](copilot-status-architecture-plan.md)。
