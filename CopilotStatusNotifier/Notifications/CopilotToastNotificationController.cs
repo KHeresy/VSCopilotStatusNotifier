@@ -29,6 +29,8 @@ internal sealed class CopilotToastNotificationController : IDisposable
         CopilotStatusNotifierLog log,
         JoinableTaskFactory joinableTaskFactory)
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
         _helperPath = helperPath;
         _visualStudioPath = visualStudioPath;
         _visualStudioWindowProvider = visualStudioWindowProvider;
@@ -249,6 +251,8 @@ internal sealed class CopilotToastNotificationController : IDisposable
 
     private EventWaitHandle CreateClosedEvent(string group)
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
         try
         {
             var closedEvent = new EventWaitHandle(
@@ -271,6 +275,8 @@ internal sealed class CopilotToastNotificationController : IDisposable
 
     private void SignalClosedEvent()
     {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
         if (_closedEvent == null)
         {
             _closedEvent = CreateClosedEvent(_notificationGroup);
