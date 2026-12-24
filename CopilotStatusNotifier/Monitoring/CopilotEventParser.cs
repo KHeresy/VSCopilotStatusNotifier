@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace CopilotStatusNotifier;
@@ -71,8 +72,8 @@ internal sealed class CopilotEventParser
         @"^\[CliBackend Information\] << \[[^\]]*\] ToolExecutionStart toolCallId=(\S+) name=(\S+)",
         Options);
 
-    private static readonly Regex UserActionWaitRegex = new(
-        @"(?:^|\s)args=.*?\\?""waitMode\\?""\s*:\s*\\?""WaitUI\\?""",
+    private static readonly Regex ToolExecutionArgsRegex = new(
+        @"(?:^|\s)args=""(?<args>.*)""\s*$",
         Options);
 
     private static readonly Regex ToolCompleteRegex = new(
@@ -167,8 +168,10 @@ internal sealed class CopilotEventParser
         @"(?:^|\s)parent=(?<value>[^\s]+)",
         Options);
 
+    // The type belongs to the event header. Scanning the whole body would also match
+    // nested log text inside ToolShellOutput/ToolExecutionComplete payloads.
     private static readonly Regex EnvelopeTypeRegex = new(
-        @"(?:^|\s)\(type=(?<value>[^)\s]+)\)",
+        @"^\s*\S+\s+\(type=(?<value>[^)\s]+)\)",
         Options);
 
     private static readonly Regex BodyEventNameRegex = new(
@@ -294,7 +297,7 @@ internal sealed class CopilotEventParser
             {
                 "ask_question" => ToolWaitKind.Answer,
                 "ask_user" => ToolWaitKind.Answer,
-                "debugger_wait" when UserActionWaitRegex.IsMatch(line) => ToolWaitKind.UserAction,
+                "debugger_wait" when IsUserActionWait(line) => ToolWaitKind.UserAction,
                 _ => ToolWaitKind.None,
             };
             return Enrich(CopilotEvent.ForToolStart(
@@ -425,6 +428,68 @@ internal sealed class CopilotEventParser
         return null;
     }
 
+    private static bool IsUserActionWait(string line)
+    {
+        var argsMatch = ToolExecutionArgsRegex.Match(line);
+        return argsMatch.Success && IsWaitUi(argsMatch.Groups["args"].Value);
+    }
+
+    private static bool IsWaitUi(string json)
+    {
+        if (TryParseWaitUi(json, out var isWaitUi))
+        {
+            return isWaitUi;
+        }
+
+        return TryGetEscapedJson(json, out var escapedJson) &&
+               TryParseWaitUi(escapedJson, out isWaitUi) &&
+               isWaitUi;
+    }
+
+    private static bool TryParseWaitUi(string json, out bool isWaitUi)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            isWaitUi = HasWaitUi(document.RootElement);
+            return true;
+        }
+        catch (JsonException)
+        {
+            isWaitUi = false;
+            return false;
+        }
+    }
+
+    private static bool TryGetEscapedJson(string args, out string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse("\"" + args + "\"");
+            var value = document.RootElement.GetString();
+            if (value == null)
+            {
+                json = string.Empty;
+                return false;
+            }
+
+            json = value;
+            return true;
+        }
+        catch (JsonException)
+        {
+            json = string.Empty;
+            return false;
+        }
+    }
+
+    private static bool HasWaitUi(JsonElement root)
+        => root.ValueKind == JsonValueKind.Object &&
+           root.TryGetProperty("waitMode", out var waitMode) &&
+           waitMode.ValueKind == JsonValueKind.String &&
+           string.Equals(waitMode.GetString(), "WaitUI", StringComparison.Ordinal);
+
+    // WireType is parsed from the event header only, so payload text cannot spoof it.
     private static bool IsUserInputRequested(EnvelopeInfo envelope)
         => envelope != null &&
            (string.Equals(envelope.EventName, "UserInputRequestedEvent", StringComparison.Ordinal) ||

@@ -39,9 +39,14 @@
 - 沒有 parser 對應的行：`Accumulating entry created.`、`[tool registry]`、`[inject]`、`[host-tool] no invoke path`、`[host-tool] handler-invoke`、`[confirmation] REQUESTED`、`Permission requested.`、`tool call:`、`tool result:`（非 `ask_question`）等。
 - 不影響狀態轉換的 restore replay 前綴（原檔第 202–306 行）：`plan-01`、`plan-02`、`question-01`～`question-03`、`abort-01` 的簡化版已移除；`session-01` 保留並把 `replaying 81 persisted event(s)` 改為 `replaying 28 persisted event(s)`（含 `SessionStartEvent` 共匯入 29 個）。
 
+### 解析邊界
+
+- `(type=...)` 只從 envelope 事件名稱後的 header 解析；`ToolShellOutput`、`ToolExecutionComplete`、`UserMessage` 等 payload 內即使出現 `UserInputRequestedEvent (type=user_input.requested)` 或 `(type=tool.execution_progress)`，也只視為輸出內容，不建立等待或進度事件。
+- `debugger_wait` 的 `waitMode` 只讀 `args` JSON 的 top-level 欄位；其他欄位或巢狀字串中的 `WaitUI`，以及 malformed args，都不會觸發 `WaitingForAction`。
+
 ### Payload 截短
 
-- `ToolExecutionStart`：`args="..."`；若含 `"waitMode":"WaitUI"` 則保留 `args="{"waitMode":"WaitUI"}"`。
+- `ToolExecutionStart`：`args="..."`；若 args JSON 的 top-level `waitMode` 為 `WaitUI` 則保留 `args="{"waitMode":"WaitUI"}"`。
 - `ToolExecutionComplete`：`"..."`。
 - `PermissionRequested`：`title=...`。
 - `PermissionCompleted`：只保留 `requestId` 與 `result`。

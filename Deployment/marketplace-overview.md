@@ -15,3 +15,6 @@ Supported states／支援的狀態：
 | Failed／失敗 | ![Failed／失敗](https://github.com/KHeresy/VSCopilotStatusNotifier/raw/main/doc/images/error.png) |
 
 See Detail／詳細說明： https://github.com/KHeresy/VSCopilotStatusNotifier
+
+- Changelog／更新紀錄：[English](https://github.com/KHeresy/VSCopilotStatusNotifier/blob/main/CHANGELOG.md)｜[繁體中文](https://github.com/KHeresy/VSCopilotStatusNotifier/blob/main/CHANGELOG_TW.md)
+- Known issues／已知問題：[English](https://github.com/KHeresy/VSCopilotStatusNotifier/blob/main/KNOWN_ISSUES.md)｜[繁體中文](https://github.com/KHeresy/VSCopilotStatusNotifier/blob/main/KNOWN_ISSUES_TW.md)

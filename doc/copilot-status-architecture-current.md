@@ -558,7 +558,7 @@ Monitoring 將不穩定的 Output 格式隔離在來源邊界內，對外提供�
 | --- | --- |
 | [Monitoring/CopilotSourceContracts.cs](../CopilotStatusNotifier/Monitoring/CopilotSourceContracts.cs) | 定義 `Primary`／`Shadow` 角色、`Available`／`Reset`／`Unavailable` 狀態、帶 generation 的事件參數，以及 `ICopilotSourceAdapter`。 |
 | [Monitoring/CopilotOutputMonitor.cs](../CopilotStatusNotifier/Monitoring/CopilotOutputMonitor.cs) | 附加 `GitHub Copilot` Output pane，從目前尾端開始增量讀取，處理換行、過長行、重連、截斷與快速清空／寫回，並發布事件及來源狀態。 |
-| [Monitoring/CopilotEventParser.cs](../CopilotStatusNotifier/Monitoring/CopilotEventParser.cs) | 以 regex 將 Output 行轉換為 `CopilotEvent`，解析 session、send、tool、permission、plan、error、idle、restore、replay 與 envelope metadata。 |
+| [Monitoring/CopilotEventParser.cs](../CopilotStatusNotifier/Monitoring/CopilotEventParser.cs) | 以 regex 將 Output 行轉換為 `CopilotEvent`，解析 session、send、tool、permission、plan、error、idle、restore、replay 與 envelope metadata；`(type=...)` 只取事件 header，payload 內文字不可偽造事件型別，`debugger_wait` 的 `waitMode` 只讀 args JSON top-level 欄位。 |
 | [Monitoring/CopilotOutputSourceAdapter.cs](../CopilotStatusNotifier/Monitoring/CopilotOutputSourceAdapter.cs) | 封裝 `CopilotOutputMonitor`，附加 generation、維護來源健康、轉發事件與狀態，並在每位訂閱者呼叫前檢查生命週期與 generation。 |
 | [Monitoring/CopilotSourceCoordinator.cs](../CopilotStatusNotifier/Monitoring/CopilotSourceCoordinator.cs) | 統一持有並操作 `ICopilotStateCore`。負責來源啟停、Poll、BeginPoll、Process、Tick、snapshot、終態確認、reset、Primary／Shadow 路由與 generation 隔離。 |
 | [Monitoring/CopilotSourceHealth.cs](../CopilotStatusNotifier/Monitoring/CopilotSourceHealth.cs) | 追蹤 `Unknown`／`Healthy`／`Unavailable` 健康狀態、reset 次數與最後觀察時間。它與 Copilot 活動狀態是不同的概念。 |

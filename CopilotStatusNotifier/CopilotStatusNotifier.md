@@ -4,7 +4,7 @@
 
 使用者切到其他程式後，仍能從工作列辨識一般 Chat 與 Agent 的工作狀態。規劃以獨立 C# VSIX 開發，先支援 Visual Studio 2026；只讀取 GitHub Copilot Output，不解析聊天 UI，也不追蹤行內補全或 NES。工作列提示套用於 Visual Studio 主視窗；視窗啟用狀態只用來決定完成結果是否保留。
 
-`copilot.log` 顯示 Agent 可能依序發生模型處理、工具執行、明確提問及等待回答、權限核准、恢復處理與最後完成。提問等待可用 `ask_question` 的外部工具請求與完成事件及相同 `toolCallId` 配對；權限等待則用 `[broker-confirm] SURFACING` / `[confirmation] RESOLVED` 及 `brokerCallId` 配對。原始 `PermissionRequested` / `PermissionCompleted` 是 SDK 層 request/complete 配對，allow-all 會立即自動核准，一般不作為等待訊號；但 `kind=shell`、`kind=read`、`kind=url` 的權限不會產生 `[broker-confirm] SURFACING`，因此這些權限改以原始配對作為等待訊號。`debugger_wait` 且 `waitMode=WaitUI` 代表等待使用者在 UI 執行操作，與一般提問分開追蹤。一般 `ToolExecutionStart`、模型／回合結束或單純安靜，不足以證明正在等待使用者。日誌含問題、回答和巢狀文字，因此只能取用已驗證的事件型別、狀態與必要關聯 ID，不保存或輸出內容。已在 Visual Studio 2026 Exp 的 GitHub Copilot Output 實測到所需事件；目前 Parser 以實際觀察到的 envelope 與無 envelope 格式為準，但這仍不是公開穩定介面，版本變更時必須重新驗證。
+`copilot.log` 顯示 Agent 可能依序發生模型處理、工具執行、明確提問及等待回答、權限核准、恢復處理與最後完成。提問等待可用 `ask_question` 的外部工具請求與完成事件及相同 `toolCallId` 配對；權限等待則用 `[broker-confirm] SURFACING` / `[confirmation] RESOLVED` 及 `brokerCallId` 配對。原始 `PermissionRequested` / `PermissionCompleted` 是 SDK 層 request/complete 配對，allow-all 會立即自動核准，一般不作為等待訊號；但 `kind=shell`、`kind=read`、`kind=url` 的權限不會產生 `[broker-confirm] SURFACING`，因此這些權限改以原始配對作為等待訊號。`debugger_wait` 且 args JSON top-level `waitMode=WaitUI` 代表等待使用者在 UI 執行操作，與一般提問分開追蹤。一般 `ToolExecutionStart`、模型／回合結束或單純安靜，不足以證明正在等待使用者。日誌含問題、回答和巢狀文字，因此只能取用已驗證的事件型別、狀態與必要關聯 ID，不保存或輸出內容。Envelope 的 `(type=...)` 只從事件名稱後的 header 解析，payload 內的事件文字不可偽造事件型別；`debugger_wait` 也只讀 args 的 top-level `waitMode`，避免巢狀字串誤觸。已在 Visual Studio 2026 Exp 的 GitHub Copilot Output 實測到所需事件；目前 Parser 以實際觀察到的 envelope 與無 envelope 格式為準，但這仍不是公開穩定介面，版本變更時必須重新驗證。
 
 ## 狀態與呈現
 
@@ -50,9 +50,10 @@
 | `AbortEvent` | 依事件歸屬 | 標記取消待確認（`AbortPendingSince`）；若 5 秒內有權限拒絕（`PermissionDeniedSince`）則忽略（shell 權限拒絕會附帶 `AbortEvent`，不是使用者取消） |
 | `ModelCallFailureEvent`、`ErrorEvent`、`SessionError`、`SDK SessionErrorEvent` | 依事件歸屬 | 標記錯誤待確認（`ErrorPending`／`ErrorPendingSince`） |
 | `AssistantTurnRetryEvent` | 依事件歸屬 | 清除 `ErrorPending` 與閒置時間 |
-| `ToolExecutionStart`（含 `toolCallId`、`name`） | 依 `toolCallId`、事件鏈或單一 active session | 記錄工具呼叫與 session 對應，清除錯誤、取消待確認與閒置時間；`name=ask_question` 時附加到尚未綁定的提問或先建立項目（等待狀態仍由 `Questions asked` 設定）；`name=debugger_wait` 且 args 的 `waitMode=WaitUI` 時建立使用者操作等待 |
+| `ToolExecutionStart`（含 `toolCallId`、`name`） | 依 `toolCallId`、事件鏈或單一 active session | 記錄工具呼叫與 session 對應，清除錯誤、取消待確認與閒置時間；`name=ask_question` 時附加到尚未綁定的提問或先建立項目（等待狀態仍由 `Questions asked` 設定）；`name=debugger_wait` 且 args JSON top-level `waitMode=WaitUI` 時建立使用者操作等待 |
 | `ToolExecutionComplete`（含 `toolCallId`、`success`） | 依 `toolCallId`、事件鏈或單一 active session | 移除工具呼叫、對應的提問項目與使用者操作等待，清除錯誤、取消待確認與閒置時間；`success=False` 不代表整個 session 失敗 |
 | `[ask_question] Questions asked for session <guid>` | 該 session | 建立或標記待回答（`IsWaiting`） |
+| `UserInputRequestedEvent (type=user_input.requested)` | 依事件歸屬 | 建立或標記待回答（`IsWaiting`）；`type` 只取自事件 header，payload 內的相同文字不算 |
 | `tool result: name=ask_question brokerCallId=<id>` | 依事件鏈或 `toolCallId`／單一 active session | 標記該提問已完成並解除等待 |
 | `[broker-confirm] SURFACING entry requestId=<id> tool=<tool> brokerCallId=<id>` | 依事件鏈或單一 active session | 記錄待核准權限請求與請求時間（以 `brokerCallId` 為 key） |
 | `[confirmation] RESOLVED tool=<tool> brokerCallId=<id> state=<state> source=<source> -> <result>` | 依 `brokerCallId`、事件鏈或單一 active session | 移除權限請求並解除等待；拒絕也會解除，不算失敗 |

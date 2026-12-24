@@ -138,6 +138,39 @@ public sealed class CopilotEventParserTests
     }
 
     [TestMethod]
+    public void ParseLine_DebuggerWaitNestedWaitMode_DoesNotMarkUserActionWait()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_1 name=debugger_wait args=\"{\"waitMode\":\"WaitForBreakpoint\",\"note\":\"{\\\"waitMode\\\":\\\"WaitUI\\\"}\"}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(ToolWaitKind.None, result.Tool.WaitKind);
+    }
+
+    [TestMethod]
+    public void ParseLine_DebuggerWaitEscapedArgs_MarksUserActionWait()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_1 name=debugger_wait args=\"{\\\"waitMode\\\":\\\"WaitUI\\\"}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(ToolWaitKind.UserAction, result.Tool.WaitKind);
+    }
+
+    [TestMethod]
+    public void ParseLine_DebuggerWaitMalformedArgs_DoesNotMarkUserActionWait()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [14] ToolExecutionStart toolCallId=call_1 name=debugger_wait args=\"{not-json}\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(ToolWaitKind.None, result.Tool.WaitKind);
+    }
+
+    [TestMethod]
     public void ParseLine_ToolComplete_ExtractsSuccess()
     {
         var result = _parser.ParseLine(
@@ -188,6 +221,52 @@ public sealed class CopilotEventParserTests
         Assert.IsNotNull(result);
         Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
         Assert.IsFalse(result.HasEnvelope);
+    }
+
+    [TestMethod]
+    public void ParseLine_UserInputRequestedWireType_WithDifferentDisplayName_IsQuestionsAsked()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=e98ea372 parent=469dfcb3 agent=- ephemeral] SessionEvent (type=user_input.requested)",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.QuestionsAsked, result.Kind);
+        Assert.AreEqual("SessionEvent", result.EventName);
+    }
+
+    [TestMethod]
+    public void ParseLine_ToolShellOutputContainingUserInputRequested_IsActivityNotQuestionsAsked()
+    {
+        var lines = new[]
+        {
+            "08:20:40:967\t[CliBackend Information] << [id=542b9912 parent=f37ef01d agent=- ephemeral] ToolShellOutput toolCallId=call_310938647ee64b23a043f277 sequence=89 stream=stdout len=198 \" `UserInputRequestedEvent (type=user_input.requested)`（`q.log` 未輸出 `Questions asked`）。Parser 已同時支援兩者，並以 envelope parent chain 歸屬 session；`log_pattern` 的 `question-02`～`question-05` 分別涵蓋兩種情境的等待與回答。⏎\"",
+            "08:20:55:962\t[CliBackend Information] << [id=d8df8431 parent=56007613 agent=- ephemeral] ToolShellOutput toolCallId=call_8b1022c44dba48ba88aefe1f sequence=50 stream=stdout len=212 \"CING`、`[confirmation] RESOLVED`、`[ask_question] Questions asked`、`UserInputRequestedEvent (type=user_input.requested)`、`tool result: name=ask_question`、`ExitPlanModeRequestedEvent`、`ExitPlanModeCompletedEvent`。⏎\"",
+            "08:21:48:682\t[CliBackend Information] << [id=04e1f3ce parent=cebd8dbd agent=- ephemeral] ToolShellOutput toolCallId=call_b9737ede7a2b44ac9fc147af sequence=40 stream=stdout len=147 \"6189: [2026-12-23 07:45:56.780 CliBackend I] << [id=e98ea372 parent=469dfcb3 agent=- ephemeral] UserInputRequestedEvent (type=user_input.requested)\"",
+        };
+        var expectedIds = new[] { "542b9912", "d8df8431", "04e1f3ce" };
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var result = _parser.ParseLine(lines[i], Timestamp);
+
+            Assert.IsNotNull(result, lines[i]);
+            Assert.AreEqual(CopilotEventKind.ActivityObserved, result.Kind, lines[i]);
+            Assert.AreEqual(expectedIds[i], result.EventId, lines[i]);
+            Assert.AreEqual("ToolShellOutput", result.EventName, lines[i]);
+        }
+    }
+
+    [TestMethod]
+    public void ParseLine_PayloadWireType_DoesNotSpoofProgressEvent()
+    {
+        var result = _parser.ParseLine(
+            "[CliBackend Information] << [id=spoof01 parent=parent01 agent=-] UnknownEvent payload=\"(type=tool.execution_progress)\"",
+            Timestamp);
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual(CopilotEventKind.Envelope, result.Kind);
+        Assert.AreEqual("UnknownEvent", result.EventName);
     }
 
     [TestMethod]

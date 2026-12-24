@@ -349,6 +349,49 @@ public sealed class CopilotOutputMonitorIntegrationTests
     }
 
     [TestMethod]
+    public void Poll_ToolShellOutputContainingUserInputRequested_DoesNotRaiseWaitingForAnswer()
+    {
+        var source = new FakeCopilotOutputSource();
+        var log = new CopilotStatusNotifierLog();
+        var clock = new FakeCopilotClock(Now);
+        var monitor = new CopilotOutputMonitor(source.Dte, log, clock);
+        using var core = new CopilotStateCoreAdapter(new CopilotStateMachine(clock: clock), clock);
+        var observed = new List<CopilotEvent>();
+        monitor.EventsReceived += (_, e) =>
+        {
+            foreach (var copilotEvent in e.Events)
+            {
+                observed.Add(copilotEvent);
+                core.Process(CopilotStateCoreEventAdapter.FromCopilotEvent(copilotEvent, isForeground: false));
+            }
+        };
+
+        void PollLine(string line)
+        {
+            source.AppendLine(line);
+            core.BeginPoll();
+            monitor.Poll();
+        }
+
+        core.BeginPoll();
+        monitor.Poll();
+        PollLine(SendStart(Session1));
+        PollLine("[CliBackend Information] << [id=toolstart1 parent=root1 agent=-] ToolExecutionStart toolCallId=call_310938647ee64b23a043f277 name=read_file args=\"{}\"");
+        PollLine("08:20:40:967\t[CliBackend Information] << [id=542b9912 parent=toolstart1 agent=- ephemeral] ToolShellOutput toolCallId=call_310938647ee64b23a043f277 sequence=89 stream=stdout len=198 \" `UserInputRequestedEvent (type=user_input.requested)`（`q.log` 未輸出 `Questions asked`）。⏎\"");
+
+        Assert.AreEqual(CopilotActivity.Busy, core.GetSnapshot(Now).Activity);
+        Assert.IsFalse(observed.Any(item => item.Kind == CopilotEventKind.QuestionsAsked));
+
+        PollLine("[CliBackend Information] << [id=toolcomplete1 parent=toolstart1 agent=-] ToolExecutionComplete toolCallId=call_310938647ee64b23a043f277 success=True \"done\"");
+        PollLine(SendComplete(Session1));
+
+        Assert.AreEqual(CopilotActivity.Succeeded, core.GetSnapshot(Now).Activity);
+        Assert.AreEqual(0, core.GetSnapshot(Now).ActiveSessionCount);
+        Assert.IsTrue(monitor.IsAttached);
+        Assert.AreEqual(0, log.Errors.Count);
+    }
+
+    [TestMethod]
     public void Poll_ToolWaitCategoriesFlowThroughCoreAndRestoreLowerPriorityWaits()
     {
         var source = new FakeCopilotOutputSource();

@@ -96,6 +96,11 @@ CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix
 
 建置、測試、偵錯與實驗環境操作說明請參閱 [DEVELOPMENT_TW.md](doc/DEVELOPMENT_TW.md)。
 
+## 更新紀錄與已知問題
+
+- [更新紀錄](CHANGELOG_TW.md)
+- [已知問題](KNOWN_ISSUES_TW.md)
+
 ## 隱私與限制
 
 - 擴充套件會監看本機 Visual Studio Output；即使啟用 **Debug information**，也不會刻意保存或記錄提示詞、回答、工具參數或原始 Output 行。詳細診斷會記錄事件類型、縮短的關聯識別碼、設定與通知決策、工作列請求、處理程序／視窗識別碼及錯誤。

@@ -96,6 +96,11 @@ The extension starts automatically in Visual Studio. To view diagnostics, open *
 
 Build, test, debugging, and Experimental Instance instructions are in [DEVELOPMENT.md](doc/DEVELOPMENT.md).
 
+## Changelog and known issues
+
+- [Changelog](CHANGELOG.md)
+- [Known issues](KNOWN_ISSUES.md)
+
 ## Privacy and limitations
 
 - The extension monitors local Visual Studio Output and does not intentionally store or log prompts, answers, tool arguments, or raw Output lines, including when **Debug information** is enabled. Detailed diagnostics record event types, shortened correlation identifiers, settings and notification decisions, taskbar requests, process/window identifiers, and errors.
