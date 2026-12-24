@@ -76,10 +76,6 @@
     </Content>
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="System.Text.Json" Version="11.0.1" />
-  </ItemGroup>
-
   <Target Name="PublishToastHelper" BeforeTargets="GetVsixSourceItems">
     <MSBuild Projects="..\CopilotStatusNotifierToastHelper\CopilotStatusNotifierToastHelper.csproj" Targets="Restore;Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true" RemoveProperties="TargetFramework;TargetFrameworks;TargetFrameworkIdentifier;TargetFrameworkVersion" />
     <ItemGroup>

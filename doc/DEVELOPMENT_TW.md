@@ -29,6 +29,21 @@ vstest.console.exe .\tests\CopilotStatusNotifier.Tests\bin\Release\net48\Copilot
 
 GitHub Actions 流程位於 `.github/workflows/build.yml`，會在推送與 Pull Request 時建置並測試方案，也支援手動執行，並將 VSIX 上傳為 workflow artifact。推送符合 `vMAJOR.MINOR.PATCH` 格式（例如 `v1.2.3`）的 tag 時，流程會將 tag 版本套用至 VSIX，並在建置與測試成功後建立附有 VSIX 的 GitHub Release 草稿。檢查草稿內容並手動正式發布後，流程才會透過 GitHub OIDC trusted publishing，將該 Release 的 VSIX 發佈到 Visual Studio Marketplace。請在 `Heresy` publisher 設定信任政策，授權此 repository 與 `.github/workflows/build.yml`；不需要 Marketplace PAT secret。每次發佈請使用新版本號。
 
+## NuGet 套件與 VSIX 組件版本
+
+> **維護原則：不要更新 NuGet 套件，也不要使用「更新所有 NuGet 套件」。** 目前版本需配合 Visual Studio 18.12／VSSDK 的組件繫結；任意升級可能讓 VSIX 在執行期載入失敗。
+
+主 VSIX 專案曾直接參考 `System.Text.Json 11.0.1`，使組件要求 `System.Text.Json, Version=11.0.0.1`。VS 18.12 的 `devenv.exe.config` 只將 `0.0.0.0-10.0.0.14` 重新導向至內建的 `10.0.0.14`，因此解析 `debugger_wait` 的 JSON 時會擲回 `FileNotFoundException`。
+
+目前的修正與限制如下：
+
+- 主 VSIX 專案不要直接加入 `System.Text.Json` 的 `PackageReference`；讓 `Microsoft.VisualStudio.Sdk` 解析相容版本（目前為 `10.0.10`）。
+- 測試專案固定使用 `System.Text.Json 10.0.10`，與 VSIX 的編譯參考一致；不要單獨升級。
+- 不要將主擴充套件使用的 `System.Text.Json.dll` 私有部署進 VSIX，也不要修改 `devenv.exe.config` 或硬編碼 `10.0.0.14`。
+- VSIX 內的 `Notifications/System.Text.Json.dll` 屬於 self-contained ToastHelper，是正常內容，不是主擴充套件的私有組件。
+
+若未來必須更新套件，需先確認新版 VSSDK／VS 支援的版本與 binding redirect，再同步調整主專案、測試與文件，並在 Experimental Instance 實測 `debugger_wait` 的 `WaitUI` 流程；不可只更新單一專案。
+
 ## 專案結構
 
 - `CopilotStatusNotifier/` — 主要 VSIX 專案
