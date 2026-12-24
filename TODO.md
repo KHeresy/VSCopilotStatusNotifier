@@ -23,6 +23,17 @@
 - [x] **高：錨點混用 DTE offset 與 .NET 字串長度。** `CopilotOutputMonitor` 改以 DTE 起始／結束 offset 保存錨點，並對實際 DTE 範圍文字計算雜湊，不再以 `string.Length` 反推 DTE 起點。fake `TextDocument` 模擬 CRLF 等 newline sequence 只佔一個 DTE offset；新增連續 CRLF 追加與 idle poll 不 Reset、不重播事件的回歸測試。
 - [x] **低：Adapter 直接訂閱者仍可能收到舊世代回呼。** EventsReceived／StatusChanged 在每位訂閱者呼叫前重新檢查 generation；回呼中 Stop／Start／Dispose 後，後續訂閱者不再收到舊世代資料，並補上重新 attach 後新世代事件／狀態測試。
 
+## Phase 4：Harness／MEF Shadow（程式與自動測試已完成，Exp 驗收待完成）
+
+- [x] 以預設關閉的 feature flag／內部設定建立唯讀 Harness／MEF Shadow adapter；不得寫入正式 Store 或觸發通知。`COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` 僅接受 `1`、`true`、`yes`、`on`（不分大小寫），預設關閉。
+- [x] 覆蓋 backend／session source 探索、dehydrated session 同 key 替換、重新訂閱、null progress、generation 與成對資源釋放；MEF source 另已處理逐來源 `SessionsReady` 聚合與 `false → true` 恢復。
+- [x] 正式診斷僅保留去識別事件／健康資料，不保存 prompt、回答、工具名稱／參數、request ID、inline answer content 或原始 Output；session ID 僅保留截斷雜湊。
+- [x] Shadow 事件只經 `ShadowEventsReceived` 暴露，不進入正式 State Core；dispatch、診斷、比較與終態確認例外均已隔離，不影響 Primary timer／pipeline。
+- [x] 以 fake Harness 契約測試覆蓋 mapper 生命週期與關聯、adapter generation／健康／dispose、feature flag、診斷隱私與 Coordinator Shadow 隔離；完整 CLI 測試 **277 passed、0 failed、0 skipped**，主專案與 VSIX 建置成功，未出現 C# 或 `VSTHRD010` 警告。
+- [ ] 定義 P4 的能力覆蓋、漏失／誤報、失效恢復與效能門檻，並以 Exp 實測填入結果。
+- [ ] 在 Experimental Instance 驗證正式 Shadow adapter，補齊 TC-19～TC-27：一般回應取消、非權限工具失敗、並行 sessions、Chat 視窗關閉／重開、冷啟動、登出、停用／卸載、soak 與 VS／Copilot 更新回歸。
+- [ ] P4 通過且 P3 真實 DTE／Exp 驗收完成前，不進入 P5；Brokered Service／Hook 僅在 API-created sessions 需求下另案評估。
+
 ## 真實日誌發現（2026-12-22，待修正）
 
 - [x] **高：DeepWiki 工具權限要求未被偵測為 WaitingForPermission。** 依 `c.log`（舊 session `daffdfee-a72c-4057-8317-a915d5ae3704` 第 152–160 行、第 250–258 行；新 session `fe228434-f74c-4114-98b7-845dbabf2301` 第 896–904 行、第 957–965 行）的 manual 權限要求，`PermissionRequested` 與 `PermissionCompleted result=approved` 時間戳相同，在同一個 poll 內加入後立即移除 `PendingPermission`；`IsPermissionConfirmed` 要求 4 個 poll 且 1 秒寬限期，因此永遠不成立。真正的人類等待區間是 `[confirmation] REQUESTED`／`[broker-confirm] SURFACING` → `[confirmation] RESOLVED ... state=Accepted source=LocalUser`（舊 log 約 10.4 秒、11.0 秒；新 log 約 1.4 秒、6.9 秒），但 parser 沒有對應 regex，這些行目前被忽略。

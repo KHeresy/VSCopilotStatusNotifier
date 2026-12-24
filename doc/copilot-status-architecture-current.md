@@ -6,7 +6,9 @@
 > [copilot-status-architecture-plan.md](copilot-status-architecture-plan.md)。
 >
 > **目前 GitHub Copilot Output 是唯一的 Primary 來源。**
-> `Shadow` 角色與來源契約已存在，但尚未接入替代來源、來源融合或差異比較；下文不會將這些規劃中的能力視為已完成。
+> P4 已接入預設關閉的 Harness／MEF Shadow adapter；Shadow 只產生去識別差異診斷，不寫入正式 Store、不觸發 Overlay、Flash 或 Toast，也不影響 Primary。
+>
+> P4 程式與自動測試已完成；正式 Shadow 的 Exp 實機驗證與 P3 真實 DTE 驗收仍待完成。Brokered Service／Hook 對內建 Chat UI 不可行，詳見[先期測試結果](copilot-chat-monitoring-probe-results.md)。
 
 ## 1. 架構概觀
 
@@ -563,6 +565,14 @@ Monitoring 將不穩定的 Output 格式隔離在來源邊界內，對外提供�
 | [Monitoring/CopilotSourceCoordinator.cs](../CopilotStatusNotifier/Monitoring/CopilotSourceCoordinator.cs) | 統一持有並操作 `ICopilotStateCore`。負責來源啟停、Poll、BeginPoll、Process、Tick、snapshot、終態確認、reset、Primary／Shadow 路由與 generation 隔離。 |
 | [Monitoring/CopilotSourceHealth.cs](../CopilotStatusNotifier/Monitoring/CopilotSourceHealth.cs) | 追蹤 `Unknown`／`Healthy`／`Unavailable` 健康狀態、reset 次數與最後觀察時間。它與 Copilot 活動狀態是不同的概念。 |
 | [Monitoring/CopilotHistoryImporter.cs](../CopilotStatusNotifier/Monitoring/CopilotHistoryImporter.cs) | 統計 replay 匯入總數與各 session 匯入數量，不保存原始對話或 Output 內容。 |
+| [Monitoring/Harness/CopilotHarnessObservation.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessObservation.cs) | 定義去識別 Harness 觀察契約與來源抽象；不包含 prompt、回答、工具參數或 inline answer。 |
+| [Monitoring/Harness/CopilotHarnessEventMapper.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessEventMapper.cs) | 將回應、工具、權限、inline request 與 session 生命週期映射為標準事件，處理 `ask_question` 關聯、synthetic input wait、session 替換與終態清理。 |
+| [Monitoring/Harness/CopilotHarnessShadowAdapter.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessShadowAdapter.cs) | 將觀察來源包成 Shadow adapter，提供 generation 隔離、健康狀態、逐訂閱者例外隔離與成對資源釋放。 |
+| [Monitoring/Harness/CopilotHarnessShadowFeature.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessShadowFeature.cs) | 讀取 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW`；僅 `1`、`true`、`yes`、`on`（不分大小寫）啟用，預設關閉。 |
+| [Monitoring/Harness/CopilotHarnessMefObservationSource.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessMefObservationSource.cs) | 唯讀探索 `ICopilotBackend`／`ISessionSource`，處理同 key session 替換、歷史 replay、null progress、inline request `State` 與逐來源 `SessionsReady` 聚合／恢復。 |
+| [Monitoring/Harness/CopilotShadowDiagnostics.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotShadowDiagnostics.cs) | 以獨立 Shadow State Core 產生去識別差異診斷；session ID 僅保留截斷雜湊，且診斷例外不外溢。 |
+
+Harness／MEF Shadow 僅在 feature flag 啟用時由 Controller 組裝；MEF callback 經 UI thread dispatch，Shadow 失敗不影響 Primary。
 
 ### Output 來源的重要限制與同步規則
 
@@ -581,6 +591,7 @@ Monitoring 將不穩定的 Output 格式隔離在來源邊界內，對外提供�
 - 訂閱者例外會逐人隔離；某位訂閱者 Stop、Start 或 Dispose 後，舊世代資料不會繼續發給後續訂閱者。
 - Coordinator 對每個事件處理前也檢查 generation；`Shadow` 事件不進入正式 State Core。
 - Output Poll 的 I/O 例外邊界處理 `COMException`、`InvalidCastException`、`ArgumentException`；事件與狀態發布則在邊界外逐訂閱者隔離例外。
+- Harness／MEF 的 Sessions／ChatEvents callback 可能來自背景執行緒；Controller 透過 `DispatchShadow` 排入 UI thread，dispatch、診斷、比較與終態確認例外均被隔離。
 
 ## 6. State／State Core 模組
 
@@ -697,7 +708,7 @@ Toast Helper 是主 VSIX 之外的獨立 .NET 8 Windows App SDK 程式，避免�
 
 ## 10. 測試模組
 
-測試專案為 [tests/CopilotStatusNotifier.Tests/CopilotStatusNotifier.Tests.csproj](../tests/CopilotStatusNotifier.Tests/CopilotStatusNotifier.Tests.csproj)，目標為 .NET Framework 4.8、MSTest 3.6.4，直接連結核心來源檔，並以 fake DTE／SDK stubs 測試邊界行為。
+測試專案為 [tests/CopilotStatusNotifier.Tests/CopilotStatusNotifier.Tests.csproj](../tests/CopilotStatusNotifier.Tests/CopilotStatusNotifier.Tests.csproj)，目標為 .NET Framework 4.8、MSTest 3.6.4，直接連結核心來源檔，並以 fake DTE／SDK stubs 測試邊界行為。目前完整 CLI 測試為 **277 passed、0 failed、0 skipped**；MEF source 因相依 Copilot／Harness 組件，仍須以 Exp 實機補足驗證。
 
 | 檔案 | 主要涵蓋範圍 |
 | --- | --- |
@@ -706,6 +717,10 @@ Toast Helper 是主 VSIX 之外的獨立 .NET 8 Windows App SDK 程式，避免�
 | [tests/CopilotStatusNotifier.Tests/CopilotMultiSessionTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotMultiSessionTests.cs) | 多 session 歸屬、等待投影、終態優先序與通知隔離。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotStateCoreParityTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotStateCoreParityTests.cs) | State Core adapter 與既有 reducer 的行為 parity、輸出順序與終態事件。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotSourceCoordinatorTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotSourceCoordinatorTests.cs) | 來源生命週期、generation、Primary／Shadow、狀態 reset、重入行為與資源釋放。 |
+| [tests/CopilotStatusNotifier.Tests/CopilotHarnessEventMapperTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotHarnessEventMapperTests.cs) | Harness 觀察映射、session 替換、工具／權限／inline 關聯、取消與終態清理。 |
+| [tests/CopilotStatusNotifier.Tests/CopilotHarnessShadowAdapterTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotHarnessShadowAdapterTests.cs) | Shadow adapter generation、健康狀態、dispatch 與資源釋放。 |
+| [tests/CopilotStatusNotifier.Tests/CopilotHarnessShadowFeatureTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotHarnessShadowFeatureTests.cs) | Shadow feature flag 預設值與 accepted values。 |
+| [tests/CopilotStatusNotifier.Tests/CopilotShadowDiagnosticsTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotShadowDiagnosticsTests.cs) | Shadow 診斷隱私、reducer 行為、差異偵測、終態計數與例外隔離。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotOutputMonitorIntegrationTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotOutputMonitorIntegrationTests.cs) | fake DTE、增量讀取、1-based offset、CRLF、截斷、快速清空／寫回與重連。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotNotificationCoordinatorTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotNotificationCoordinatorTests.cs) | 通知順序、通道例外隔離、終態 Toast、Toast 標題與 Dispatcher 生命週期。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotNotificationPolicyTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotNotificationPolicyTests.cs) | 通知設定、前景／背景政策、預設值、schema 遷移與 Toast 去重。 |
@@ -763,9 +778,10 @@ State Core 與 reducer 本身不依賴 DTE 或 Windows API，但目前由 Hostin
 | P3：Output Source Adapter、Source Coordinator、生命週期與 generation | 已完成 |
 | 多 session、等待狀態、終態通知與設定遷移 | 已完成 |
 | Output 截斷、CRLF、快速清空／寫回與重入防護 | 已完成程式與自動測試修正 |
-| Shadow 替代資料來源 | 尚未接入 |
-| 多來源融合或來源差異比較 | 尚未實作 |
-| 新的非 Output 資料來源 | 尚未實作 |
+| P4：Harness／MEF Shadow adapter、去識別診斷與自動測試 | 程式與自動測試已完成；Exp 驗證待完成 |
+| Shadow 替代資料來源 | 已接入，預設關閉；僅診斷，不影響 Primary |
+| 多來源融合或來源差異比較 | Shadow 差異診斷已實作；來源融合與 Primary 切換尚未實作 |
+| 新的非 Output 資料來源 | Harness／MEF Shadow 已實作；Brokered Service／Hook 不適用內建 Chat UI |
 
 目前的主要限制：
 
@@ -773,6 +789,8 @@ State Core 與 reducer 本身不依賴 DTE 或 Windows API，但目前由 Hostin
 - 重新附加 Output pane 時不會讀取離線 backlog。
 - Output 錨點不是完整文件版本機制，極端情況下相同內容的替換仍可能無法辨識。
 - 真實 DTE 的 CRLF、快速清空／寫回、重連，以及 Experimental Instance 的通知、等待與多視窗行為仍需手動驗收。
+- Harness／MEF 是內部、版本相依 API；Shadow 預設關閉，正式 Exp 驗證與 TC-19～TC-27 尚待完成。
+- Probe journal 含 prompt／工具參數／結果預覽，僅供本機 Exp 診斷；正式 Shadow 診斷不保存這些原始內容。
 - Toast Helper 依賴 Windows App SDK，通知平台支援範圍與註冊狀態需在實機確認。
 - `SetThumbnailTooltip` 不列為現行功能。
 

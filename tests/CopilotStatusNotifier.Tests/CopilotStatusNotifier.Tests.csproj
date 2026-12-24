@@ -16,6 +16,10 @@
 
   <ItemGroup>
 	<Compile Include="CopilotEventParserTests.cs" />
+	<Compile Include="CopilotHarnessEventMapperTests.cs" />
+	<Compile Include="CopilotHarnessShadowAdapterTests.cs" />
+	<Compile Include="CopilotHarnessShadowFeatureTests.cs" />
+	<Compile Include="CopilotShadowDiagnosticsTests.cs" />
 	<Compile Include="CopilotMultiSessionTests.cs" />
 	<Compile Include="CopilotNotificationCoordinatorTests.cs" />
 	<Compile Include="CopilotNotificationPolicyTests.cs" />
@@ -43,6 +47,11 @@
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotHistoryImporter.cs" Link="CopilotHistoryImporter.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotOutputMonitor.cs" Link="CopilotOutputMonitor.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotOutputSourceAdapter.cs" Link="CopilotOutputSourceAdapter.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessEventMapper.cs" Link="CopilotHarnessEventMapper.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessObservation.cs" Link="CopilotHarnessObservation.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessShadowAdapter.cs" Link="CopilotHarnessShadowAdapter.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessShadowFeature.cs" Link="CopilotHarnessShadowFeature.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotShadowDiagnostics.cs" Link="CopilotShadowDiagnostics.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceContracts.cs" Link="CopilotSourceContracts.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceCoordinator.cs" Link="CopilotSourceCoordinator.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotNotificationCoordinator.cs" Link="CopilotNotificationCoordinator.cs" />

@@ -1,18 +1,18 @@
 # Copilot 狀態架構重構計畫
 
-> **文件性質：規劃與漸進實作紀錄。** 目標架構仍在規劃中；P0 第一增量已完成通知決策、來源健康與觀察時鐘的邊界整理，P1 已完成純通知政策、協調器與可替換 dispatcher，P2 已完成 State Core 輸入／輸出邊界與舊／新入口 parity 測試，P3 已完成 Output Source adapter、Source Coordinator、generation 隔離與生命週期契約測試；Output 仍是唯一 Primary，Shadow 尚未接入替代來源。這些完成項不代表所有階段均已完成，也不改變現行狀態判定或使用者可見行為。後續實作前仍應完成各階段驗收與 API 實機驗證。
+> **文件性質：規劃與漸進實作紀錄。** 目標架構仍在規劃中；P0 第一增量已完成通知決策、來源健康與觀察時鐘的邊界整理，P1 已完成純通知政策、協調器與可替換 dispatcher，P2 已完成 State Core 輸入／輸出邊界與舊／新入口 parity 測試，P3 已完成 Output Source adapter、Source Coordinator、generation 隔離與生命週期契約測試；P4 已完成預設關閉的 Harness／MEF Shadow adapter、去識別差異診斷與自動契約測試。**P4 規劃已依 2026-12-24 實測修正：內建 Copilot Chat 的替代來源以 Harness／MEF backend 為主，Brokered Service 與 Hook 不適用於內建 Chat UI。**Output 仍是唯一 Primary，Shadow 不寫入正式 Store、不觸發通知；P4 Exp 實機驗證與 P3 真實 DTE 驗收仍待完成。這些完成項不代表所有階段均已完成，也不改變現行狀態判定或使用者可見行為。
 >
 > 現行功能規格與狀態判定請參閱 [CopilotStatusNotifier.md](../CopilotStatusNotifier/CopilotStatusNotifier.md)；現行專案分層請參閱 [DEVELOPMENT_TW.md](DEVELOPMENT_TW.md)；替代監測 API 的調查及限制請參閱 [copilot-status-api.md](copilot-status-api.md)。
 
 ## 1. 摘要與目標
 
-目前產品已涵蓋 Output 來源讀取、事件解析與歸屬、多 session 狀態維護、聚合狀態，以及 Overlay、Flash、Toast 等呈現。不穩定的主要邊界是 Copilot 狀態來源：Output 格式不是穩定公開契約，而 Brokered Service 與 Hook 目前也屬實驗性 API。若把來源、狀態規則與通知決策緊密綁在一起，來源變更會擴散至核心邏輯和 UI，測試也容易依賴特定 VS 執行環境。
+目前產品已涵蓋 Output 來源讀取、事件解析與歸屬、多 session 狀態維護、聚合狀態，以及 Overlay、Flash、Toast 等呈現。不穩定的主要邊界是 Copilot 狀態來源：Output 格式不是穩定公開契約；Brokered Service 與 Hook 雖提供結構化 API，但實測無法觀察內建 Copilot Chat UI。內建 Chat 目前可行的替代來源是 MEF／Harness backend，但它仍是內部、版本相依 API。若把來源、狀態規則與通知決策緊密綁在一起，來源變更會擴散至核心邏輯和 UI，測試也容易依賴特定 VS 執行環境。
 
 建議將架構整理為「狀態取得、狀態管理、通知」三個業務責任，並以 Host/Composition 負責組裝、以 Projection 隔離聚合視圖。採用輕量 Hexagonal Architecture 與單向事件流程：來源轉成標準事件，核心 reducer 更新狀態，投影與通知策略各自消費狀態變更。保留現有實作與行為，分階段搬移，不先拆成多個專案或引入全域 Event Bus／外掛框架。
 
 ### 目標
 
-- 讓 Output、Brokered Service、Hook、Replay/Mock 等來源可替換，來源特有解析不滲入狀態核心。
+- 讓 Output、Harness／MEF、Replay/Mock 等來源可替換，來源特有解析不滲入狀態核心；Brokered Service／Hook 僅在 API-created sessions 需求下另案評估。
 - 將 Copilot 工作狀態與來源健康、資料新鮮度分開表達；來源中斷不等於 Idle、成功或取消。
 - 以單一狀態核心維護 session/work、時間規則及終態，讓不同 UI 投影不各自推導狀態。
 - 讓 Overlay、Flash、Toast 各自有明確的觸發語意、策略與錯誤邊界。
@@ -21,7 +21,7 @@
 
 ### 非目標
 
-- 本計畫不宣稱實驗性 Copilot API 已足以取代現有 Output 來源，也不預設多個來源可無條件融合。
+- 本計畫不宣稱 Harness／MEF 等內部 API 已足以取代現有 Output 來源，也不預設多個來源可無條件融合。
 - 不重新定義現有使用者可見狀態、通知設定、狀態優先序或現有逾時規則；若需調整，應另立需求並更新規格與測試。
 - 不新增 Chat UI、inline completion/NES 監控，亦不要求導入資料庫、雲端服務、通用訊息匯流排或動態外掛機制。
 - 不要求第一階段就新增專案或大規模改寫現有狀態機。
@@ -50,8 +50,8 @@
 		generation、同步政策)                    ▲
 		  │         │                             │
 		  ▼         ▼                             │
-	  Output    Brokered/Hook     ┌───────────────┴──────────────┐
-	  Adapter     Adapters        │ Notification Policy / Planner │
+	  Output    Harness/MEF       ┌───────────────┴──────────────┐
+	  Adapter     Adapter         │ Notification Policy / Planner │
 		  └──────┬──────┘         └───────────────▲──────────────┘
 				 │ Normalized events              │ state + transitions
 				 ▼                                │
@@ -93,7 +93,7 @@ Source sink / update
   NormalizedEvent | SourceHealthChanged | SnapshotBoundary
 ```
 
-生命週期需支援取消、解除訂閱、重連、錯誤回報及重複啟停保護。對 VS Brokered Service 或 Hook 的 proxy、session、註冊等資源，adapter 必須負責成對釋放；Hook 是決策點時，監測實作不得改變 Copilot 的決策或阻塞回應管線，相關約束見 [API 調查文件](copilot-status-api.md)。
+生命週期需支援取消、解除訂閱、重連、錯誤回報及重複啟停保護。Brokered Service／Hook 的 proxy、session、註冊，以及 Harness／MEF 的 backend、session cache 與 observable 訂閱，都必須由 adapter 成對釋放。Hook 是決策點時，監測實作不得改變 Copilot 的決策或阻塞回應管線；Harness／MEF 監測必須唯讀，不得呼叫 `Respond(...)` 等會改變 session 或 request 狀態的 API。相關約束見 [API 調查文件](copilot-status-api.md)與[先期測試結果](copilot-chat-monitoring-probe-results.md)。
 
 ### 標準事件欄位
 
@@ -219,8 +219,9 @@ CopilotStatusNotifier/
   Sources/
 	Abstractions/       IStatusSource, normalized updates, capabilities, health
 	Output/             Output reader, parser, attribution, Output adapter
-	BrokeredService/    Brokered Service adapter (實測/採用後才加入)
-	Hooks/              Hook adapter (實測/採用後才加入)
+	Harness/            Harness/MEF backend adapter (P4 Shadow)
+	BrokeredService/    僅 API-created sessions 另案評估
+	Hooks/              僅 API-created sessions 另案評估
 	Coordination/       Primary/Shadow, generation, sync and failover policy
   State/                session/work store, reducer, transitions, clock rules
   Projections/          aggregate, work transition, diagnostic projections
@@ -238,11 +239,13 @@ CopilotStatusNotifier/
 
 - 凍結現有規格、測試案例及目前人工驗證狀態；記錄來源格式與 API 版本基準。
 - 將目標狀態、事件種類、錯誤/取消/timeout 規則整理成可引用的測試矩陣；不在此階段改變規則。
-- 查核 Output、Brokered Service、Hook 的實際能力、生命週期及失效行為；對未驗證項目標為待驗證。
+- 查核 Output、Brokered Service、Hook、Harness／MEF 的實際能力、生命週期及失效行為；對未驗證項目標為待驗證。
 
 **完成條件：** 現況有可執行回歸測試基線；來源能力差異與未決風險列清楚。
 
 **P0 第一增量（已完成）：** 新增 `CopilotToastCoordinator`、`CopilotSourceHealthTracker` 與 `ICopilotClock`，並以 `CopilotP0ContractTests` 覆蓋非終態 Toast、終態分流、設定套用去重、來源健康、保守 attribution、固定時鐘及權限輪詢邊界。現有 Visual Studio 實機驗收項目仍未因此視為完成。
+
+**P0 來源實測補充（2026-12-24，已完成）：** 獨立 Probe VSIX 已在 VS 18 `18.13.1112.25693` 驗證內建 Copilot Chat：`ICopilotService` 與 hooks 無法觀察內建 Chat UI，MEF／Harness backend 訂閱可行；已確認 session 同 key 替換、工具確認、`ask_question`、取消與 null progress 等行為。詳見[先期測試結果](copilot-chat-monitoring-probe-results.md)。此結果只適用於已測版本，正式 adapter 仍須做版本／能力檢查。
 
 ### Phase 1：抽離通知決策與執行
 
@@ -333,17 +336,31 @@ CopilotStatusNotifier/
 
 第三輪修正後完整 Release 測試為 **176 passed、0 failed、0 skipped**，主專案及 Release VSIX 重建成功且無 `VSTHRD010`。真實 DTE 與 Visual Studio Experimental Instance 驗收仍未完成。
 
-### Phase 4：新增替代來源的 Shadow 驗證
+### Phase 4：新增 Harness／MEF 替代來源的 Shadow 驗證
 
-- 僅在契約與版本確認後，以 feature flag/內部設定方式接入 Brokered Service 或 Hook adapter。
-- Shadow 狀態只產生去識別差異診斷；與 Primary 不一致時保留證據，不自動「投票」或覆寫正式狀態。
-- 逐案例驗證多 session、等待狀態、取消、錯誤、歷史 snapshot、登出、VS 升級及 listener 生命週期。
+**目前狀態：** 程式實作與自動測試已完成，正式 VSIX 已接入預設關閉的 Harness／MEF Shadow 管線；Output 仍是唯一 Primary。完整 CLI 測試為 **277 passed、0 failed、0 skipped**，主專案與 VSIX 建置成功，未出現 C# 或 `VSTHRD010` 警告。尚待 Experimental Instance 驗證正式 Shadow adapter、TC-19～TC-27 與 P3 真實 DTE 行為；P5 仍受 P4 與 P3 驗收 gate 限制。
 
-**完成條件：** 能力覆蓋、漏失/誤報、失效恢復及效能風險達到專案明確設定門檻；Hook 不改變 Copilot 行為。若無法達成，維持 Shadow 或不採用。
+- 僅在已驗證的 Harness／MEF 契約與版本上，以預設關閉的 feature flag／內部設定接入 adapter；Brokered Service／Hook 不作為內建 Chat 的 P4 來源。
+- Adapter 必須唯讀，處理 backend／session source 探索、dehydrated session 同 key 替換、重新訂閱、null progress、取消／Dispose、健康狀態與 generation；不得呼叫 `Respond(...)` 等會改變 Copilot 行為的 API。
+- Shadow 狀態只產生去識別差異診斷；與 Primary 不一致時保留證據，不自動「投票」或覆寫正式狀態，不寫入正式 Store，也不觸發 Overlay、Flash 或 Toast。
+- 正式診斷不得保存 prompt、回答、工具參數、inline answer content 或原始 Output；Probe journal 僅限 Exp 測試，不得直接搬入正式 adapter。
+- 以 fake Harness 契約測試覆蓋 session 替換、重複／亂序事件、null progress、generation 與資源釋放，再逐案例驗證多 session、等待狀態、取消、錯誤、歷史 snapshot、登出、VS 升級及 listener 生命週期。
+- 保留 Output Primary 與 fallback；Harness／MEF 契約或訂閱失效時只降級 Shadow 健康狀態，不影響正式通知。
+
+**實作與自動驗證：**
+
+- `CopilotHarnessObservation` 定義去識別觀察契約；`CopilotHarnessEventMapper` 將回應、工具、權限、inline request 與 session 生命週期轉成標準事件，並處理 `ask_question` 的 tool／inline 關聯、synthetic input wait、session 替換與終態清理。
+- `CopilotHarnessMefObservationSource` 以唯讀方式探索 `ICopilotBackend`／`ISessionSource`，處理同 key session 替換、歷史 replay、null progress、inline request `State` 與逐來源 `SessionsReady` 聚合／恢復；不訂閱會改變 Copilot 行為的 API。
+- `CopilotHarnessShadowAdapter` 提供 generation 隔離、健康狀態與資源釋放；`CopilotHarnessShadowFeature` 以 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` 控制，僅接受 `1`、`true`、`yes`、`on`（不分大小寫），預設關閉。
+- `CopilotShadowDiagnostics` 使用獨立 Shadow State Core 產生去識別差異診斷；session ID 僅保留截斷雜湊，不保存 prompt、回答、工具名稱／參數、request ID、inline answer 或原始 Output。Shadow 事件只經 `ShadowEventsReceived` 暴露，不進入正式 State Core，也不觸發 Overlay、Flash 或 Toast。
+- Controller 將 Shadow 工作排入 UI thread，並隔離 dispatch、診斷、比較與終態確認例外，避免 Shadow 失敗形成未觀察工作或影響 Primary timer／pipeline。
+- 自動測試涵蓋 mapper 生命週期與關聯、adapter generation／健康／dispose、feature flag、診斷隱私與 reducer 行為、Coordinator Shadow 隔離；MEF source 因相依 Copilot／Harness 組件，仍須以 Exp 實機補足驗證。
+
+**完成條件：** 能力覆蓋、漏失／誤報、失效恢復及效能風險達到專案明確設定門檻，且監測不改變 Copilot 行為。若無法達成，維持 Shadow 或不採用；P4 通過前不得進入 P5。
 
 ### Phase 5：受控 Primary 切換（選擇性）
 
-- 只有 Phase 4 通過才允許選擇替代 Primary；以明確來源設定及單一權威來源運作。
+- 只有 Phase 4 通過且 P3 真實 DTE／Exp 驗收完成，才允許選擇替代 Primary；以明確來源設定及單一權威來源運作。
 - 定義切換同步、generation、狀態重建、通知抑制與回退條件；提供快速回到 Output Primary 的方式。
 - 至少經過一段實際使用期及 VS/Copilot 更新回歸後，才考慮調整預設來源。
 
@@ -364,8 +381,8 @@ CopilotStatusNotifier/
 
 | 項目 | 風險/未決問題 | 建議處理 |
 | --- | --- | --- |
-| Copilot 來源穩定性 | Output 格式與實驗性 API 都可能改變；結構化不代表穩定或完整 | 來源能力版本化、保留 Output 基準、升級後重驗；不預設新 API 優先 |
-| Hook 行為影響 | Hook 位於決策點，錯誤回傳或阻塞可能改變/延遲 Copilot 行為 | 只有完成實機驗證後才考慮採用；純監測、短時間、可靠回傳預設允許語意並測試卸載 |
+| Copilot 來源穩定性 | Output 格式與 Harness／MEF 內部 API 都可能改變；Brokered Service／Hook 對內建 Chat UI 不可見 | 來源能力版本化、保留 Output 基準、升級後重驗；不預設新 API 優先 |
+| Harness／MEF 生命週期與行為影響 | dehydrated session 同 key 替換可能造成漏事件；誤用 `Respond(...)` 等 API 可能改變 Copilot 行為 | 唯讀 adapter、替換後重新訂閱、成對釋放資源、版本／能力檢查與 Exp 回歸 |
 | Snapshot/歷史同步 | 服務初次訂閱可能回放目前互動，與 Live transition 混淆 | 明確 Origin 與同步邊界；Snapshot 只重建狀態、不補發 Toast |
 | Session 與 Work 粒度 | 不同來源可能將一次工作定義為 session、request 或 turn | 標準契約允許能力差異；僅有可靠識別時建立 Work，避免假裝跨來源一對一對應 |
 | 來源失聯時呈現 | 保留舊狀態可能顯示過期忙碌，清除又可能像 Idle | 將健康度/資料新鮮度納入診斷；明確決定 UI 行為、提示時機與重新同步後再驗收 |
@@ -373,11 +390,12 @@ CopilotStatusNotifier/
 | 遷移範圍 | 一次重寫大型狀態機會增加回歸風險 | 使用 adapter 包裝、逐階段比對輸出；每一階段可獨立回退 |
 | 測試事件資料 | 真實 Output 可能含敏感內容 | fixture 去識別、最小化及審核；不把原始日誌納入一般 replay artifact |
 
-實作前仍需決定：來源失聯時 UI 是否提供獨立的「狀態未知」提示；替代來源 Shadow 的觀測門檻與期間；Primary 切換時採 snapshot 重建或清空後等待 live 事件；Work 層級在 Output 來源下可否可靠建立；是否需要面向使用者的來源選擇設定。這些決策不應由重構本身默默改變現有 UX。
+實作前仍需決定：來源失聯時 UI 是否提供獨立的「狀態未知」提示；替代來源 Shadow 的觀測門檻與期間；Primary 切換時採 snapshot 重建或清空後等待 live 事件；Work 層級在 Output 來源下可否可靠建立；是否需要面向使用者的來源選擇設定；Harness／MEF 支援版本矩陣與失效降級策略。這些決策不應由重構本身默默改變現有 UX。
 
 ## 13. 參考文件
 
 - [現行功能規格與狀態規則](../CopilotStatusNotifier/CopilotStatusNotifier.md)
 - [開發文件與現行程式分層](DEVELOPMENT_TW.md)
 - [Copilot Brokered Service 與 Hook API 調查](copilot-status-api.md)
+- [Copilot Chat 監控先期測試結果](copilot-chat-monitoring-probe-results.md)
 - [設定選項規劃](options.md)

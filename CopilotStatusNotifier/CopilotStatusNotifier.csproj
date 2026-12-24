@@ -15,6 +15,7 @@
     <CreateVsixContainer>true</CreateVsixContainer>
     <VsixDeployOnDebug>true</VsixDeployOnDebug>
     <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>$(NoWarn);VSCOPILOT_API;VSCOPILOT_BACKEND</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Content Remove="C:\Users\Heresy\.nuget\packages\microsoft.visualstudio.shell.styles\18.12.1603\contentFiles\any\net472\NativeMethods.txt" />
@@ -34,6 +35,12 @@
     <Compile Include="Hosting\CopilotObjectArraySettingsPrototype.cs" />
     <Compile Include="Monitoring\CopilotOutputMonitor.cs" />
     <Compile Include="Monitoring\CopilotOutputSourceAdapter.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessEventMapper.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessMefObservationSource.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessObservation.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessShadowAdapter.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessShadowFeature.cs" />
+    <Compile Include="Monitoring\Harness\CopilotShadowDiagnostics.cs" />
     <Compile Include="Monitoring\CopilotSourceContracts.cs" />
     <Compile Include="Monitoring\CopilotSourceCoordinator.cs" />
     <Compile Include="Monitoring\CopilotSourceHealth.cs" />
@@ -55,6 +62,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="Microsoft.VisualStudio.Copilot">
+      <HintPath>C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\Microsoft.VisualStudio.Copilot.Contracts\Microsoft.VisualStudio.Copilot.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Microsoft.VisualStudio.Copilot.Core">
+      <HintPath>C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\Extensions\Microsoft\Copilot\Conversations.Service\Microsoft.VisualStudio.Copilot.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
     <Reference Include="System.Drawing" />

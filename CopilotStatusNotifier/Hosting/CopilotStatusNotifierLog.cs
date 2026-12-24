@@ -83,6 +83,12 @@ internal sealed class CopilotStatusNotifierLog
         Write($"Diagnostic; area={area}; {message}.");
     }
 
+    public void ShadowDiagnostic(string area, string message)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Write($"Shadow; area={area}; {message}.");
+    }
+
     public void OverlayUpdated(CopilotActivity activity, IntPtr windowHandle)
     {
         ThreadHelper.ThrowIfNotOnUIThread();

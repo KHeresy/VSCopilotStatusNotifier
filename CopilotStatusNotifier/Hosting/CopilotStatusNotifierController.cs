@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows.Threading;
 using EnvDTE80;
+using Microsoft.VisualStudio.ComponentModelHost;
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Extensibility.Settings;
 using Microsoft.VisualStudio.Shell;
@@ -19,6 +20,8 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private readonly DTE2 _dte;
     private readonly CopilotSourceCoordinator _sourceCoordinator;
     private readonly ICopilotClock _clock;
+    private CopilotSourceCoordinator _shadowCoordinator;
+    private CopilotShadowDiagnostics _shadowDiagnostics;
     private readonly CopilotStatusNotifierLog _log;
     private readonly DispatcherTimer _timer;
     private readonly object _notificationSettingsLock = new();
@@ -119,6 +122,149 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         _sourceCoordinator.Start();
         _timer.Start();
+        await StartHarnessShadowAsync(package, cancellationToken);
+    }
+
+    private async Task StartHarnessShadowAsync(AsyncPackage package, CancellationToken cancellationToken)
+    {
+        if (!CopilotHarnessShadowFeature.IsEnabled)
+        {
+            return;
+        }
+
+        try
+        {
+            var componentModel = await package.GetServiceAsync(typeof(SComponentModel)) as IComponentModel;
+            await package.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+            if (componentModel == null)
+            {
+                _log.ShadowDiagnostic("HarnessShadow", "SComponentModel is unavailable.");
+                return;
+            }
+
+            var shadowStateCore = new CopilotStateCoreAdapter(
+                new CopilotStateMachine(clock: _clock),
+                _clock);
+            _shadowDiagnostics = new CopilotShadowDiagnostics(
+                shadowStateCore,
+                _clock,
+                (area, message) => _log.ShadowDiagnostic(area, message),
+                ownsStateCore: false);
+
+            var source = new CopilotHarnessMefObservationSource(
+                componentModel,
+                _clock,
+                (area, message) => DispatchShadow(() => _log.ShadowDiagnostic(area, message)));
+            var adapter = new CopilotHarnessShadowAdapter(
+                source,
+                _clock,
+                _log,
+                DispatchShadow);
+            _shadowCoordinator = new CopilotSourceCoordinator(
+                adapter,
+                shadowStateCore,
+                CopilotSourceRole.Shadow,
+                _log);
+            _shadowCoordinator.ShadowEventsReceived += OnShadowEventsReceived;
+            _shadowCoordinator.StatusChanged += OnShadowStatusChanged;
+            _shadowCoordinator.Start();
+            _log.ShadowDiagnostic("HarnessShadow", "started");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await package.JoinableTaskFactory.SwitchToMainThreadAsync();
+            _log.Error("Harness shadow startup", ex);
+            DisposeHarnessShadow();
+        }
+    }
+
+    private void DispatchShadow(Action action)
+    {
+        var joinableTaskFactory = _jtf;
+        if (joinableTaskFactory == null)
+        {
+            return;
+        }
+
+        try
+        {
+            joinableTaskFactory.RunAsync(async delegate
+            {
+                try
+                {
+                    await joinableTaskFactory.SwitchToMainThreadAsync();
+                    if (!_disposed)
+                    {
+                        action();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    try
+                    {
+                        await joinableTaskFactory.SwitchToMainThreadAsync();
+                        if (!_disposed)
+                        {
+                            _log.ShadowDiagnostic("HarnessShadowDispatch", ex.GetType().Name);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }).Task.Forget();
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                _log.ShadowDiagnostic("HarnessShadowDispatch", ex.GetType().Name);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private void OnShadowEventsReceived(object sender, CopilotSourceEventsEventArgs e)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_disposed || _shadowDiagnostics == null)
+        {
+            return;
+        }
+
+        var now = _clock.Now;
+        _shadowDiagnostics.ProcessEvents(
+            e.Events,
+            _foregroundForCompletion,
+            now,
+            _sourceCoordinator.GetSnapshot(now));
+    }
+
+    private void OnShadowStatusChanged(object sender, CopilotSourceStatusEventArgs e)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (!_disposed)
+        {
+            _log.ShadowDiagnostic("HarnessShadowStatus", e.Status.ToString());
+        }
+    }
+
+    private void DisposeHarnessShadow()
+    {
+        if (_shadowCoordinator != null)
+        {
+            _shadowCoordinator.ShadowEventsReceived -= OnShadowEventsReceived;
+            _shadowCoordinator.StatusChanged -= OnShadowStatusChanged;
+        }
+
+        _shadowDiagnostics?.Dispose();
+        _shadowDiagnostics = null;
+        _shadowCoordinator?.Dispose();
+        _shadowCoordinator = null;
     }
 
     public void Dispose()
@@ -141,6 +287,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _backgroundNotificationsSubscription?.Dispose();
         _debugInformationSubscription?.Dispose();
         _sourceCoordinator.Dispose();
+        DisposeHarnessShadow();
         if (_notificationCoordinator != null)
         {
             _notificationCoordinator.DispatchFailed -= OnNotificationDispatchFailed;
@@ -414,11 +561,19 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         PublishTransition(tickTransition);
 
         var snapshot = tickTransition.Snapshot;
-        if (isForegroundNow && snapshot.HasUnacknowledgedTerminal)
+        var shouldAcknowledgeTerminal = isForegroundNow && snapshot.HasUnacknowledgedTerminal;
+        if (shouldAcknowledgeTerminal)
         {
             _sourceCoordinator.AcknowledgeTerminal(now, TerminalVisibleDuration);
             snapshot = _sourceCoordinator.GetSnapshot(now);
         }
+
+        if (shouldAcknowledgeTerminal)
+        {
+            _shadowDiagnostics?.AcknowledgeTerminal(now, TerminalVisibleDuration);
+        }
+
+        _shadowDiagnostics?.Tick(now, _foregroundForCompletion, snapshot);
 
         var activityChanged = _lastLoggedActivity != snapshot.Activity;
         if (activityChanged)

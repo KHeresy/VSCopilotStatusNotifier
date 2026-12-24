@@ -29,6 +29,7 @@ internal sealed class CopilotSourceCoordinator : IDisposable
 
     public event EventHandler<CopilotSourceTransitionEventArgs> TransitionReceived;
     public event EventHandler<CopilotSourceStatusEventArgs> StatusChanged;
+    public event EventHandler<CopilotSourceEventsEventArgs> ShadowEventsReceived;
 
     public long Generation => _generation;
     public bool IsRunning => _isRunning;
@@ -123,10 +124,21 @@ internal sealed class CopilotSourceCoordinator : IDisposable
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
+        if (!IsCurrentGeneration(e.Generation))
+        {
+            return;
+        }
+
+        if (_role == CopilotSourceRole.Shadow)
+        {
+            PublishShadowEvents(e);
+            return;
+        }
+
         foreach (var copilotEvent in e.Events)
         {
             // A subscriber may stop or restart the source during a batch.
-            if (!IsCurrentGeneration(e.Generation) || _role == CopilotSourceRole.Shadow)
+            if (!IsCurrentGeneration(e.Generation))
             {
                 return;
             }
@@ -146,6 +158,34 @@ internal sealed class CopilotSourceCoordinator : IDisposable
             if (transition != null)
             {
                 PublishTransition(e.Generation, copilotEvent, transition);
+            }
+        }
+    }
+
+    private void PublishShadowEvents(CopilotSourceEventsEventArgs e)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        var handlers = ShadowEventsReceived;
+        if (handlers == null)
+        {
+            return;
+        }
+
+        foreach (EventHandler<CopilotSourceEventsEventArgs> handler in handlers.GetInvocationList())
+        {
+            if (!IsCurrentGeneration(e.Generation))
+            {
+                return;
+            }
+
+            try
+            {
+                handler(this, e);
+            }
+            catch (Exception ex)
+            {
+                _log?.Error("Copilot shadow event dispatch", ex);
             }
         }
     }
