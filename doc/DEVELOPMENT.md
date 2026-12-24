@@ -29,6 +29,21 @@ The build produces the VSIX at `CopilotStatusNotifier\bin\Release\vs18_12\Copilo
 
 The GitHub Actions workflow at `.github/workflows/build.yml` builds and tests the solution on pushes and pull requests. It also supports manual runs and uploads the VSIX as a workflow artifact. Pushing a tag in the exact `vMAJOR.MINOR.PATCH` format (for example, `v1.2.3`) sets the VSIX version from the tag and creates a draft GitHub Release with the VSIX attached after the build and tests pass. Review the draft and publish it when ready; only then does the workflow publish that release asset to the Visual Studio Marketplace using GitHub OIDC trusted publishing. Configure the `Heresy` publisher's trusted publishing policy to authorize this repository and `.github/workflows/build.yml`; no Marketplace PAT secret is needed. Use a new version for each release.
 
+## NuGet packages and VSIX assembly versions
+
+> **Maintenance rule: do not update NuGet packages, and do not use "Update all NuGet packages".** The current versions must remain aligned with Visual Studio 18.12/VSSDK assembly binding; an arbitrary upgrade can make the VSIX fail to load assemblies at runtime.
+
+The main VSIX project previously referenced `System.Text.Json 11.0.1` directly, causing its assembly reference to require `System.Text.Json, Version=11.0.0.1`. The `devenv.exe.config` in VS 18.12 only redirects `0.0.0.0-10.0.0.14` to the built-in `10.0.0.14`, so parsing `debugger_wait` JSON threw `FileNotFoundException`.
+
+The current fix and constraints are:
+
+- Do not add a direct `System.Text.Json` `PackageReference` to the main VSIX project; let `Microsoft.VisualStudio.Sdk` resolve the compatible version (currently `10.0.10`).
+- Keep the test project on `System.Text.Json 10.0.10`, matching the VSIX compile-time reference; do not upgrade it independently.
+- Do not privately deploy the main extension's `System.Text.Json.dll` in the VSIX, modify `devenv.exe.config`, or hardcode `10.0.0.14`.
+- `Notifications/System.Text.Json.dll` inside the VSIX belongs to the self-contained ToastHelper and is expected; it is not a private assembly for the main extension.
+
+If packages must be updated in the future, first confirm the versions and binding redirects supported by the new VSSDK/VS release, update the main project, tests, and documentation together, and verify the `debugger_wait` `WaitUI` flow in an Experimental Instance. Never update only one project.
+
 ## Project layout
 
 - `CopilotStatusNotifier/` — main VSIX project
