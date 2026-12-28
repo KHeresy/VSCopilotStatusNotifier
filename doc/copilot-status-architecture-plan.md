@@ -368,12 +368,12 @@ CopilotStatusNotifier/
 ### Phase 5：受控 Primary 切換（選擇性；2026-12-28 使用者覆寫 gate 啟動）
 
 - 原 gate 要求 Phase 4 通過且 P3 真實 DTE／Exp 驗收完成；使用者於 2026-12-28 明確覆寫，先進行實驗性 P5。此決策不改變 P3／TC-24～TC-26 未驗證事實，也不滿足下方完成條件。
-- `COPILOT_STATUS_NOTIFIER_PRIMARY=output|harness`（不分大小寫，亦接受 `mef`）提供明確來源設定，預設 `output`。`CopilotPrimarySourceHost` 只啟動一個 authoritative coordinator；inactive source 的事件／狀態不轉發。
+- VS 內建選項 `copilotStatus.primarySource`（Output／Harness，預設 Output）提供明確來源設定；設定變更即時生效，Harness coordinator 於首次需要時建立。`CopilotPrimarySourceHost` 只啟動一個 authoritative coordinator；inactive source 的事件／狀態不轉發。
 - 切換時停止舊來源、啟動新來源並重置 State Core；generation 由 child coordinator 隔離。`IsRebuildPending` 讓 Controller 在切換／Reset 後的第一個 rebuild tick 抑制 terminal／snapshot 通知，並重置通知狀態。
-- Harness 啟動失敗或執行中 `Unavailable` 自動回退 Output；`SwitchTo(Output, reason)` 提供快速回退 API，環境變數回退則需重啟。Harness Primary 時不啟動 Shadow；Output Primary 且 Shadow flag 啟用時保留原 Shadow 行為。程式化切換至 Harness 會停止既有 Shadow；回退 Output 不自動重啟 Shadow。
+- Harness 啟動失敗或執行中 `Unavailable` 自動回退 Output；`SwitchTo(Output, reason)` 提供快速回退 API，VS 選項也可直接切回 Output，無需重啟。Harness Primary 時不啟動 Shadow；Output Primary 且 Shadow flag 啟用時保留原 Shadow 行為。程式化切換至 Harness 會停止既有 Shadow；回退 Output 不自動重啟 Shadow。
 - 至少經過一段實際使用期及 VS/Copilot 更新回歸後，才考慮調整預設來源。
 
-**目前狀態：** 程式與自動測試已完成，完整 Release 測試 **304 passed、0 failed、0 skipped**，主專案與 VSIX 建置成功；尚未在 Experimental Instance 驗證 Harness Primary 的實際狀態／通知、切換／回退不重複通知與不保留錯誤狀態，因此 P5 仍為實驗性、未完成。
+**目前狀態：** 程式與自動測試已完成，完整 Release 測試 **305 passed、0 failed、0 skipped**，主專案與 VSIX 建置成功；尚未在 Experimental Instance 驗證 Harness Primary 的實際狀態／通知、切換／回退不重複通知與不保留錯誤狀態，因此 P5 仍為實驗性、未完成。
 
 **完成條件：** 新 Primary 的能力及穩定性實測通過，切換/回退不重複通知、不保留錯誤狀態，且有版本支援與診斷說明。
 

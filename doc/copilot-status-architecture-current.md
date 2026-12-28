@@ -781,7 +781,7 @@ State Core 與 reducer 本身不依賴 DTE 或 Windows API，但目前由 Hostin
 | 多 session、等待狀態、終態通知與設定遷移 | 已完成 |
 | Output 截斷、CRLF、快速清空／寫回與重入防護 | 已完成程式與自動測試修正；真實 DTE 行為未實機驗證 |
 | P4：Harness／MEF Shadow adapter、去識別診斷與自動測試 | 程式與自動測試已完成（284 passed）；TC-21～TC-23 核心 Exp 通過，TC-24～TC-26 暫緩，TC-19 暫緩、TC-20 跳過 |
-| P5：受控 Primary 切換 | 實驗性程式與自動測試已完成（304 passed）；使用者覆寫 gate 啟動，Output 仍為預設，Harness Primary／切換回退尚待 Exp 實機驗證 |
+| P5：受控 Primary 切換 | 實驗性程式與自動測試已完成（305 passed）；使用者覆寫 gate 啟動，Output 仍為預設，Harness Primary／切換回退尚待 Exp 實機驗證 |
 | Shadow 替代資料來源 | 已接入，預設關閉；僅診斷，不影響 Primary |
 | 多來源融合或來源差異比較 | Shadow 差異診斷已實作；Primary 切換已由 `CopilotPrimarySourceHost` 實作，來源融合仍未實作 |
 | 新的非 Output 資料來源 | Harness／MEF Shadow 與 opt-in Harness Primary 已實作；Brokered Service／Hook 不適用內建 Chat UI |
@@ -789,7 +789,7 @@ State Core 與 reducer 本身不依賴 DTE 或 Windows API，但目前由 Hostin
 目前的主要限制：
 
 - 正式狀態預設仍依賴 `GitHub Copilot` Output 文字格式，格式變更會影響 parser。
-- P5 可用 `COPILOT_STATUS_NOTIFIER_PRIMARY=harness`（或 `mef`）opt-in 改用 Harness Primary；此模式尚未完成 Exp 實機驗證，不得視為穩定支援。Harness 啟動失敗或 `Unavailable` 會自動回退 Output，快速回退 API 為 `SwitchTo(Output, reason)`，環境變數回退需重啟。程式化切換至 Harness 會停止既有 Shadow；回退 Output 不自動重啟 Shadow。
+- P5 可在 VS 內建選項 `copilotStatus.primarySource` 選 Harness opt-in 改用 Harness Primary；設定變更即時生效，Harness coordinator 於首次需要時建立。此模式尚未完成 Exp 實機驗證，不得視為穩定支援。Harness 啟動失敗或 `Unavailable` 會自動回退 Output，快速回退 API 為 `SwitchTo(Output, reason)`，VS 選項也可直接切回 Output。程式化切換至 Harness 會停止既有 Shadow；回退 Output 不自動重啟 Shadow。
 - Primary 切換／Reset 後的第一個 rebuild tick 會抑制 terminal／snapshot 通知並重置通知狀態；inactive source 的事件／狀態不會進入 authoritative State Core。
 - 重新附加 Output pane 時不會讀取離線 backlog。
 - Output 錨點不是完整文件版本機制，極端情況下相同內容的替換仍可能無法辨識。
@@ -818,7 +818,7 @@ Release VSIX 重建：
 
 目前程式最近一次完整驗證結果：
 
-- **304 passed**
+- **305 passed**
 - **0 failed**
 - **0 skipped**
 - 主專案建置成功

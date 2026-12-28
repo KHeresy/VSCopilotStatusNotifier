@@ -43,11 +43,11 @@
 
 ## Phase 5：受控 Primary 切換（2026-12-28 實驗性實作，預設仍為 Output）
 
-- [x] 新增 `COPILOT_STATUS_NOTIFIER_PRIMARY=output|harness`（不分大小寫，亦接受 `mef`），預設 `output`；`CopilotPrimarySourceHost` 只啟動一個 authoritative coordinator，inactive source 的事件／狀態不轉發。
+- [x] 新增 VS 內建選項 `copilotStatus.primarySource`（Output／Harness，預設 Output）；`CopilotPrimarySourceHost` 只啟動一個 authoritative coordinator，inactive source 的事件／狀態不轉發。設定變更會即時切換，Harness coordinator 於首次需要時建立。
 - [x] 切換時停止舊來源、啟動新來源並重置 State Core；generation 仍由 child coordinator 隔離。`IsRebuildPending` 讓 Controller 在切換／Reset 後的第一個 rebuild tick 抑制 terminal／snapshot 通知，並重置通知狀態，避免重複通知或殘留狀態。
-- [x] Harness 啟動失敗或執行中 `Unavailable` 自動回退 Output；`SwitchTo(Output, reason)` 提供快速回退 API，環境變數回退則需重啟。
+- [x] Harness 啟動失敗或執行中 `Unavailable` 自動回退 Output；`SwitchTo(Output, reason)` 提供快速回退 API，VS 選項也可直接切回 Output，無需重啟。
 - [x] Harness Primary 時不啟動 Shadow；Output Primary 且 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` 啟用時保留原 Shadow 行為。Harness Primary 啟動失敗而回退 Output 時，不額外啟動第二個 Harness Shadow。程式化切換至 Harness 會停止既有 Shadow；回退 Output 不自動重啟 Shadow。
-- [x] 新增 primary source feature parsing、單一權威路由、inactive source 隔離、切換重建、啟動失敗／Unavailable 回退、明確回 Output、委派與 dispose 測試；完整 Release 測試 **304 passed、0 failed、0 skipped**，主專案與 VSIX 建置成功。
+- [x] 新增 primary source feature parsing、單一權威路由、inactive source 隔離、切換重建、啟動失敗／Unavailable 回退、明確回 Output、延遲附加 Harness coordinator、委派與 dispose 測試；完整 Release 測試 **305 passed、0 failed、0 skipped**，主專案與 VSIX 建置成功。
 - [ ] 在 Experimental Instance 驗證 Harness Primary 的實際狀態／通知、切換／回退不重複通知且不保留錯誤狀態；完成前不得宣稱 P5 穩定或更改預設來源。
 - [ ] 至少經過一段實際使用期及 VS／Copilot 更新回歸後，才評估調整預設來源。
 

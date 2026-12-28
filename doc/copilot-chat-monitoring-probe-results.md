@@ -158,5 +158,5 @@ Probe 透過 MEF 匯入：
 3. 依「重要事件語意」定義正式狀態機，所有終態都需明確的進入條件與逾時 fallback。
 4. P4 正式實作放在獨立、唯讀的 Harness／MEF adapter 後面，僅接 Shadow；保留 Output Primary／fallback，偵測 MEF 契約或訂閱失效時只降級 Shadow 健康狀態。
 5. 補上 session 與可見 Chat 視窗的對應，再決定多 session 聚合與通知策略。
-6. P5 實驗性 Primary 以 `COPILOT_STATUS_NOTIFIER_PRIMARY=harness`（或 `mef`）啟用，預設仍為 `output`。Harness Primary 啟動失敗或 `Unavailable` 會自動回退 Output；切換／回退的 Exp 實機驗證完成前，不得宣稱 P5 穩定或更改預設來源。
+6. P5 實驗性 Primary 可在 VS 內建選項 `copilotStatus.primarySource` 選 Harness 啟用，預設仍為 Output；設定變更即時生效。Harness Primary 啟動失敗或 `Unavailable` 會自動回退 Output；切換／回退的 Exp 實機驗證完成前，不得宣稱 P5 穩定或更改預設來源。
 6. 測試完成後清理 `api-probe-types.txt`、`build.log`、`msbuild-diag.log`、`preprocessed.xml` 等暫存產物。

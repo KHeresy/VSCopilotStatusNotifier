@@ -5,32 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.5.0] - 2026-12-28
-
-### Added
-
-- Added experimental, opt-in Primary source selection with `COPILOT_STATUS_NOTIFIER_PRIMARY=output|harness` (case-insensitive; `mef` is also accepted). Output remains the default. `CopilotPrimarySourceHost` runs only one authoritative coordinator and ignores events/statuses from the inactive source.
-- Added controlled Primary switching with state rebuild, generation isolation, notification suppression for the first rebuild tick, automatic fallback to Output when Harness startup fails or becomes unavailable, and an explicit `SwitchTo(Output, reason)` quick-return API.
-- Added automated coverage for source parsing, single-authority routing, inactive-source isolation, switch rebuilds, startup/unavailable fallback, explicit return to Output, delegation, and disposal. The full Release suite is now 304 tests.
-
-### Changed
-
-- Started P5 by explicit user gate override while P3 real-DTE/Exp validation and TC-24 through TC-26 remain deferred and unverified. Harness Primary is experimental and is not a stable support claim; the default source will not change without a real usage period and VS/Copilot update regression.
-- Harness Primary does not also start the Shadow pipeline. Output Primary with `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` retains the existing Shadow behavior. Programmatically switching to Harness stops an existing Shadow pipeline; falling back to Output does not automatically restart it.
-
-## [0.4.0] - 2026-12-24
+## [0.4.0] - 2026-12-28
 
 ### Added
 
 - Added a default-off, read-only Harness/MEF shadow monitor for built-in Copilot Chat, enabled with `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW=1` (also `true`, `yes`, `on`). It records de-identified lifecycle diagnostics without changing the Output-based primary status, Store, Overlay, Flash, or Toast.
 - Added shadow diagnostics for source readiness/recovery, session replacement, response/tool/permission/user-input lifecycle, and Primary/Shadow differences. Session IDs are hashed; prompts, responses, tool arguments, and inline-answer content are not persisted.
+- Added an experimental Primary source option in Visual Studio settings (`copilotStatus.primarySource`): Output remains the default; Harness/MEF can be selected for evaluation. Only one authoritative source runs, with controlled switching, state rebuild, notification suppression, and automatic Output fallback.
 
 ### Changed
 
 - Hardened shadow dispatch and diagnostics so Harness/MEF callback, mapping, comparison, and terminal-acknowledgement failures cannot affect the primary monitoring pipeline.
-- Expanded automated coverage to 284 tests, including mapper correlation, adapter generation/health/disposal, feature flag, diagnostics privacy, Coordinator shadow isolation, and history-replay gating/filtering.
+- Expanded automated coverage to 305 tests, including source parsing, single-authority routing, switching/fallback, mapper correlation, adapter lifecycle, diagnostics privacy, and history-replay gating/filtering.
 - Clarified that an individual agent tool failure does not imply a failed turn. TC-20 is skipped as a standalone P4 acceptance case; tool lifecycle events remain observational and must not produce a false turn-level `Failed` state.
 - Recorded core Experimental Instance validation for TC-21 parallel sessions, TC-22 Chat reopen/session replacement, and TC-23 cold start/history replay/live send. TC-24 through TC-26 and P3 real-DTE validation are explicitly deferred, not passed.
+- Started P5 by explicit user gate override. Harness Primary is experimental; switching to Harness stops an existing Shadow pipeline, and returning to Output does not automatically restart it. The default source will not change without real usage and VS/Copilot update regression.
 
 ### Fixed
 

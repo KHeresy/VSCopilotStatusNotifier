@@ -61,6 +61,27 @@ public sealed class CopilotPrimarySourceHostTests
     }
 
     [TestMethod]
+    public void SetHarnessCoordinator_AllowsLaterSwitchToHarness()
+    {
+        var output = new FakeCoordinator();
+        var harness = new FakeCoordinator();
+        using var host = new CopilotPrimarySourceHost(
+            output,
+            harness: null,
+            CopilotPrimarySourceKind.Output);
+        host.Start();
+        host.CompleteRebuild();
+
+        host.SetHarnessCoordinator(harness);
+        host.SwitchTo(CopilotPrimarySourceKind.Harness, "setting-changed");
+
+        Assert.AreEqual(CopilotPrimarySourceKind.Harness, host.ActiveSource);
+        Assert.AreEqual(1, output.StopCount);
+        Assert.AreEqual(1, harness.StartCount);
+        Assert.IsTrue(host.IsRebuildPending);
+    }
+
+    [TestMethod]
     public void Start_WhenHarnessStartFailsFallsBackToOutput()
     {
         var output = new FakeCoordinator();

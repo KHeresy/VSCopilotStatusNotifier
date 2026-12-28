@@ -5,32 +5,21 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
-## [0.5.0] - 2026-12-28
-
-### 新增
-
-- 新增實驗性、opt-in 的 Primary 來源選擇：`COPILOT_STATUS_NOTIFIER_PRIMARY=output|harness`（不分大小寫，亦接受 `mef`），預設仍為 Output。`CopilotPrimarySourceHost` 只執行一個 authoritative coordinator，inactive source 的事件／狀態不會轉發。
-- 新增受控 Primary 切換：狀態重建、generation 隔離、第一個 rebuild tick 的通知抑制、Harness 啟動失敗或 `Unavailable` 時自動回退 Output，以及 `SwitchTo(Output, reason)` 快速回退 API。
-- 新增來源解析、單一權威路由、inactive source 隔離、切換重建、啟動／Unavailable 回退、明確回 Output、委派與 dispose 測試；完整 Release 測試增至 304 項。
-
-### 變更
-
-- 依使用者明確覆寫 gate 啟動 P5；P3 真實 DTE／Exp 驗收與 TC-24～TC-26 仍為暫緩且未驗證。Harness Primary 屬實驗性，不宣稱穩定支援；未經實際使用期及 VS／Copilot 更新回歸，不調整預設來源。
-- Harness Primary 不再同時啟動 Shadow；Output Primary 搭配 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` 時保留原 Shadow 行為。程式化切換至 Harness 會停止既有 Shadow；回退 Output 不自動重啟 Shadow。
-
-## [0.4.0] - 2026-12-24
+## [0.4.0] - 2026-12-28
 
 ### 新增
 
 - 新增預設關閉、唯讀的內建 Copilot Chat Harness／MEF Shadow 監控，透過 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW=1`（亦接受 `true`、`yes`、`on`）啟用；僅記錄去識別生命週期診斷，不影響 Output Primary、Store、Overlay、Flash 或 Toast。
 - 新增來源就緒／恢復、session 替換、回應／工具／權限／使用者輸入生命週期與 Primary／Shadow 差異診斷；session ID 僅保留雜湊，不保存 prompt、回答、工具參數或 inline answer 內容。
+- 新增 Visual Studio 選項中的實驗性 Primary 來源設定（`copilotStatus.primarySource`）：預設仍為 Output，可選 Harness/MEF 進行評估。同一時間只執行一個 authoritative source，並提供受控切換、狀態重建、通知抑制與自動回退 Output。
 
 ### 變更
 
 - 強化 Shadow dispatch 與診斷例外隔離，Harness／MEF callback、映射、比較或終態確認失敗均不影響 Primary 監控管線。
-- 自動測試擴充至 284 項，涵蓋 mapper 關聯、adapter generation／健康／dispose、feature flag、診斷隱私、Coordinator Shadow 隔離與歷史 replay gate／過濾。
+- 自動測試擴充至 305 項，涵蓋來源解析、單一權威路由、切換／回退、mapper 關聯、adapter 生命週期、診斷隱私與歷史 replay gate／過濾。
 - 釐清 agent 單一工具失敗不等同回合失敗；TC-20 不列為 P4 獨立驗收案例，工具生命週期仍僅供觀察診斷，且不得誤判為回合 `Failed`。
 - 回填核心 Experimental Instance 驗證：TC-21 並行 sessions、TC-22 Chat reopen／session 替換、TC-23 冷啟動／歷史 replay／真實送出已通過；TC-24～TC-26 與 P3 真實 DTE 驗收明確暫緩，不視為通過。
+- 依使用者明確覆寫 gate 啟動 P5。Harness Primary 屬實驗性；切換至 Harness 會停止既有 Shadow，回退 Output 不自動重啟。未經實際使用期及 VS／Copilot 更新回歸，不調整預設來源。
 
 ### 修正
 

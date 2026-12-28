@@ -8,14 +8,12 @@ internal enum CopilotPrimarySourceKind
 
 internal static class CopilotPrimarySourceFeature
 {
-    public const string EnvironmentVariableName = "COPILOT_STATUS_NOTIFIER_PRIMARY";
-
-    public static CopilotPrimarySourceKind SelectedSource =>
-        Parse(Environment.GetEnvironmentVariable(EnvironmentVariableName));
+    public const string OutputSettingValue = "output";
+    public const string HarnessSettingValue = "harness";
 
     internal static CopilotPrimarySourceKind Parse(string value)
     {
-        if (string.Equals(value, "harness", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(value, HarnessSettingValue, StringComparison.OrdinalIgnoreCase)
             || string.Equals(value, "mef", StringComparison.OrdinalIgnoreCase))
         {
             return CopilotPrimarySourceKind.Harness;

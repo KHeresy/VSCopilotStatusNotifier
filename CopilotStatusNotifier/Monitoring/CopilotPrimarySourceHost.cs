@@ -3,7 +3,7 @@ namespace CopilotStatusNotifier;
 internal sealed class CopilotPrimarySourceHost : IDisposable
 {
     private readonly ICopilotSourceCoordinator _output;
-    private readonly ICopilotSourceCoordinator _harness;
+    private ICopilotSourceCoordinator _harness;
     private readonly Action<string, Exception> _errorLog;
     private CopilotPrimarySourceKind _activeSource;
     private bool _isRunning;
@@ -33,6 +33,19 @@ internal sealed class CopilotPrimarySourceHost : IDisposable
             _harness.TransitionReceived += OnChildTransitionReceived;
             _harness.StatusChanged += OnChildStatusChanged;
         }
+    }
+
+    public void SetHarnessCoordinator(ICopilotSourceCoordinator harness)
+    {
+        ThrowIfDisposed();
+        if (_harness != null)
+        {
+            throw new InvalidOperationException("The Harness primary coordinator has already been set.");
+        }
+
+        _harness = harness ?? throw new ArgumentNullException(nameof(harness));
+        _harness.TransitionReceived += OnChildTransitionReceived;
+        _harness.StatusChanged += OnChildStatusChanged;
     }
 
     public event EventHandler<CopilotSourceTransitionEventArgs> TransitionReceived;

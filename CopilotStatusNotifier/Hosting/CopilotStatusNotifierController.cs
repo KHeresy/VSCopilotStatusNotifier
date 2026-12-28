@@ -20,6 +20,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private readonly DTE2 _dte;
     private readonly CopilotSourceCoordinator _sourceCoordinator;
     private readonly ICopilotClock _clock;
+    private AsyncPackage _package;
     private CopilotPrimarySourceHost _primaryHost;
     private CopilotSourceCoordinator _harnessPrimaryCoordinator;
     private CopilotSourceCoordinator _shadowCoordinator;
@@ -32,6 +33,9 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private IDisposable _foregroundNotificationsSubscription;
     private IDisposable _backgroundNotificationsSubscription;
     private IDisposable _debugInformationSubscription;
+    private IDisposable _primarySourceSubscription;
+    private bool _primarySourceChangeInProgress;
+    private CopilotPrimarySourceKind? _pendingPrimarySource;
     private IReadOnlyList<CopilotNotificationSettingItem> _foregroundNotificationItems;
     private IReadOnlyList<CopilotNotificationSettingItem> _backgroundNotificationItems;
     private VisualStudioWindowProvider _windowProvider;
@@ -60,6 +64,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
     public async Task StartAsync(AsyncPackage package, CancellationToken cancellationToken)
     {
+        _package = package;
         _jtf = package.JoinableTaskFactory;
         await package.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
 
@@ -120,7 +125,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             _log.SettingsReadFailed("Unified Settings subscription", ex.Message);
         }
 
-        var requestedPrimary = CopilotPrimarySourceFeature.SelectedSource;
+        var requestedPrimary = CopilotPrimarySourceSettingsStore.Current;
         if (requestedPrimary == CopilotPrimarySourceKind.Harness)
         {
             _harnessPrimaryCoordinator = await CreateHarnessPrimaryAsync(package, cancellationToken);
@@ -152,6 +157,15 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         else
         {
             _log.Diagnostic("PrimarySource", "Harness primary active; shadow monitor not started.");
+        }
+
+        try
+        {
+            await SubscribePrimarySourceAsync(extensibility, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.SettingsReadFailed("copilotStatus.primarySource subscription", ex.Message);
         }
     }
 
@@ -382,9 +396,11 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _harnessPrimaryCoordinator = null;
         CopilotNotificationSettingsStore.Changed -= OnNotificationSettingsChanged;
         CopilotDebugSettingsStore.Changed -= OnDebugInformationChanged;
+        CopilotPrimarySourceSettingsStore.Changed -= OnPrimarySourceSettingChanged;
         _foregroundNotificationsSubscription?.Dispose();
         _backgroundNotificationsSubscription?.Dispose();
         _debugInformationSubscription?.Dispose();
+        _primarySourceSubscription?.Dispose();
         DisposeHarnessShadow();
         if (_notificationCoordinator != null)
         {
@@ -414,6 +430,19 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         else
         {
             OnSettingsReadFailed("copilotStatus.debugInformation", debugResult.Error?.Message);
+        }
+
+        var primarySourceResult = await settings.ReadEffectiveValueAsync(
+            CopilotObjectArraySettingDefinitions.PrimarySource,
+            cancellationToken);
+        if (primarySourceResult.Succeeded)
+        {
+            CopilotPrimarySourceSettingsStore.Update(
+                CopilotPrimarySourceFeature.Parse(primarySourceResult.Value));
+        }
+        else
+        {
+            OnSettingsReadFailed("copilotStatus.primarySource", primarySourceResult.Error?.Message);
         }
 
         var foregroundResult = await settings.ReadEffectiveValueAsync<CopilotNotificationSettingItem>(
@@ -579,6 +608,115 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
                 TryApplyNotificationSettings();
             });
+    }
+
+    private async Task SubscribePrimarySourceAsync(
+        VisualStudioExtensibility extensibility,
+        CancellationToken cancellationToken)
+    {
+        if (extensibility == null)
+        {
+            return;
+        }
+
+        CopilotPrimarySourceSettingsStore.Changed += OnPrimarySourceSettingChanged;
+        var settings = extensibility.Settings();
+        _primarySourceSubscription = await settings.SubscribeAsync(
+            CopilotObjectArraySettingDefinitions.PrimarySource,
+            cancellationToken,
+            result =>
+            {
+                if (!result.Succeeded)
+                {
+                    OnSettingsReadFailed("copilotStatus.primarySource", result.Error?.Message);
+                    return;
+                }
+
+                CopilotPrimarySourceSettingsStore.Update(
+                    CopilotPrimarySourceFeature.Parse(result.Value));
+            });
+    }
+
+    private void OnPrimarySourceSettingChanged(CopilotPrimarySourceKind source)
+    {
+        var joinableTaskFactory = _jtf;
+        if (joinableTaskFactory == null)
+        {
+            return;
+        }
+
+        joinableTaskFactory.RunAsync(async () =>
+        {
+            await joinableTaskFactory.SwitchToMainThreadAsync();
+            if (_disposed)
+            {
+                return;
+            }
+
+            _pendingPrimarySource = source;
+            if (_primarySourceChangeInProgress)
+            {
+                return;
+            }
+
+            _primarySourceChangeInProgress = true;
+            try
+            {
+                while (_pendingPrimarySource.HasValue)
+                {
+                    var next = _pendingPrimarySource.Value;
+                    _pendingPrimarySource = null;
+                    try
+                    {
+                        await ApplyPrimarySourceAsync(next);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _log.Error("Primary source setting", ex);
+                    }
+                }
+            }
+            finally
+            {
+                _primarySourceChangeInProgress = false;
+            }
+        }).Task.Forget();
+    }
+
+    private async Task ApplyPrimarySourceAsync(CopilotPrimarySourceKind requested)
+    {
+        var host = _primaryHost;
+        if (_disposed || host == null)
+        {
+            return;
+        }
+
+        if (requested == CopilotPrimarySourceKind.Harness && _harnessPrimaryCoordinator == null)
+        {
+            var package = _package;
+            if (package == null)
+            {
+                return;
+            }
+
+            var coordinator = await CreateHarnessPrimaryAsync(package, CancellationToken.None);
+            if (_disposed || _primaryHost == null)
+            {
+                coordinator?.Dispose();
+                return;
+            }
+
+            if (coordinator == null)
+            {
+                _log.Diagnostic("PrimarySource", "Harness primary unavailable; keeping Output.");
+                return;
+            }
+
+            _harnessPrimaryCoordinator = coordinator;
+            host.SetHarnessCoordinator(coordinator);
+        }
+
+        host.SwitchTo(requested, "setting-changed");
     }
 
     private void TryApplyNotificationSettings()
