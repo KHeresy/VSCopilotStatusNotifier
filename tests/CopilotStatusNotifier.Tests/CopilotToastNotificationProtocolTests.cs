@@ -80,6 +80,7 @@ public sealed class CopilotToastNotificationProtocolTests
                 group,
                 638000000000000000L));
         Assert.AreEqual("--clear \"vs-1234-0123456789abcdef0123456789abcdef\"", CopilotToastNotificationProtocol.BuildClearArguments(group));
+        Assert.AreEqual("--dismiss \"vs-1234-0123456789abcdef0123456789abcdef\"", CopilotToastNotificationProtocol.BuildDismissArguments(group));
         Assert.AreEqual("--repair", CopilotToastNotificationProtocol.BuildRepairArguments());
         Assert.AreEqual("--unregister", CopilotToastNotificationProtocol.BuildUnregisterArguments());
     }

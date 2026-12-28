@@ -18,6 +18,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private static readonly TimeSpan TerminalVisibleDuration = TimeSpan.FromSeconds(1);
 
     private readonly DTE2 _dte;
+    private readonly uint _currentProcessId = unchecked((uint)Process.GetCurrentProcess().Id);
     private readonly CopilotSourceCoordinator _sourceCoordinator;
     private readonly ICopilotClock _clock;
     private AsyncPackage _package;
@@ -806,6 +807,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         var now = _clock.Now;
         var isForegroundNow = IsVisualStudioForeground();
+        var returnedToForeground = !_wasForeground && isForegroundNow;
         _foregroundForCompletion = _wasForeground && isForegroundNow;
 
         primaryHost.Poll(_foregroundForCompletion);
@@ -837,6 +839,11 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         try
         {
+            if (returnedToForeground)
+            {
+                _notificationCoordinator.OnReturnedToForeground(snapshot.Activity);
+            }
+
             if (suppressNotifications)
             {
                 if (activityChanged)
@@ -1121,7 +1128,19 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
+        var foregroundWindow = NativeMethods.GetForegroundWindow();
+        if (foregroundWindow == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        NativeMethods.GetWindowThreadProcessId(foregroundWindow, out var foregroundProcessId);
+        if (foregroundProcessId == _currentProcessId)
+        {
+            return true;
+        }
+
         var window = _windowProvider?.GetHandle() ?? IntPtr.Zero;
-        return window != IntPtr.Zero && NativeMethods.GetForegroundWindow() == window;
+        return window != IntPtr.Zero && foregroundWindow == window;
     }
 }

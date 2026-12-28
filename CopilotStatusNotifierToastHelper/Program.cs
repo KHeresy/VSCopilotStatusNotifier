@@ -162,9 +162,14 @@ internal static class Program
                 return ClearGroup(manager, args[1]);
             }
 
+            if (args.Length == 2 && string.Equals(args[0], "--dismiss", StringComparison.Ordinal))
+            {
+                return DismissGroup(manager, args[1]);
+            }
+
             if (args.Length < 5 || args.Length > 7 || !string.Equals(args[0], "--notify", StringComparison.Ordinal))
             {
-                Console.Error.WriteLine("Expected --notify <activity> <devenv-path> <process-id> <window-handle> [<group> [<process-start-time>]], --clear <group>, --repair, or --unregister.");
+                Console.Error.WriteLine("Expected --notify <activity> <devenv-path> <process-id> <window-handle> [<group> [<process-start-time>]], --clear <group>, --dismiss <group>, --repair, or --unregister.");
                 return 1;
             }
 
@@ -633,6 +638,12 @@ internal static class Program
     }
 
     private static int ClearGroup(AppNotificationManager manager, string group)
+        => RemoveGroupNotifications(manager, group, signalClosed: true);
+
+    private static int DismissGroup(AppNotificationManager manager, string group)
+        => RemoveGroupNotifications(manager, group, signalClosed: false);
+
+    private static int RemoveGroupNotifications(AppNotificationManager manager, string group, bool signalClosed)
     {
         if (string.IsNullOrEmpty(group))
         {
@@ -640,17 +651,20 @@ internal static class Program
             return 1;
         }
 
-        try
+        if (signalClosed)
         {
-            using var closedEvent = new EventWaitHandle(
-                false,
-                EventResetMode.ManualReset,
-                CopilotToastNotificationProtocol.GetClosedEventName(group));
-            closedEvent.Set();
-        }
-        catch (Exception exception) when (exception is UnauthorizedAccessException || exception is IOException || exception is ArgumentException)
-        {
-            Console.Error.WriteLine($"Unable to signal notification group closure: {exception.GetType().Name}.");
+            try
+            {
+                using var closedEvent = new EventWaitHandle(
+                    false,
+                    EventResetMode.ManualReset,
+                    CopilotToastNotificationProtocol.GetClosedEventName(group));
+                closedEvent.Set();
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException || exception is IOException || exception is ArgumentException)
+            {
+                Console.Error.WriteLine($"Unable to signal notification group closure: {exception.GetType().Name}.");
+            }
         }
 
         using var mutex = new Mutex(false, CopilotToastNotificationProtocol.GetGroupMutexName(group));

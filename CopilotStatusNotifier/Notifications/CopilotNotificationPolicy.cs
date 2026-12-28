@@ -231,6 +231,7 @@ internal sealed class CopilotNotificationSettings
 internal sealed class CopilotNotificationPolicy
 {
     private readonly CopilotToastCoordinator _toastCoordinator;
+    private CopilotActivity? _flashSuppressedActivity;
 
     public CopilotNotificationPolicy(CopilotToastCoordinator toastCoordinator = null)
     {
@@ -242,13 +243,24 @@ internal sealed class CopilotNotificationPolicy
         bool isForeground,
         CopilotNotificationSettings settings)
     {
+        if (!isForeground || _flashSuppressedActivity != activity)
+        {
+            _flashSuppressedActivity = null;
+        }
+
         var overlayActivity = settings.IsOverlayEnabled(activity, isForeground)
             ? activity
             : CopilotActivity.Idle;
-        var flashEnabled = settings.IsFlashEnabled(activity, isForeground);
+        var flashEnabled = settings.IsFlashEnabled(activity, isForeground)
+            && _flashSuppressedActivity != activity;
         var toastDecision = _toastCoordinator.Evaluate(activity, isForeground, settings);
         return new CopilotNotificationPlan(activity, overlayActivity, flashEnabled, toastDecision);
     }
+
+    public void OnReturnedToForeground(CopilotActivity currentActivity)
+        => _flashSuppressedActivity = currentActivity == CopilotActivity.Idle
+            ? null
+            : currentActivity;
 
     public CopilotToastDecision EvaluateTerminal(
         CopilotActivity activity,
@@ -262,7 +274,10 @@ internal sealed class CopilotNotificationPolicy
         => _toastCoordinator.ApplySettings(currentActivity);
 
     public void Reset()
-        => _toastCoordinator.Reset();
+    {
+        _flashSuppressedActivity = null;
+        _toastCoordinator.Reset();
+    }
 
     public static bool ShouldNotify(
         CopilotActivity activity,

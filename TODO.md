@@ -2,7 +2,8 @@
 
 ## 尚未處理／評估中
 
-- [ ] 在切回 Visual Studio 後，應該把系統通知清除
+- [x] 實作背景切回 Visual Studio 前景時自動清除本 instance 系統通知與停止工作列閃爍（並改為同行程 PID 前景判定；保留原本前景下的閃爍設定，自動測試已通過）。
+  - [ ] 在 Visual Studio Experimental Instance 實機驗證：背景切回前景會清除本 instance 通知（不影響後續新通知與其他 instance）、停止進行中的工作列閃爍、再切回背景可重新閃爍，且點擊浮動視窗／對話框不會誤觸轉態。
 - [ ] 評估使用 `WM_SETICON` 修改 Visual Studio 圖示
 - [ ] 加入聲音通知設定
   - 提供開啟或關閉 Copilot 狀態聲音通知的選項。

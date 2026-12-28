@@ -38,6 +38,12 @@ internal sealed class CopilotNotificationDispatcher : ICopilotNotificationDispat
         _toast?.Notify(activity, visualStudioTitle);
     }
 
+    public void DismissToasts()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+        _toast?.DismissAll();
+    }
+
     public void Reset()
     {
         ThreadHelper.ThrowIfNotOnUIThread();

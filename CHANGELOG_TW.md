@@ -12,11 +12,14 @@
 - 新增預設關閉、唯讀的內建 Copilot Chat Harness／MEF Shadow 監控，透過 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW=1`（亦接受 `true`、`yes`、`on`）啟用；僅記錄去識別生命週期診斷，不影響 Output Primary、Store、Overlay、Flash 或 Toast。
 - 新增來源就緒／恢復、session 替換、回應／工具／權限／使用者輸入生命週期與 Primary／Shadow 差異診斷；session ID 僅保留雜湊，不保存 prompt、回答、工具參數或 inline answer 內容。
 - 新增 Visual Studio 選項中的實驗性 Primary 來源設定（`copilotStatus.primarySource`）：預設仍為 Output，可選 Harness/MEF 進行評估。同一時間只執行一個 authoritative source，並提供受控切換、狀態重建、通知抑制與自動回退 Output。
+- 從背景切回 Visual Studio 前景時，現在會非同步清除該 Visual Studio instance 尚未處理的系統通知，並停止當前狀態的工作列閃爍；原本已在前景下觸發的前景閃爍設定仍予保留。
 
 ### 變更
 
 - 強化 Shadow dispatch 與診斷例外隔離，Harness／MEF callback、映射、比較或終態確認失敗均不影響 Primary 監控管線。
-- 自動測試擴充至 305 項，涵蓋來源解析、單一權威路由、切換／回退、mapper 關聯、adapter 生命週期、診斷隱私與歷史 replay gate／過濾。
+- 將前景視窗偵測改為比對前景視窗的處理程序識別碼（PID）是否屬於目前 Visual Studio 行程，避免浮動視窗或對話框誤觸背景／前景轉態。
+- 整理過渡命名（`CopilotHarnessShadowAdapter` 改為 `CopilotHarnessSourceAdapter`、`CopilotObjectArraySettingsPrototype.cs`／`CopilotObjectArraySettingDefinitions` 改為 `CopilotUnifiedSettings.cs`／`CopilotSettingDefinitions`），並區分 Primary／Shadow 診斷前綴。
+- 自動測試擴充至 309 項，涵蓋切回前景清除通知與停閃、來源解析、單一權威路由、切換／回退、mapper 關聯、adapter 生命週期、診斷隱私與歷史 replay gate／過濾。
 - 釐清 agent 單一工具失敗不等同回合失敗；TC-20 不列為 P4 獨立驗收案例，工具生命週期仍僅供觀察診斷，且不得誤判為回合 `Failed`。
 - 回填核心 Experimental Instance 驗證：TC-21 並行 sessions、TC-22 Chat reopen／session 替換、TC-23 冷啟動／歷史 replay／真實送出已通過；TC-24～TC-26 與 P3 真實 DTE 驗收明確暫緩，不視為通過。
 - 依使用者明確覆寫 gate 啟動 P5。Harness Primary 屬實驗性；切換至 Harness 會停止既有 Shadow，回退 Output 不自動重啟。未經實際使用期及 VS／Copilot 更新回歸，不調整預設來源。

@@ -20,6 +20,10 @@ internal sealed class CopilotToastNotificationController : IDisposable
     private readonly long _processStartTimeTicks;
     private EventWaitHandle _closedEvent;
     private bool _registrationMayExist;
+    private bool _hasActiveNotifications;
+    private int _pendingNotifyCount;
+    private bool _dismissPending;
+    private bool _dismissInFlight;
     private bool _disposed;
 
     public CopilotToastNotificationController(
@@ -113,6 +117,30 @@ internal sealed class CopilotToastNotificationController : IDisposable
         }
     }
 
+    public void DismissAll()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_disposed || (!_hasActiveNotifications && _pendingNotifyCount == 0))
+        {
+            return;
+        }
+
+        _hasActiveNotifications = false;
+        if (_pendingNotifyCount > 0)
+        {
+            _dismissPending = true;
+        }
+
+        if (_dismissInFlight)
+        {
+            _dismissPending = true;
+            return;
+        }
+
+        StartDismissProcess();
+    }
+
     public void Dispose()
     {
         ThreadHelper.ThrowIfNotOnUIThread();
@@ -194,6 +222,10 @@ internal sealed class CopilotToastNotificationController : IDisposable
             EnableRaisingEvents = true,
         };
 
+        _pendingNotifyCount++;
+        _hasActiveNotifications = true;
+        _dismissPending = false;
+
         process.Exited += (_, _) =>
         {
             var exitCode = process.ExitCode;
@@ -201,6 +233,11 @@ internal sealed class CopilotToastNotificationController : IDisposable
             _joinableTaskFactory.RunAsync(async delegate
             {
                 await _joinableTaskFactory.SwitchToMainThreadAsync();
+                if (_pendingNotifyCount > 0)
+                {
+                    _pendingNotifyCount--;
+                }
+
                 if (exitCode == 0)
                 {
                     _log.NotificationShown(activity);
@@ -213,6 +250,8 @@ internal sealed class CopilotToastNotificationController : IDisposable
                 {
                     _log.NotificationFailed(activity, exitCode);
                 }
+
+                TryRunPendingDismiss();
             }).Task.Forget();
         };
 
@@ -225,8 +264,92 @@ internal sealed class CopilotToastNotificationController : IDisposable
         }
         catch
         {
+            if (_pendingNotifyCount > 0)
+            {
+                _pendingNotifyCount--;
+            }
+
             process.Dispose();
             throw;
+        }
+    }
+
+    private void TryRunPendingDismiss()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_disposed || !_dismissPending || _dismissInFlight || _pendingNotifyCount > 0)
+        {
+            return;
+        }
+
+        _dismissPending = false;
+        StartDismissProcess();
+    }
+
+    private void StartDismissProcess()
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_disposed || !File.Exists(_helperPath))
+        {
+            return;
+        }
+
+        var process = new Process
+        {
+            StartInfo = new ProcessStartInfo(
+                _helperPath,
+                CopilotToastNotificationProtocol.BuildDismissArguments(_notificationGroup))
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            },
+            EnableRaisingEvents = true,
+        };
+
+        _dismissInFlight = true;
+        process.Exited += (_, _) =>
+        {
+            var exitCode = process.ExitCode;
+            process.Dispose();
+            _joinableTaskFactory.RunAsync(async delegate
+            {
+                await _joinableTaskFactory.SwitchToMainThreadAsync();
+                _dismissInFlight = false;
+                if (exitCode != 0)
+                {
+                    _log.NotificationCleanupFailed($"The toast helper exited with code {exitCode}.");
+                }
+
+                TryRunPendingDismiss();
+            }).Task.Forget();
+        };
+
+        try
+        {
+            if (!process.Start())
+            {
+                throw new InvalidOperationException("The toast helper process could not be started.");
+            }
+        }
+        catch (Win32Exception exception)
+        {
+            _dismissInFlight = false;
+            process.Dispose();
+            _log.Error("Toast notification dismiss", exception);
+        }
+        catch (InvalidOperationException exception)
+        {
+            _dismissInFlight = false;
+            process.Dispose();
+            _log.Error("Toast notification dismiss", exception);
+        }
+        catch (ArgumentException exception)
+        {
+            _dismissInFlight = false;
+            process.Dispose();
+            _log.Error("Toast notification dismiss", exception);
         }
     }
 
