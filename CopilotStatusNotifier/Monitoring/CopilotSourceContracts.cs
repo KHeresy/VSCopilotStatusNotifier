@@ -66,3 +66,38 @@ internal interface ICopilotSourceAdapter : IDisposable
     bool ProcessStatus(long generation, CopilotSourceStatus status);
     void Stop();
 }
+
+internal interface ICopilotSourceCoordinator : IDisposable
+{
+    event EventHandler<CopilotSourceTransitionEventArgs> TransitionReceived;
+    event EventHandler<CopilotSourceStatusEventArgs> StatusChanged;
+
+    CopilotSourceRole Role { get; }
+    CopilotSourceHealth Health { get; }
+    long Generation { get; }
+    bool IsRunning { get; }
+
+    long Start();
+    void Poll(bool isForeground);
+    CopilotStateCoreTransition Tick(CopilotStateCoreTick input);
+    CopilotStatusNotifierSnapshot GetSnapshot(DateTimeOffset now);
+    void AcknowledgeTerminal(DateTimeOffset now, TimeSpan minimumAge);
+    void Stop();
+}
+
+internal sealed class CopilotPrimarySourceChangedEventArgs : EventArgs
+{
+    public CopilotPrimarySourceChangedEventArgs(
+        CopilotPrimarySourceKind previous,
+        CopilotPrimarySourceKind current,
+        string reason)
+    {
+        Previous = previous;
+        Current = current;
+        Reason = reason ?? string.Empty;
+    }
+
+    public CopilotPrimarySourceKind Previous { get; }
+    public CopilotPrimarySourceKind Current { get; }
+    public string Reason { get; }
+}

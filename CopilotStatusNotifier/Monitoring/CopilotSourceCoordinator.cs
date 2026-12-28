@@ -2,7 +2,7 @@ using Microsoft.VisualStudio.Shell;
 
 namespace CopilotStatusNotifier;
 
-internal sealed class CopilotSourceCoordinator : IDisposable
+internal sealed class CopilotSourceCoordinator : ICopilotSourceCoordinator
 {
     private readonly ICopilotSourceAdapter _adapter;
     private readonly ICopilotStateCore _stateCore;
@@ -33,6 +33,7 @@ internal sealed class CopilotSourceCoordinator : IDisposable
 
     public long Generation => _generation;
     public bool IsRunning => _isRunning;
+    public CopilotSourceRole Role => _role;
     public CopilotSourceHealth Health => _adapter.Health;
 
     public long Start()

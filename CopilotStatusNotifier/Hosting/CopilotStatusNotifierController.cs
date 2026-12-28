@@ -20,6 +20,8 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     private readonly DTE2 _dte;
     private readonly CopilotSourceCoordinator _sourceCoordinator;
     private readonly ICopilotClock _clock;
+    private CopilotPrimarySourceHost _primaryHost;
+    private CopilotSourceCoordinator _harnessPrimaryCoordinator;
     private CopilotSourceCoordinator _shadowCoordinator;
     private CopilotShadowDiagnostics _shadowDiagnostics;
     private readonly CopilotStatusNotifierLog _log;
@@ -108,8 +110,6 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         ApplyNotificationSettings(CopilotNotificationSettingsStore.Current);
         _log.Started(_windowProvider.GetHandle());
 
-        _sourceCoordinator.TransitionReceived += OnSourceTransitionReceived;
-        _sourceCoordinator.StatusChanged += OnSourceStatusChanged;
         _timer.Tick += OnTimerTick;
         try
         {
@@ -120,9 +120,101 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             _log.SettingsReadFailed("Unified Settings subscription", ex.Message);
         }
 
-        _sourceCoordinator.Start();
+        var requestedPrimary = CopilotPrimarySourceFeature.SelectedSource;
+        if (requestedPrimary == CopilotPrimarySourceKind.Harness)
+        {
+            _harnessPrimaryCoordinator = await CreateHarnessPrimaryAsync(package, cancellationToken);
+            if (_harnessPrimaryCoordinator == null)
+            {
+                _log.Diagnostic("PrimarySource", "Harness primary unavailable; using Output.");
+                requestedPrimary = CopilotPrimarySourceKind.Output;
+            }
+        }
+
+        _primaryHost = new CopilotPrimarySourceHost(
+            _sourceCoordinator,
+            _harnessPrimaryCoordinator,
+            requestedPrimary,
+            (area, exception) => _log.Error(area, exception));
+        _primaryHost.TransitionReceived += OnSourceTransitionReceived;
+        _primaryHost.StatusChanged += OnSourceStatusChanged;
+        _primaryHost.ActiveSourceChanged += OnPrimarySourceChanged;
+        _primaryHost.Start();
         _timer.Start();
-        await StartHarnessShadowAsync(package, cancellationToken);
+        _log.Diagnostic(
+            "PrimarySource",
+            $"Requested={requestedPrimary}; Active={_primaryHost.ActiveSource}; RebuildPending={_primaryHost.IsRebuildPending}.");
+
+        if (requestedPrimary == CopilotPrimarySourceKind.Output)
+        {
+            await StartHarnessShadowAsync(package, cancellationToken);
+        }
+        else
+        {
+            _log.Diagnostic("PrimarySource", "Harness primary active; shadow monitor not started.");
+        }
+    }
+
+    private async Task<CopilotSourceCoordinator> CreateHarnessPrimaryAsync(
+        AsyncPackage package,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var adapter = await CreateHarnessAdapterAsync(package, cancellationToken, "HarnessPrimary");
+            if (adapter == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var stateCore = new CopilotStateCoreAdapter(
+                    new CopilotStateMachine(clock: _clock),
+                    _clock);
+                return new CopilotSourceCoordinator(
+                    adapter,
+                    stateCore,
+                    CopilotSourceRole.Primary,
+                    _log);
+            }
+            catch
+            {
+                adapter.Dispose();
+                throw;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await package.JoinableTaskFactory.SwitchToMainThreadAsync();
+            _log.Error("Harness primary startup", ex);
+            return null;
+        }
+    }
+
+    private async Task<CopilotHarnessShadowAdapter> CreateHarnessAdapterAsync(
+        AsyncPackage package,
+        CancellationToken cancellationToken,
+        string area)
+    {
+        var componentModel = await package.GetServiceAsync(typeof(SComponentModel)) as IComponentModel;
+        await package.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+        if (componentModel == null)
+        {
+            _log.ShadowDiagnostic(area, "SComponentModel is unavailable.");
+            return null;
+        }
+
+        var source = new CopilotHarnessMefObservationSource(
+            componentModel,
+            _jtf,
+            _clock,
+            (diagnosticArea, message) => DispatchShadow(() => _log.ShadowDiagnostic(diagnosticArea, message)));
+        return new CopilotHarnessShadowAdapter(
+            source,
+            _clock,
+            _log,
+            DispatchShadow);
     }
 
     private async Task StartHarnessShadowAsync(AsyncPackage package, CancellationToken cancellationToken)
@@ -132,13 +224,12 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             return;
         }
 
+        CopilotHarnessShadowAdapter adapter = null;
         try
         {
-            var componentModel = await package.GetServiceAsync(typeof(SComponentModel)) as IComponentModel;
-            await package.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
-            if (componentModel == null)
+            adapter = await CreateHarnessAdapterAsync(package, cancellationToken, "HarnessShadow");
+            if (adapter == null)
             {
-                _log.ShadowDiagnostic("HarnessShadow", "SComponentModel is unavailable.");
                 return;
             }
 
@@ -150,17 +241,6 @@ internal sealed class CopilotStatusNotifierController : IDisposable
                 _clock,
                 (area, message) => _log.ShadowDiagnostic(area, message),
                 ownsStateCore: false);
-
-            var source = new CopilotHarnessMefObservationSource(
-                componentModel,
-                _jtf,
-                _clock,
-                (area, message) => DispatchShadow(() => _log.ShadowDiagnostic(area, message)));
-            var adapter = new CopilotHarnessShadowAdapter(
-                source,
-                _clock,
-                _log,
-                DispatchShadow);
             _shadowCoordinator = new CopilotSourceCoordinator(
                 adapter,
                 shadowStateCore,
@@ -175,6 +255,11 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         {
             await package.JoinableTaskFactory.SwitchToMainThreadAsync();
             _log.Error("Harness shadow startup", ex);
+            if (_shadowCoordinator == null)
+            {
+                adapter?.Dispose();
+            }
+
             DisposeHarnessShadow();
         }
     }
@@ -241,7 +326,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             e.Events,
             _foregroundForCompletion,
             now,
-            _sourceCoordinator.GetSnapshot(now));
+            _primaryHost?.GetSnapshot(now) ?? _sourceCoordinator.GetSnapshot(now));
     }
 
     private void OnShadowStatusChanged(object sender, CopilotSourceStatusEventArgs e)
@@ -280,14 +365,26 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _disposed = true;
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
-        _sourceCoordinator.TransitionReceived -= OnSourceTransitionReceived;
-        _sourceCoordinator.StatusChanged -= OnSourceStatusChanged;
+        if (_primaryHost != null)
+        {
+            _primaryHost.TransitionReceived -= OnSourceTransitionReceived;
+            _primaryHost.StatusChanged -= OnSourceStatusChanged;
+            _primaryHost.ActiveSourceChanged -= OnPrimarySourceChanged;
+            _primaryHost.Dispose();
+            _primaryHost = null;
+        }
+        else
+        {
+            _sourceCoordinator.Dispose();
+            _harnessPrimaryCoordinator?.Dispose();
+        }
+
+        _harnessPrimaryCoordinator = null;
         CopilotNotificationSettingsStore.Changed -= OnNotificationSettingsChanged;
         CopilotDebugSettingsStore.Changed -= OnDebugInformationChanged;
         _foregroundNotificationsSubscription?.Dispose();
         _backgroundNotificationsSubscription?.Dispose();
         _debugInformationSubscription?.Dispose();
-        _sourceCoordinator.Dispose();
         DisposeHarnessShadow();
         if (_notificationCoordinator != null)
         {
@@ -553,20 +650,27 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             return;
         }
 
+        var primaryHost = _primaryHost;
+        if (primaryHost == null)
+        {
+            return;
+        }
+
         var now = _clock.Now;
         var isForegroundNow = IsVisualStudioForeground();
         _foregroundForCompletion = _wasForeground && isForegroundNow;
 
-        _sourceCoordinator.Poll(_foregroundForCompletion);
-        var tickTransition = _sourceCoordinator.Tick(new CopilotStateCoreTick(now, _foregroundForCompletion));
-        PublishTransition(tickTransition);
+        primaryHost.Poll(_foregroundForCompletion);
+        var tickTransition = primaryHost.Tick(new CopilotStateCoreTick(now, _foregroundForCompletion));
+        var suppressNotifications = primaryHost.IsRebuildPending;
+        PublishTransition(tickTransition, suppressNotifications);
 
         var snapshot = tickTransition.Snapshot;
         var shouldAcknowledgeTerminal = isForegroundNow && snapshot.HasUnacknowledgedTerminal;
         if (shouldAcknowledgeTerminal)
         {
-            _sourceCoordinator.AcknowledgeTerminal(now, TerminalVisibleDuration);
-            snapshot = _sourceCoordinator.GetSnapshot(now);
+            primaryHost.AcknowledgeTerminal(now, TerminalVisibleDuration);
+            snapshot = primaryHost.GetSnapshot(now);
         }
 
         if (shouldAcknowledgeTerminal)
@@ -583,30 +687,53 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             _lastLoggedActivity = snapshot.Activity;
         }
 
-        var notificationPlan = _notificationCoordinator.DispatchSnapshot(
-            snapshot.Activity,
-            isForegroundNow,
-            _notificationSettings,
-            GetVisualStudioTitle);
-        if (notificationPlan.ToastDecision == CopilotToastDecision.Notify)
+        try
         {
-            _log.NotificationDecision(
+            if (suppressNotifications)
+            {
+                if (activityChanged)
+                {
+                    _log.NotificationDecision(
+                        snapshot.Activity,
+                        isForegroundNow,
+                        "suppressed while rebuilding primary source state");
+                }
+
+                return;
+            }
+
+            var notificationPlan = _notificationCoordinator.DispatchSnapshot(
                 snapshot.Activity,
                 isForegroundNow,
-                _notificationCoordinator.IsToastAvailable ? "submitting notification" : "notification helper unavailable");
-        }
-        else if (activityChanged)
-        {
-            var reason = notificationPlan.ToastDecision switch
+                _notificationSettings,
+                GetVisualStudioTitle);
+            if (notificationPlan.ToastDecision == CopilotToastDecision.Notify)
             {
-                CopilotToastDecision.Disabled => "disabled by settings",
-                CopilotToastDecision.TerminalHandledPerSession => "terminal handled by per-session notification",
-                _ => "already notified or suppressed by settings application",
-            };
-            _log.NotificationDecision(snapshot.Activity, isForegroundNow, reason);
+                _log.NotificationDecision(
+                    snapshot.Activity,
+                    isForegroundNow,
+                    _notificationCoordinator.IsToastAvailable ? "submitting notification" : "notification helper unavailable");
+            }
+            else if (activityChanged)
+            {
+                var reason = notificationPlan.ToastDecision switch
+                {
+                    CopilotToastDecision.Disabled => "disabled by settings",
+                    CopilotToastDecision.TerminalHandledPerSession => "terminal handled by per-session notification",
+                    _ => "already notified or suppressed by settings application",
+                };
+                _log.NotificationDecision(snapshot.Activity, isForegroundNow, reason);
+            }
         }
+        finally
+        {
+            if (suppressNotifications)
+            {
+                primaryHost.CompleteRebuild();
+            }
 
-        _wasForeground = isForegroundNow;
+            _wasForeground = isForegroundNow;
+        }
     }
 
     private void OnSourceTransitionReceived(object sender, CopilotSourceTransitionEventArgs e)
@@ -616,7 +743,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         _log.EventObserved(e.Event);
         try
         {
-            PublishTransition(e.Transition);
+            PublishTransition(e.Transition, _primaryHost?.IsRebuildPending == true);
         }
         catch (Exception ex)
         {
@@ -629,20 +756,66 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
+        var isHarnessPrimary = _primaryHost?.ActiveSource == CopilotPrimarySourceKind.Harness;
         switch (e.Status)
         {
             case CopilotSourceStatus.Available:
-                _log.SourceAvailable();
+                if (isHarnessPrimary)
+                {
+                    _log.Diagnostic("PrimarySource", "Harness primary available.");
+                }
+                else
+                {
+                    _log.SourceAvailable();
+                }
+
                 break;
             case CopilotSourceStatus.Reset:
                 ResetNotificationState();
-                _log.SourceReset();
+                if (isHarnessPrimary)
+                {
+                    _log.Diagnostic("PrimarySource", "Harness primary reset.");
+                }
+                else
+                {
+                    _log.SourceReset();
+                }
+
                 break;
             case CopilotSourceStatus.Unavailable:
                 ResetNotificationState();
-                _log.SourceUnavailable();
+                if (isHarnessPrimary)
+                {
+                    _log.Diagnostic("PrimarySource", "Harness primary unavailable.");
+                }
+                else
+                {
+                    _log.SourceUnavailable();
+                }
+
                 break;
         }
+    }
+
+    private void OnPrimarySourceChanged(object sender, CopilotPrimarySourceChangedEventArgs e)
+    {
+        ThreadHelper.ThrowIfNotOnUIThread();
+
+        if (_disposed)
+        {
+            return;
+        }
+
+        ResetNotificationState();
+        _lastLoggedActivity = null;
+        if (e.Current == CopilotPrimarySourceKind.Harness)
+        {
+            DisposeHarnessShadow();
+        }
+
+        _log.Diagnostic(
+            "PrimarySource",
+            $"{e.Previous}->{e.Current}; reason={e.Reason}; rebuild pending.");
     }
 
     private void ResetNotificationState()
@@ -708,13 +881,14 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
 
         _notificationSettings = settings;
-        var currentActivity = _sourceCoordinator.GetSnapshot(_clock.Now).Activity;
+        var currentActivity = (_primaryHost?.GetSnapshot(_clock.Now)
+            ?? _sourceCoordinator.GetSnapshot(_clock.Now)).Activity;
         _notificationCoordinator?.ApplySettings(currentActivity);
         _log.NotificationSettingsApplied(settings);
         _log.NotificationDecision(currentActivity, IsVisualStudioForeground(), "suppressed because notification settings were applied");
     }
 
-    private void PublishTransition(CopilotStateCoreTransition transition)
+    private void PublishTransition(CopilotStateCoreTransition transition, bool suppressNotifications = false)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
 
@@ -726,12 +900,15 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             }
             else if (output.Kind == CopilotStateCoreOutputKind.TerminalReached)
             {
-                OnTerminalReached(this, output.Terminal);
+                OnTerminalReached(this, output.Terminal, suppressNotifications);
             }
         }
     }
 
-    private void OnTerminalReached(object sender, CopilotTerminalEventArgs e)
+    private void OnTerminalReached(
+        object sender,
+        CopilotTerminalEventArgs e,
+        bool suppressNotification = false)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         _log.TerminalObserved(e.Outcome, e.SessionId);
@@ -747,6 +924,15 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
 
         var activity = CopilotNotificationPolicy.ToActivity(e.Outcome);
+        if (suppressNotification)
+        {
+            _log.NotificationDecision(
+                activity,
+                e.IsForeground,
+                "suppressed while rebuilding primary source state");
+            return;
+        }
+
         var decision = _notificationCoordinator.DispatchTerminal(
             e,
             _notificationSettings,

@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.VisualStudio.Sdk.Build">
   <PropertyGroup>
     <TargetFrameworks>vs18_12</TargetFrameworks>
-    <Version>0.4.0</Version>
-    <InformationalVersion>0.4.0</InformationalVersion>
+    <Version>0.5.0</Version>
+    <InformationalVersion>0.5.0</InformationalVersion>
     <ExtensionType>VSSDK+VisualStudio.Extensibility</ExtensionType>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -43,6 +43,8 @@
     <Compile Include="Monitoring\Harness\CopilotHarnessShadowAdapter.cs" />
     <Compile Include="Monitoring\Harness\CopilotHarnessShadowFeature.cs" />
     <Compile Include="Monitoring\Harness\CopilotShadowDiagnostics.cs" />
+    <Compile Include="Monitoring\CopilotPrimarySourceFeature.cs" />
+    <Compile Include="Monitoring\CopilotPrimarySourceHost.cs" />
     <Compile Include="Monitoring\CopilotSourceContracts.cs" />
     <Compile Include="Monitoring\CopilotSourceCoordinator.cs" />
     <Compile Include="Monitoring\CopilotSourceHealth.cs" />

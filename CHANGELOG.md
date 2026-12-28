@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Added experimental, opt-in Primary source selection with `COPILOT_STATUS_NOTIFIER_PRIMARY=output|harness` (case-insensitive; `mef` is also accepted). Output remains the default. `CopilotPrimarySourceHost` runs only one authoritative coordinator and ignores events/statuses from the inactive source.
+- Added controlled Primary switching with state rebuild, generation isolation, notification suppression for the first rebuild tick, automatic fallback to Output when Harness startup fails or becomes unavailable, and an explicit `SwitchTo(Output, reason)` quick-return API.
+- Added automated coverage for source parsing, single-authority routing, inactive-source isolation, switch rebuilds, startup/unavailable fallback, explicit return to Output, delegation, and disposal. The full Release suite is now 304 tests.
+
+### Changed
+
+- Started P5 by explicit user gate override while P3 real-DTE/Exp validation and TC-24 through TC-26 remain deferred and unverified. Harness Primary is experimental and is not a stable support claim; the default source will not change without a real usage period and VS/Copilot update regression.
+- Harness Primary does not also start the Shadow pipeline. Output Primary with `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` retains the existing Shadow behavior. Programmatically switching to Harness stops an existing Shadow pipeline; falling back to Output does not automatically restart it.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

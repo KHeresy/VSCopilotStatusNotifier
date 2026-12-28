@@ -5,6 +5,19 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [0.5.0] - 2026-12-28
+
+### 新增
+
+- 新增實驗性、opt-in 的 Primary 來源選擇：`COPILOT_STATUS_NOTIFIER_PRIMARY=output|harness`（不分大小寫，亦接受 `mef`），預設仍為 Output。`CopilotPrimarySourceHost` 只執行一個 authoritative coordinator，inactive source 的事件／狀態不會轉發。
+- 新增受控 Primary 切換：狀態重建、generation 隔離、第一個 rebuild tick 的通知抑制、Harness 啟動失敗或 `Unavailable` 時自動回退 Output，以及 `SwitchTo(Output, reason)` 快速回退 API。
+- 新增來源解析、單一權威路由、inactive source 隔離、切換重建、啟動／Unavailable 回退、明確回 Output、委派與 dispose 測試；完整 Release 測試增至 304 項。
+
+### 變更
+
+- 依使用者明確覆寫 gate 啟動 P5；P3 真實 DTE／Exp 驗收與 TC-24～TC-26 仍為暫緩且未驗證。Harness Primary 屬實驗性，不宣稱穩定支援；未經實際使用期及 VS／Copilot 更新回歸，不調整預設來源。
+- Harness Primary 不再同時啟動 Shadow；Output Primary 搭配 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` 時保留原 Shadow 行為。程式化切換至 Harness 會停止既有 Shadow；回退 Output 不自動重啟 Shadow。
+
 ## [0.4.0] - 2026-12-24
 
 ### 新增

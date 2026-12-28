@@ -10,7 +10,7 @@
 - [x] **中：同批事件的 transition 發布例外會略過後續事件。** `CopilotSourceCoordinator` 現在逐事件處理並逐訂閱者隔離發布例外；第一筆發布失敗時，後續事件仍更新核心，終態通知仍只產生一次，失敗會寫入來源日誌。
 - [x] **中：來源狀態回呼與 I/O 例外邊界未完全分離。** Available／Reset／Unavailable 統一在來源 I/O `try/catch` 外發布，並逐一隔離狀態訂閱者例外；已補三種狀態及多訂閱者回歸測試，訂閱者的 `COMException` 不會再被誤判為來源失效。
 - [x] **設計債：State Core 生命週期責任分散。** `CopilotSourceCoordinator` 現在統一持有並操作 State Core 的 BeginPoll、Process、Tick、snapshot、terminal acknowledgement、reset 與 Dispose；Output adapter 只處理來源事件／健康，Controller 不再直接操作核心。
-- [ ] **暫緩（2026-12-28）：** 在 Visual Studio Experimental Instance 以真實 DTE 驗證 Output 清空／截斷後第一批事件、CRLF 換行、快速清空／寫回、重連及狀態回呼例外邊界。本階段跳過，以上項目均未實機驗證；自動測試通過不等同實機通過，P5 gate 仍保留。
+- [ ] **暫緩（2026-12-28）：** 在 Visual Studio Experimental Instance 以真實 DTE 驗證 Output 清空／截斷後第一批事件、CRLF 換行、快速清空／寫回、重連及狀態回呼例外邊界。本階段跳過，以上項目均未實機驗證；自動測試通過不等同實機通過。P5 gate 其後由使用者明確覆寫，本項仍未驗證。
 
 ## Phase 3 二次審查（2026-12-21，程式修正已完成，實機驗收待完成）
 
@@ -39,7 +39,17 @@
 - [ ] TC-27 VS／Copilot 更新回歸待取得更新後執行。
 - [ ] **低（暫緩）：Shadow 一般回應取消（TC-19）。** `c.log`／`cn.log` 交叉驗證顯示 CLI Backend 已有 `Send cancellation observed`／`AbortEvent`，Primary 正確進入 `Cancelled`；MEF Shadow 僅收到 responding start／activity／stop，沒有 abort observation，因此可能短暫停留 Busy、最後收斂 Idle，且沒有 `ShadowTerminal`。P4 暫不修正、不驗收此狀態，也不以 `RespondingStopped` 推測取消；未來若確認 MEF 無穩定取消訊號，評估自 Shadow 能力與差異比較移除 `Cancelled`。Primary 的取消狀態與通知不受影響。
 - [x] **範圍決策：跳過工具執行失敗（TC-20）。** Agent 的單一工具呼叫失敗通常是可恢復的局部事件，可能重試、改用其他工具或繼續回答，最後仍成功；工具失敗不等同回合失敗，不要求 Shadow 產生 `Failed`，也不新增使用者通知。觀察層仍保留工具完成／失敗事件以結束等待與診斷，但不得誤判為回合 `Failed`；只有整個回應明確失敗時，才由 response-level 訊號判定。P4 不獨立實測此案例。
-- [ ] P4 完整 gate 與 P3 真實 DTE／Exp 驗收完成前，不進入 P5；2026-12-28 已將 P3 實機驗收及 TC-24～TC-26 暫緩，因此目前仍不進入 P5。Brokered Service／Hook 僅在 API-created sessions 需求下另案評估。
+- [x] **Gate 覆寫（2026-12-28）：** 使用者明確決定在 P3 真實 DTE／Exp 驗收及 TC-24～TC-26 暫緩下先進入 P5。此決策只允許開始 P5 實驗性實作，不把上述項目改為通過，也不滿足 P5 的實機完成條件。Brokered Service／Hook 僅在 API-created sessions 需求下另案評估。
+
+## Phase 5：受控 Primary 切換（2026-12-28 實驗性實作，預設仍為 Output）
+
+- [x] 新增 `COPILOT_STATUS_NOTIFIER_PRIMARY=output|harness`（不分大小寫，亦接受 `mef`），預設 `output`；`CopilotPrimarySourceHost` 只啟動一個 authoritative coordinator，inactive source 的事件／狀態不轉發。
+- [x] 切換時停止舊來源、啟動新來源並重置 State Core；generation 仍由 child coordinator 隔離。`IsRebuildPending` 讓 Controller 在切換／Reset 後的第一個 rebuild tick 抑制 terminal／snapshot 通知，並重置通知狀態，避免重複通知或殘留狀態。
+- [x] Harness 啟動失敗或執行中 `Unavailable` 自動回退 Output；`SwitchTo(Output, reason)` 提供快速回退 API，環境變數回退則需重啟。
+- [x] Harness Primary 時不啟動 Shadow；Output Primary 且 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` 啟用時保留原 Shadow 行為。Harness Primary 啟動失敗而回退 Output 時，不額外啟動第二個 Harness Shadow。程式化切換至 Harness 會停止既有 Shadow；回退 Output 不自動重啟 Shadow。
+- [x] 新增 primary source feature parsing、單一權威路由、inactive source 隔離、切換重建、啟動失敗／Unavailable 回退、明確回 Output、委派與 dispose 測試；完整 Release 測試 **304 passed、0 failed、0 skipped**，主專案與 VSIX 建置成功。
+- [ ] 在 Experimental Instance 驗證 Harness Primary 的實際狀態／通知、切換／回退不重複通知且不保留錯誤狀態；完成前不得宣稱 P5 穩定或更改預設來源。
+- [ ] 至少經過一段實際使用期及 VS／Copilot 更新回歸後，才評估調整預設來源。
 
 ## 真實日誌發現（2026-12-22，待修正）
 

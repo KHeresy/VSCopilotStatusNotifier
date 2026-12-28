@@ -153,9 +153,10 @@ Probe 透過 MEF 匯入：
 
 ## 後續建議
 
-1. 核心 P4 Exp 驗證已依 TC-21～TC-23 收斂；TC-24～TC-26 與 P3 真實 DTE／Exp 驗收於 2026-12-28 暫緩，TC-27 待 VS／Copilot 更新後回歸。P4 能力覆蓋、漏失／誤報、失效恢復與效能門檻已依此範圍回填，未驗證項目不得視為通過，P5 維持不進入。
+1. 核心 P4 Exp 驗證已依 TC-21～TC-23 收斂；TC-24～TC-26 與 P3 真實 DTE／Exp 驗收於 2026-12-28 暫緩，TC-27 待 VS／Copilot 更新後回歸。P4 能力覆蓋、漏失／誤報、失效恢復與效能門檻已依此範圍回填，未驗證項目不得視為通過。P5 其後由使用者明確覆寫 gate 啟動實驗性實作，但 P3／TC-24～TC-26 仍未通過，P5 實機完成條件亦未滿足。
 2. 若未來恢復驗證，以 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW=1` 啟動正式 VSIX，重複相同案例並比對 Shadow 診斷與 Output Primary；Probe 結果不得直接視為正式 adapter 驗收。
 3. 依「重要事件語意」定義正式狀態機，所有終態都需明確的進入條件與逾時 fallback。
 4. P4 正式實作放在獨立、唯讀的 Harness／MEF adapter 後面，僅接 Shadow；保留 Output Primary／fallback，偵測 MEF 契約或訂閱失效時只降級 Shadow 健康狀態。
 5. 補上 session 與可見 Chat 視窗的對應，再決定多 session 聚合與通知策略。
+6. P5 實驗性 Primary 以 `COPILOT_STATUS_NOTIFIER_PRIMARY=harness`（或 `mef`）啟用，預設仍為 `output`。Harness Primary 啟動失敗或 `Unavailable` 會自動回退 Output；切換／回退的 Exp 實機驗證完成前，不得宣稱 P5 穩定或更改預設來源。
 6. 測試完成後清理 `api-probe-types.txt`、`build.log`、`msbuild-diag.log`、`preprocessed.xml` 等暫存產物。
