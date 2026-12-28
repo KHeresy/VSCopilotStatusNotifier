@@ -3,7 +3,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace CopilotStatusNotifier.Tests;
 
 [TestClass]
-public sealed class CopilotHarnessShadowAdapterTests
+public sealed class CopilotHarnessSourceAdapterTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private const string Session1 = "11111111-1111-1111-1111-111111111111";
@@ -12,7 +12,7 @@ public sealed class CopilotHarnessShadowAdapterTests
     public void Start_MapsObservationsAndPublishesWithGeneration()
     {
         var source = new FakeObservationSource();
-        using var adapter = new CopilotHarnessShadowAdapter(
+        using var adapter = new CopilotHarnessSourceAdapter(
             source,
             dispatch: action => action());
         var batches = new List<CopilotSourceEventsEventArgs>();
@@ -33,7 +33,7 @@ public sealed class CopilotHarnessShadowAdapterTests
     {
         var source = new FakeObservationSource();
         var pending = new List<Action>();
-        using var adapter = new CopilotHarnessShadowAdapter(
+        using var adapter = new CopilotHarnessSourceAdapter(
             source,
             dispatch: pending.Add);
         var batches = new List<CopilotSourceEventsEventArgs>();
@@ -59,7 +59,7 @@ public sealed class CopilotHarnessShadowAdapterTests
     public void SourceStatus_IsForwardedAndUpdatesHealth()
     {
         var source = new FakeObservationSource();
-        using var adapter = new CopilotHarnessShadowAdapter(
+        using var adapter = new CopilotHarnessSourceAdapter(
             source,
             dispatch: action => action());
         var statuses = new List<CopilotSourceStatusEventArgs>();
@@ -79,7 +79,7 @@ public sealed class CopilotHarnessShadowAdapterTests
     public void Poll_IsNoOpForPushBasedSource()
     {
         var source = new FakeObservationSource();
-        using var adapter = new CopilotHarnessShadowAdapter(
+        using var adapter = new CopilotHarnessSourceAdapter(
             source,
             dispatch: action => action());
 
@@ -94,7 +94,7 @@ public sealed class CopilotHarnessShadowAdapterTests
     public void Dispose_UnsubscribesAndStopsSource()
     {
         var source = new FakeObservationSource();
-        var adapter = new CopilotHarnessShadowAdapter(
+        var adapter = new CopilotHarnessSourceAdapter(
             source,
             dispatch: action => action());
         var eventCount = 0;

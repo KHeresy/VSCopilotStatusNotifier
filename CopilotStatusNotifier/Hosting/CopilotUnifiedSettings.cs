@@ -15,7 +15,7 @@ internal sealed class CopilotStatusNotifierExtensibility : Extension
     };
 }
 
-internal static class CopilotObjectArraySettingDefinitions
+internal static class CopilotSettingDefinitions
 {
     [VisualStudioContribution]
     internal static SettingCategory Category { get; } = new(

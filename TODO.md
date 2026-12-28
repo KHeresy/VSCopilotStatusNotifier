@@ -64,15 +64,16 @@
 
 ### 命名與過渡痕跡清理（設計債）
 
-- [ ] **將共用的 `CopilotHarnessShadowAdapter` 重新命名並區分 Primary／Shadow 診斷邊界。**
+- [x] **將共用的 `CopilotHarnessShadowAdapter` 重新命名並區分 Primary／Shadow 診斷邊界。**
   - 檔案與類別：`CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessShadowAdapter.cs` 改名為 `CopilotHarnessSourceAdapter.cs`（類別改為 `CopilotHarnessSourceAdapter`，與 `CopilotOutputSourceAdapter` 對齊）；測試檔 `tests\CopilotStatusNotifier.Tests\CopilotHarnessShadowAdapterTests.cs` 同步改名為 `CopilotHarnessSourceAdapterTests.cs`。
   - 專案檔同步：因 `EnableDefaultItems` 為 `false`，須同步更新 `CopilotStatusNotifier.csproj` 與 `CopilotStatusNotifier.Tests.csproj` 的 `<Compile Include>` 項目。
-  - 診斷與派發命名：將 adapter 內寫死的 `"Harness shadow observation mapping"`、`"Harness shadow event dispatch"`、`"Harness shadow status dispatch"` 改為依角色或中性前綴（例如由建構子傳入診斷名稱或統一使用 `"Harness source ..."`）；並檢視 `CopilotStatusNotifierController.CreateHarnessAdapterAsync` 中由 Primary／Shadow 共用的 `DispatchShadow` 與 `_log.ShadowDiagnostic(...)`，避免 Harness Primary 的診斷與例外仍被歸類為 Shadow。
+  - 診斷與派發命名：adapter 建構子新增可選 `diagnosticPrefix`（預設 `"Harness source"`），錯誤區域不再寫死 `"Harness shadow ..."`；`CopilotStatusNotifierController.CreateHarnessAdapterAsync` 改依 `CopilotSourceRole` 區分 Primary／Shadow 的 `DispatchHarness`、診斷輸出（`_log.Diagnostic` vs `_log.ShadowDiagnostic`）與錯誤前綴。
   - 保留範圍：專屬於 Shadow 模式的 `CopilotHarnessShadowFeature`（`COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW`）與 `CopilotShadowDiagnostics` 維持原名。
-- [ ] **將 `CopilotObjectArraySettingsPrototype.cs` 正式化命名。**
-  - 檔案與類別：`CopilotStatusNotifier\Hosting\CopilotObjectArraySettingsPrototype.cs` 改名為 `CopilotUnifiedSettings.cs`（或 `CopilotSettingsDefinitions.cs`），同步更新 `CopilotStatusNotifier.csproj`；`CopilotObjectArraySettingDefinitions` 改名為 `CopilotSettingDefinitions`（目前除 ObjectArray 外亦包含 `DebugInformation` 與 `PrimarySource`），同步更新 `CopilotStatusNotifierController.cs` 中的引用。
-  - 相容性邊界：只調整 C# 檔案與類別名稱，**不可變更** Unified Settings 的 category／setting IDs（`copilotStatus`、`notificationsForeground`、`notificationsBackground`、`debugInformation`、`primarySource`）或 `.vsextension` 字串資源鍵，確保既有使用者設定與 schema 遷移不受影響。
-- [ ] **清理執行與驗證方式：** 上述更名以純重構 commit 獨立進行（不混入行為變更）；完成後執行 Release 方案建置（確認無新警告與 `VSTHRD010`）及完整 CLI 單元測試，並於下次 Experimental Instance 測試時確認設定頁面與日誌輸出正常。
+- [x] **將 `CopilotObjectArraySettingsPrototype.cs` 正式化命名。**
+  - 檔案與類別：`CopilotStatusNotifier\Hosting\CopilotObjectArraySettingsPrototype.cs` 改名為 `CopilotUnifiedSettings.cs`，同步更新 `CopilotStatusNotifier.csproj`；`CopilotObjectArraySettingDefinitions` 改名為 `CopilotSettingDefinitions`（目前除 ObjectArray 外亦包含 `DebugInformation` 與 `PrimarySource`），同步更新 `CopilotStatusNotifierController.cs` 中的引用。
+  - 相容性邊界：只調整 C# 檔案與類別名稱，未變更任何 Unified Settings 的 category／setting IDs（`copilotStatus`、`notificationsForeground`、`notificationsBackground`、`debugInformation`、`primarySource`）或 `.vsextension` 字串資源鍵。
+- [x] **自動建置與測試驗證：** Release 方案建置成功（無編譯錯誤、本次更名未新增 `VSTHRD010`；既有 `ApplyPrimarySourceAsync` 有兩筆 `VSTHRD010` 警告），完整 CLI 單元測試 **305 passed、0 failed、0 skipped**。
+- [ ] 下次 Experimental Instance 測試時確認設定頁面與 Primary／Shadow 日誌前綴輸出正常。
 
 ## 真實日誌發現（2026-12-22，待修正）
 

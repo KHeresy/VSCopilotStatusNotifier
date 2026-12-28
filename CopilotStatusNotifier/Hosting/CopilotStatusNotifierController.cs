@@ -175,7 +175,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
     {
         try
         {
-            var adapter = await CreateHarnessAdapterAsync(package, cancellationToken, "HarnessPrimary");
+            var adapter = await CreateHarnessAdapterAsync(package, cancellationToken, CopilotSourceRole.Primary);
             if (adapter == null)
             {
                 return null;
@@ -206,16 +206,22 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
     }
 
-    private async Task<CopilotHarnessShadowAdapter> CreateHarnessAdapterAsync(
+    private async Task<CopilotHarnessSourceAdapter> CreateHarnessAdapterAsync(
         AsyncPackage package,
         CancellationToken cancellationToken,
-        string area)
+        CopilotSourceRole role)
     {
+        var isShadow = role == CopilotSourceRole.Shadow;
+        var area = isShadow ? "HarnessShadow" : "HarnessPrimary";
+        var dispatchArea = isShadow ? "HarnessShadowDispatch" : "HarnessPrimaryDispatch";
+        var diagnosticPrefix = isShadow ? "Harness shadow" : "Harness primary";
+        Action<string, string> writeDiagnostic = isShadow ? _log.ShadowDiagnostic : _log.Diagnostic;
+
         var componentModel = await package.GetServiceAsync(typeof(SComponentModel)) as IComponentModel;
         await package.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
         if (componentModel == null)
         {
-            _log.ShadowDiagnostic(area, "SComponentModel is unavailable.");
+            writeDiagnostic(area, "SComponentModel is unavailable.");
             return null;
         }
 
@@ -223,12 +229,16 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             componentModel,
             _jtf,
             _clock,
-            (diagnosticArea, message) => DispatchShadow(() => _log.ShadowDiagnostic(diagnosticArea, message)));
-        return new CopilotHarnessShadowAdapter(
+            (diagnosticArea, message) => DispatchHarness(
+                () => writeDiagnostic(diagnosticArea, message),
+                writeDiagnostic,
+                dispatchArea));
+        return new CopilotHarnessSourceAdapter(
             source,
             _clock,
             _log,
-            DispatchShadow);
+            action => DispatchHarness(action, writeDiagnostic, dispatchArea),
+            diagnosticPrefix);
     }
 
     private async Task StartHarnessShadowAsync(AsyncPackage package, CancellationToken cancellationToken)
@@ -238,10 +248,10 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             return;
         }
 
-        CopilotHarnessShadowAdapter adapter = null;
+        CopilotHarnessSourceAdapter adapter = null;
         try
         {
-            adapter = await CreateHarnessAdapterAsync(package, cancellationToken, "HarnessShadow");
+            adapter = await CreateHarnessAdapterAsync(package, cancellationToken, CopilotSourceRole.Shadow);
             if (adapter == null)
             {
                 return;
@@ -278,7 +288,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
     }
 
-    private void DispatchShadow(Action action)
+    private void DispatchHarness(Action action, Action<string, string> writeDiagnostic, string dispatchArea)
     {
         var joinableTaskFactory = _jtf;
         if (joinableTaskFactory == null)
@@ -305,7 +315,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
                         await joinableTaskFactory.SwitchToMainThreadAsync();
                         if (!_disposed)
                         {
-                            _log.ShadowDiagnostic("HarnessShadowDispatch", ex.GetType().Name);
+                            writeDiagnostic(dispatchArea, ex.GetType().Name);
                         }
                     }
                     catch
@@ -318,7 +328,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         {
             try
             {
-                _log.ShadowDiagnostic("HarnessShadowDispatch", ex.GetType().Name);
+                writeDiagnostic(dispatchArea, ex.GetType().Name);
             }
             catch
             {
@@ -421,7 +431,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         var settings = extensibility.Settings();
         var debugResult = await settings.ReadEffectiveValueAsync(
-            CopilotObjectArraySettingDefinitions.DebugInformation,
+            CopilotSettingDefinitions.DebugInformation,
             cancellationToken);
         if (debugResult.Succeeded)
         {
@@ -433,7 +443,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
 
         var primarySourceResult = await settings.ReadEffectiveValueAsync(
-            CopilotObjectArraySettingDefinitions.PrimarySource,
+            CopilotSettingDefinitions.PrimarySource,
             cancellationToken);
         if (primarySourceResult.Succeeded)
         {
@@ -446,7 +456,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
 
         var foregroundResult = await settings.ReadEffectiveValueAsync<CopilotNotificationSettingItem>(
-            CopilotObjectArraySettingDefinitions.NotificationsForeground,
+            CopilotSettingDefinitions.NotificationsForeground,
             cancellationToken);
         if (foregroundResult.Succeeded)
         {
@@ -458,7 +468,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }
 
         var backgroundResult = await settings.ReadEffectiveValueAsync<CopilotNotificationSettingItem>(
-            CopilotObjectArraySettingDefinitions.NotificationsBackground,
+            CopilotSettingDefinitions.NotificationsBackground,
             cancellationToken);
         if (backgroundResult.Succeeded)
         {
@@ -509,12 +519,12 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             {
                 if (foregroundChanged)
                 {
-                    batch.WriteSetting(CopilotObjectArraySettingDefinitions.NotificationsForeground, migratedForegroundItems);
+                    batch.WriteSetting(CopilotSettingDefinitions.NotificationsForeground, migratedForegroundItems);
                 }
 
                 if (backgroundChanged)
                 {
-                    batch.WriteSetting(CopilotObjectArraySettingDefinitions.NotificationsBackground, migratedBackgroundItems);
+                    batch.WriteSetting(CopilotSettingDefinitions.NotificationsBackground, migratedBackgroundItems);
                 }
             },
             "Migrate notification rows for the current states",
@@ -558,7 +568,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
         var settings = extensibility.Settings();
         _debugInformationSubscription = await settings.SubscribeAsync(
-            CopilotObjectArraySettingDefinitions.DebugInformation,
+            CopilotSettingDefinitions.DebugInformation,
             cancellationToken,
             result =>
             {
@@ -572,7 +582,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             });
 
         _foregroundNotificationsSubscription = await settings.SubscribeAsync<CopilotNotificationSettingItem>(
-            CopilotObjectArraySettingDefinitions.NotificationsForeground,
+            CopilotSettingDefinitions.NotificationsForeground,
             cancellationToken,
             result =>
             {
@@ -591,7 +601,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
             });
 
         _backgroundNotificationsSubscription = await settings.SubscribeAsync<CopilotNotificationSettingItem>(
-            CopilotObjectArraySettingDefinitions.NotificationsBackground,
+            CopilotSettingDefinitions.NotificationsBackground,
             cancellationToken,
             result =>
             {
@@ -622,7 +632,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         CopilotPrimarySourceSettingsStore.Changed += OnPrimarySourceSettingChanged;
         var settings = extensibility.Settings();
         _primarySourceSubscription = await settings.SubscribeAsync(
-            CopilotObjectArraySettingDefinitions.PrimarySource,
+            CopilotSettingDefinitions.PrimarySource,
             cancellationToken,
             result =>
             {

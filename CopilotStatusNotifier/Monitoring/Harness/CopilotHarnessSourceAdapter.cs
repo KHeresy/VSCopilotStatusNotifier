@@ -2,28 +2,33 @@ using Microsoft.VisualStudio.Shell;
 
 namespace CopilotStatusNotifier;
 
-internal sealed class CopilotHarnessShadowAdapter : ICopilotSourceAdapter
+internal sealed class CopilotHarnessSourceAdapter : ICopilotSourceAdapter
 {
     private readonly ICopilotHarnessObservationSource _source;
     private readonly ICopilotClock _clock;
     private readonly CopilotStatusNotifierLog _log;
     private readonly Action<Action> _dispatch;
+    private readonly string _diagnosticPrefix;
     private readonly CopilotHarnessEventMapper _mapper = new();
     private readonly CopilotSourceHealthTracker _sourceHealth = new();
     private long _generation;
     private bool _isRunning;
     private bool _disposed;
 
-    public CopilotHarnessShadowAdapter(
+    public CopilotHarnessSourceAdapter(
         ICopilotHarnessObservationSource source,
         ICopilotClock clock = null,
         CopilotStatusNotifierLog log = null,
-        Action<Action> dispatch = null)
+        Action<Action> dispatch = null,
+        string diagnosticPrefix = "Harness source")
     {
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _clock = clock ?? SystemCopilotClock.Instance;
         _log = log;
         _dispatch = dispatch ?? (action => action());
+        _diagnosticPrefix = string.IsNullOrWhiteSpace(diagnosticPrefix)
+            ? "Harness source"
+            : diagnosticPrefix.Trim();
         _source.ObservationReceived += OnObservationReceived;
         _source.StatusChanged += OnSourceStatusChanged;
     }
@@ -133,7 +138,7 @@ internal sealed class CopilotHarnessShadowAdapter : ICopilotSourceAdapter
             }
             catch (Exception ex)
             {
-                _log?.Error("Harness shadow observation mapping", ex);
+                _log?.Error($"{_diagnosticPrefix} observation mapping", ex);
                 return;
             }
 
@@ -162,7 +167,7 @@ internal sealed class CopilotHarnessShadowAdapter : ICopilotSourceAdapter
                 }
                 catch (Exception ex)
                 {
-                    _log?.Error("Harness shadow event dispatch", ex);
+                    _log?.Error($"{_diagnosticPrefix} event dispatch", ex);
                 }
             }
         });
@@ -200,7 +205,7 @@ internal sealed class CopilotHarnessShadowAdapter : ICopilotSourceAdapter
                 }
                 catch (Exception ex)
                 {
-                    _log?.Error("Harness shadow status dispatch", ex);
+                    _log?.Error($"{_diagnosticPrefix} status dispatch", ex);
                 }
             }
         });
@@ -213,7 +218,7 @@ internal sealed class CopilotHarnessShadowAdapter : ICopilotSourceAdapter
     {
         if (_disposed)
         {
-            throw new ObjectDisposedException(nameof(CopilotHarnessShadowAdapter));
+            throw new ObjectDisposedException(nameof(CopilotHarnessSourceAdapter));
         }
     }
 }

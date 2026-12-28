@@ -59,7 +59,7 @@ flowchart LR
 		Monitor["CopilotOutputMonitor"]
 		Parser["CopilotEventParser"]
 		OutputAdapter["CopilotOutputSourceAdapter"]
-		HarnessAdapter["CopilotHarnessShadowAdapter"]
+		HarnessAdapter["CopilotHarnessSourceAdapter"]
 		MefSource["CopilotHarnessMefObservationSource"]
 		ShadowDiagnostics["CopilotShadowDiagnostics"]
 	end
@@ -282,7 +282,7 @@ Monitoring 將不穩定的來源格式隔離在來源邊界內，對外提供標
 | [Monitoring/CopilotHistoryImporter.cs](../CopilotStatusNotifier/Monitoring/CopilotHistoryImporter.cs) | 統計 replay 匯入總數與各 session 匯入數量，不保存原始對話或 Output 內容。 |
 | [Monitoring/Harness/CopilotHarnessObservation.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessObservation.cs) | 定義去識別 Harness 觀察契約與來源抽象；不包含 prompt、回答、工具參數或 inline answer。 |
 | [Monitoring/Harness/CopilotHarnessEventMapper.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessEventMapper.cs) | 將回應、工具、權限、inline request 與 session 生命週期映射為標準事件，處理 `ask_question` 關聯、synthetic input wait、session 替換與終態清理。 |
-| [Monitoring/Harness/CopilotHarnessShadowAdapter.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessShadowAdapter.cs) | 將觀察來源包成 Shadow adapter，提供 generation 隔離、健康狀態、逐訂閱者例外隔離與成對資源釋放。 |
+| [Monitoring/Harness/CopilotHarnessSourceAdapter.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessSourceAdapter.cs) | 將觀察來源包成 Shadow adapter，提供 generation 隔離、健康狀態、逐訂閱者例外隔離與成對資源釋放。 |
 | [Monitoring/Harness/CopilotHarnessShadowFeature.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessShadowFeature.cs) | 讀取 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW`；僅 `1`、`true`、`yes`、`on`（不分大小寫）啟用，預設關閉。此旗標只控制 Shadow，不控制 Primary。 |
 | [Monitoring/Harness/CopilotHarnessMefObservationSource.cs](../CopilotStatusNotifier/Monitoring/Harness/CopilotHarnessMefObservationSource.cs) | 唯讀探索 `ICopilotBackend`／`ISessionSource`，處理同 key session 替換、歷史 replay、null progress、inline request `State` 與逐來源 `SessionsReady` 聚合／恢復；非 transcript session 等待歷史就緒後才訂閱，並過濾 replayed tool 與非 `Pending` 初始 confirmation／user-input。 |
 | [Monitoring/Harness/HarnessHistoryReadinessGate.cs](../CopilotStatusNotifier/Monitoring/Harness/HarnessHistoryReadinessGate.cs) | 以 `IBackendSessionHistoryReadiness.EnsureHistoryReadyAsync` 建立 replay／live 邊界；僅重試可恢復的 `InvalidOperationException`，就緒 callback 例外不重試，Dispose 時取消等待。 |
@@ -611,7 +611,7 @@ Hosting 是 Visual Studio 與核心邏輯之間的組裝層。
 | --- | --- |
 | [Hosting/CopilotStatusNotifierPackage.cs](../CopilotStatusNotifier/Hosting/CopilotStatusNotifierPackage.cs) | `AsyncPackage` 進入點。背景自動載入、取得 `DTE2`、建立並啟動 Controller；套件卸載時釋放 Controller。 |
 | [Hosting/CopilotStatusNotifierController.cs](../CopilotStatusNotifier/Hosting/CopilotStatusNotifierController.cs) | 組裝 State Core、Output／Harness coordinator、Primary Host、通知元件與 Timer。負責設定訂閱、Primary 切換、lazy Harness 建立、前景判斷、來源事件接收、終態處理、通知分派與卸載。 |
-| [Hosting/CopilotObjectArraySettingsPrototype.cs](../CopilotStatusNotifier/Hosting/CopilotObjectArraySettingsPrototype.cs) | 定義 Visual Studio Extensibility 設定 contribution、前景／背景通知 ObjectArray、Debug Information、`primarySource` enum，以及通知／Primary／Debug 設定 store。 |
+| [Hosting/CopilotUnifiedSettings.cs](../CopilotStatusNotifier/Hosting/CopilotUnifiedSettings.cs) | 定義 Visual Studio Extensibility 設定 contribution、前景／背景通知 ObjectArray、Debug Information、`primarySource` enum，以及通知／Primary／Debug 設定 store。 |
 | [Hosting/CopilotStatusNotifierLog.cs](../CopilotStatusNotifier/Hosting/CopilotStatusNotifierLog.cs) | 將來源、事件、狀態、通知決策、設定與平台錯誤寫入 `Copilot Status Notifier` Output pane 與 ActivityLog；Debug Information 控制詳細診斷。 |
 
 Hosting 不負責 Output 行的具體解析規則、session 狀態轉移，或 Overlay、Flash、Toast 的個別平台 API 細節。
@@ -699,7 +699,7 @@ State Core 與 reducer 本身不依賴 DTE 或 Windows API，但目前由 Hostin
 | [tests/CopilotStatusNotifier.Tests/CopilotSourceCoordinatorTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotSourceCoordinatorTests.cs) | 來源生命週期、generation、Primary／Shadow、狀態 reset、重入行為與資源釋放。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotPrimarySourceHostTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotPrimarySourceHostTests.cs) | Primary 切換、lazy Harness、fallback、generation 隔離、rebuild 與通知抑制邊界。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotHarnessEventMapperTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotHarnessEventMapperTests.cs) | Harness 觀察映射、session 替換、工具／權限／inline 關聯、取消與終態清理。 |
-| [tests/CopilotStatusNotifier.Tests/CopilotHarnessShadowAdapterTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotHarnessShadowAdapterTests.cs) | Shadow adapter generation、健康狀態、dispatch 與資源釋放。 |
+| [tests/CopilotStatusNotifier.Tests/CopilotHarnessSourceAdapterTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotHarnessSourceAdapterTests.cs) | Shadow adapter generation、健康狀態、dispatch 與資源釋放。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotHarnessShadowFeatureTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotHarnessShadowFeatureTests.cs) | Shadow feature flag 預設值與 accepted values。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotShadowDiagnosticsTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotShadowDiagnosticsTests.cs) | Shadow 診斷隱私、reducer 行為、差異偵測、終態計數與例外隔離。 |
 | [tests/CopilotStatusNotifier.Tests/CopilotOutputMonitorIntegrationTests.cs](../tests/CopilotStatusNotifier.Tests/CopilotOutputMonitorIntegrationTests.cs) | fake DTE、增量讀取、1-based offset、CRLF、截斷、快速清空／寫回與重連。 |
@@ -861,7 +861,7 @@ Release VSIX 重建：
 
 - `CopilotHarnessObservation` 定義去識別觀察契約；`CopilotHarnessEventMapper` 將回應、工具、權限、inline request 與 session 生命週期轉成標準事件，並處理 `ask_question` 的 tool／inline 關聯、synthetic input wait、session 替換與終態清理。
 - `CopilotHarnessMefObservationSource` 以唯讀方式探索 `ICopilotBackend`／`ISessionSource`，處理同 key session 替換、歷史 replay、null progress、inline request `State` 與逐來源 `SessionsReady` 聚合／恢復；非 transcript session 經 `HarnessHistoryReadinessGate` 等待歷史就緒後才訂閱，並以 `HarnessObservationPolicy` 過濾 replayed tool 與非 `Pending` 初始 confirmation／user-input；不訂閱會改變 Copilot 行為的 API。
-- `CopilotHarnessShadowAdapter` 提供 generation 隔離、健康狀態與資源釋放；`CopilotHarnessShadowFeature` 以 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` 控制，僅接受 `1`、`true`、`yes`、`on`（不分大小寫），預設關閉。
+- `CopilotHarnessSourceAdapter` 提供 generation 隔離、健康狀態與資源釋放；`CopilotHarnessShadowFeature` 以 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` 控制，僅接受 `1`、`true`、`yes`、`on`（不分大小寫），預設關閉。
 - `CopilotShadowDiagnostics` 使用獨立 Shadow State Core 產生去識別差異診斷；session ID 僅保留截斷雜湊，不保存 prompt、回答、工具名稱／參數、request ID、inline answer 或原始 Output。Shadow 事件只經 `ShadowEventsReceived` 暴露，不進入正式 State Core，也不觸發 Overlay、Flash 或 Toast。
 - Controller 將 Shadow 工作排入 UI thread，並隔離 dispatch、診斷、比較與終態確認例外，避免 Shadow 失敗形成未觀察工作或影響 Primary timer／pipeline。
 - 自動測試涵蓋 mapper 生命週期與關聯、adapter generation／健康／dispose、feature flag、診斷隱私與 reducer 行為、Coordinator Shadow 隔離，以及 history gate 重試／取消／永久失敗、replayed tool 過濾與初始 `Pending` 政策；MEF source 因相依 Copilot／Harness 組件，仍須以 Exp 實機補足驗證。
@@ -966,7 +966,7 @@ classDiagram
 		<<interface>>
 	}
 	class CopilotOutputSourceAdapter
-	class CopilotHarnessShadowAdapter
+	class CopilotHarnessSourceAdapter
 	class CopilotOutputMonitor
 	class CopilotEventParser
 	class CopilotHarnessMefObservationSource
@@ -995,10 +995,10 @@ classDiagram
 	CopilotSourceCoordinator --> ICopilotSourceAdapter : 控制生命週期
 	CopilotSourceCoordinator --> ICopilotStateCore : 持有與操作
 	CopilotOutputSourceAdapter ..|> ICopilotSourceAdapter
-	CopilotHarnessShadowAdapter ..|> ICopilotSourceAdapter
+	CopilotHarnessSourceAdapter ..|> ICopilotSourceAdapter
 	CopilotOutputSourceAdapter --> CopilotOutputMonitor : 封裝
 	CopilotOutputMonitor --> CopilotEventParser : 解析每一行
-	CopilotHarnessShadowAdapter --> CopilotHarnessMefObservationSource : 唯讀觀察
+	CopilotHarnessSourceAdapter --> CopilotHarnessMefObservationSource : 唯讀觀察
 	CopilotStateCoreAdapter ..|> ICopilotStateCore
 	CopilotStateCoreAdapter --> CopilotStateMachine : 包裝既有 reducer
 	CopilotNotificationCoordinator --> CopilotNotificationPolicy : 建立通知計畫
@@ -1109,7 +1109,7 @@ classDiagram
 		+Stop()
 		+Dispose()
 	}
-	class CopilotHarnessShadowAdapter {
+	class CopilotHarnessSourceAdapter {
 		+EventsReceived
 		+StatusChanged
 		+Health
@@ -1309,12 +1309,12 @@ classDiagram
 	CopilotSourceCoordinator --> ICopilotSourceAdapter : 控制生命週期
 	CopilotSourceCoordinator --> ICopilotStateCore : 持有與操作
 	CopilotOutputSourceAdapter ..|> ICopilotSourceAdapter
-	CopilotHarnessShadowAdapter ..|> ICopilotSourceAdapter
+	CopilotHarnessSourceAdapter ..|> ICopilotSourceAdapter
 	CopilotOutputSourceAdapter --> CopilotOutputMonitor : 封裝
 	CopilotOutputSourceAdapter --> CopilotSourceHealthTracker : 追蹤健康
-	CopilotHarnessShadowAdapter --> CopilotHarnessMefObservationSource : 唯讀觀察
-	CopilotHarnessShadowAdapter --> CopilotHarnessEventMapper : 映射標準事件
-	CopilotHarnessShadowAdapter --> CopilotSourceHealthTracker : 追蹤健康
+	CopilotHarnessSourceAdapter --> CopilotHarnessMefObservationSource : 唯讀觀察
+	CopilotHarnessSourceAdapter --> CopilotHarnessEventMapper : 映射標準事件
+	CopilotHarnessSourceAdapter --> CopilotSourceHealthTracker : 追蹤健康
 	CopilotOutputMonitor --> CopilotEventParser : 解析每一行
 	CopilotOutputMonitor --> DTE2 : 讀取 Output pane
 

@@ -32,7 +32,7 @@
     <Compile Include="Notifications\CopilotNotificationDispatcher.cs" />
     <Compile Include="Notifications\CopilotNotificationPolicy.cs" />
     <Compile Include="Notifications\CopilotNotificationStateDefinitions.cs" />
-    <Compile Include="Hosting\CopilotObjectArraySettingsPrototype.cs" />
+    <Compile Include="Hosting\CopilotUnifiedSettings.cs" />
     <Compile Include="Monitoring\CopilotOutputMonitor.cs" />
     <Compile Include="Monitoring\CopilotOutputSourceAdapter.cs" />
     <Compile Include="Monitoring\Harness\CopilotHarnessEventMapper.cs" />
@@ -40,7 +40,7 @@
     <Compile Include="Monitoring\Harness\HarnessHistoryReadinessGate.cs" />
     <Compile Include="Monitoring\Harness\HarnessObservationPolicy.cs" />
     <Compile Include="Monitoring\Harness\CopilotHarnessObservation.cs" />
-    <Compile Include="Monitoring\Harness\CopilotHarnessShadowAdapter.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessSourceAdapter.cs" />
     <Compile Include="Monitoring\Harness\CopilotHarnessShadowFeature.cs" />
     <Compile Include="Monitoring\Harness\CopilotShadowDiagnostics.cs" />
     <Compile Include="Monitoring\CopilotPrimarySourceFeature.cs" />
