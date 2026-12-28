@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.VisualStudio.Sdk.Build">
+  <PropertyGroup>
+	<TargetFramework>vs18_12</TargetFramework>
+	<ExtensionType>VSSDK</ExtensionType>
+	<CreateVsixContainer>true</CreateVsixContainer>
+	<LangVersion>latest</LangVersion>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<Nullable>enable</Nullable>
+	<RootNamespace>CopilotApiProbe</RootNamespace>
+	<AssemblyName>CopilotApiProbe</AssemblyName>
+	<GeneratePkgDefFile>true</GeneratePkgDefFile>
+	<UseCodebase>true</UseCodebase>
+	<IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
+	<IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+	<IncludeDebugSymbolsInLocalVSIXDeployment>false</IncludeDebugSymbolsInLocalVSIXDeployment>
+	<CopyBuildOutputToOutputDirectory>true</CopyBuildOutputToOutputDirectory>
+	<VsixDeployOnDebug>false</VsixDeployOnDebug>
+	<DeployExtension>false</DeployExtension>
+	<NoWarn>$(NoWarn);VSCOPILOT_API;VSCOPILOT_BACKEND;ISB001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<Reference Include="Microsoft.VisualBasic" />
+	<PackageReference Include="System.Text.Json" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<VSCTCompile Update="CopilotApiProbe.vsct">
+	  <ResourceName>Menus.ctmenu</ResourceName>
+	</VSCTCompile>
+  </ItemGroup>
+
+  <ItemGroup>
+	<Content Include="HookProbe.pkgdef">
+	  <IncludeInVSIX>true</IncludeInVSIX>
+	</Content>
+  </ItemGroup>
+
+  <ItemGroup>
+	<Reference Include="Microsoft.VisualStudio.Copilot">
+	  <HintPath>C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\Microsoft.VisualStudio.Copilot.Contracts\Microsoft.VisualStudio.Copilot.dll</HintPath>
+	  <Private>false</Private>
+	</Reference>
+	<Reference Include="Microsoft.ServiceHub.Framework">
+	  <HintPath>C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\PrivateAssemblies\Microsoft.ServiceHub.Framework.dll</HintPath>
+	  <Private>false</Private>
+	</Reference>
+	<Reference Include="Microsoft.VisualStudio.RpcContracts">
+	  <HintPath>C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\PublicAssemblies\Microsoft.VisualStudio.RpcContracts.dll</HintPath>
+	  <Private>false</Private>
+	</Reference>
+	<Reference Include="Microsoft.VisualStudio.Copilot.Core">
+	  <HintPath>C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\Extensions\Microsoft\Copilot\Conversations.Service\Microsoft.VisualStudio.Copilot.Core.dll</HintPath>
+	  <Private>false</Private>
+	</Reference>
+	<Reference Include="Microsoft.VisualStudio.Shell.Framework">
+	  <HintPath>C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\PublicAssemblies\Microsoft.VisualStudio.Shell.Framework.dll</HintPath>
+	  <Private>false</Private>
+	</Reference>
+  </ItemGroup>
+</Project>

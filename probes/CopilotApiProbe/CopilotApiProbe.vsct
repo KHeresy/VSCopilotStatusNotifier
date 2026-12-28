@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+  <Commands package="guidCopilotApiProbePackage">
+	<Menus>
+	  <Menu guid="guidCopilotApiProbeCmdSet" id="ProbeMenu" priority="0x0100" type="Menu">
+		<Parent guid="guidCopilotApiProbeCmdSet" id="ProbeMenuGroup" />
+		<Strings>
+		  <ButtonText>Copilot API Probe</ButtonText>
+		</Strings>
+	  </Menu>
+	</Menus>
+	<Groups>
+	  <Group guid="guidCopilotApiProbeCmdSet" id="ProbeMenuGroup" priority="0x0600">
+		<Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_TOOLS" />
+	  </Group>
+	  <Group guid="guidCopilotApiProbeCmdSet" id="ProbeMenuCmdGroup" priority="0x0600">
+		<Parent guid="guidCopilotApiProbeCmdSet" id="ProbeMenu" />
+	  </Group>
+	</Groups>
+	<Buttons>
+	  <Button guid="guidCopilotApiProbeCmdSet" id="cmdidSetScenario" priority="0x0100" type="Button">
+		<Parent guid="guidCopilotApiProbeCmdSet" id="ProbeMenuCmdGroup" />
+		<Strings>
+		  <ButtonText>Set Scenario...</ButtonText>
+		</Strings>
+	  </Button>
+	  <Button guid="guidCopilotApiProbeCmdSet" id="cmdidSnapshot" priority="0x0200" type="Button">
+		<Parent guid="guidCopilotApiProbeCmdSet" id="ProbeMenuCmdGroup" />
+		<Strings>
+		  <ButtonText>Write Snapshot</ButtonText>
+		</Strings>
+	  </Button>
+	  <Button guid="guidCopilotApiProbeCmdSet" id="cmdidToggleHooks" priority="0x0300" type="Button">
+		<Parent guid="guidCopilotApiProbeCmdSet" id="ProbeMenuCmdGroup" />
+		<Strings>
+		  <ButtonText>Toggle Hook Probe</ButtonText>
+		</Strings>
+	  </Button>
+	  <Button guid="guidCopilotApiProbeCmdSet" id="cmdidTogglePause" priority="0x0400" type="Button">
+		<Parent guid="guidCopilotApiProbeCmdSet" id="ProbeMenuCmdGroup" />
+		<Strings>
+		  <ButtonText>Pause/Resume Journal</ButtonText>
+		</Strings>
+	  </Button>
+	  <Button guid="guidCopilotApiProbeCmdSet" id="cmdidOpenJournalFolder" priority="0x0500" type="Button">
+		<Parent guid="guidCopilotApiProbeCmdSet" id="ProbeMenuCmdGroup" />
+		<Strings>
+		  <ButtonText>Open Journal Folder</ButtonText>
+		</Strings>
+	  </Button>
+	</Buttons>
+  </Commands>
+  <Symbols>
+	<GuidSymbol name="guidCopilotApiProbePackage" value="{b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e}" />
+	<GuidSymbol name="guidCopilotApiProbeCmdSet" value="{8f3b2a10-1c4d-4e5f-9a6b-7c8d9e0f1a2b}">
+	  <IDSymbol name="ProbeMenuGroup" value="0x1020" />
+	  <IDSymbol name="ProbeMenu" value="0x1021" />
+	  <IDSymbol name="ProbeMenuCmdGroup" value="0x1022" />
+	  <IDSymbol name="cmdidSetScenario" value="0x0100" />
+	  <IDSymbol name="cmdidSnapshot" value="0x0101" />
+	  <IDSymbol name="cmdidToggleHooks" value="0x0102" />
+	  <IDSymbol name="cmdidTogglePause" value="0x0103" />
+	  <IDSymbol name="cmdidOpenJournalFolder" value="0x0104" />
+	</GuidSymbol>
+	<GuidSymbol name="guidSHLMainMenu" value="{D309F791-903F-11D0-9EFC-00A0C911004F}">
+	  <IDSymbol name="IDM_VS_MENU_TOOLS" value="0x0102" />
+	</GuidSymbol>
+  </Symbols>
+</CommandTable>
