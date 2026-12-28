@@ -1,6 +1,6 @@
 # Copilot 狀態架構重構計畫
 
-> **文件性質：規劃與漸進實作紀錄。** 目標架構仍在規劃中；P0 第一增量已完成通知決策、來源健康與觀察時鐘的邊界整理，P1 已完成純通知政策、協調器與可替換 dispatcher，P2 已完成 State Core 輸入／輸出邊界與舊／新入口 parity 測試，P3 已完成 Output Source adapter、Source Coordinator、generation 隔離與生命週期契約測試；P4 已完成預設關閉的 Harness／MEF Shadow adapter、去識別差異診斷與自動契約測試。**P4 規劃已依 2026-12-24 實測修正：內建 Copilot Chat 的替代來源以 Harness／MEF backend 為主，Brokered Service 與 Hook 不適用於內建 Chat UI。**Output 仍是唯一 Primary，Shadow 不寫入正式 Store、不觸發通知；P4 Exp 實機驗證與 P3 真實 DTE 驗收仍待完成。這些完成項不代表所有階段均已完成，也不改變現行狀態判定或使用者可見行為。
+> **文件性質：規劃與漸進實作紀錄。** 目標架構仍在規劃中；P0 第一增量已完成通知決策、來源健康與觀察時鐘的邊界整理，P1 已完成純通知政策、協調器與可替換 dispatcher，P2 已完成 State Core 輸入／輸出邊界與舊／新入口 parity 測試，P3 已完成 Output Source adapter、Source Coordinator、generation 隔離與生命週期契約測試；P4 已完成預設關閉的 Harness／MEF Shadow adapter、去識別差異診斷與自動契約測試。**P4 規劃已依 2026-12-24 實測修正：內建 Copilot Chat 的替代來源以 Harness／MEF backend 為主，Brokered Service 與 Hook 不適用於內建 Chat UI。**Output 仍是唯一 Primary，Shadow 不寫入正式 Store、不觸發通知。P4 核心 Exp 的 TC-21～TC-23 已通過；TC-24～TC-26 與 P3 真實 DTE／Exp 驗收已於 2026-12-28 明確暫緩，未驗證項目不得視為通過，P5 仍受 gate 限制。這些完成項不代表所有階段均已完成，也不改變現行狀態判定或使用者可見行為。
 >
 > 現行功能規格與狀態判定請參閱 [CopilotStatusNotifier.md](../CopilotStatusNotifier/CopilotStatusNotifier.md)；現行專案分層請參閱 [DEVELOPMENT_TW.md](DEVELOPMENT_TW.md)；替代監測 API 的調查及限制請參閱 [copilot-status-api.md](copilot-status-api.md)。
 
@@ -336,27 +336,34 @@ CopilotStatusNotifier/
 
 第三輪修正後完整 Release 測試為 **176 passed、0 failed、0 skipped**，主專案及 Release VSIX 重建成功且無 `VSTHRD010`。真實 DTE 與 Visual Studio Experimental Instance 驗收仍未完成。
 
+**2026-12-28 範圍決策：** P3 真實 DTE／Exp 驗收本階段跳過。Output 清空／截斷後第一批事件、CRLF、快速清空／寫回、重連及狀態回呼例外邊界仍只有 fake DTE／自動契約證據，未完成實機驗證；此項目繼續阻擋 P5。
+
 ### Phase 4：新增 Harness／MEF 替代來源的 Shadow 驗證
 
-**目前狀態：** 程式實作與自動測試已完成，正式 VSIX 已接入預設關閉的 Harness／MEF Shadow 管線；Output 仍是唯一 Primary。完整 CLI 測試為 **277 passed、0 failed、0 skipped**，主專案與 VSIX 建置成功，未出現 C# 或 `VSTHRD010` 警告。尚待 Experimental Instance 驗證正式 Shadow adapter、TC-19～TC-27 與 P3 真實 DTE 行為；P5 仍受 P4 與 P3 驗收 gate 限制。
+**目前狀態：** 程式實作與自動測試已完成，正式 VSIX 已接入預設關閉的 Harness／MEF Shadow 管線；Output 仍是唯一 Primary。完整 CLI 測試為 **284 passed、0 failed、0 skipped**，主專案與 VSIX 建置成功，未出現 C# 或 `VSTHRD010` 警告。TC-21 並行 sessions、TC-22 Chat 視窗 reopen／session 替換與 TC-23 冷啟動／歷史 hydration replay／真實送出已通過；TC-22 未觸發訂閱釋放／重建。TC-24～TC-26 與 P3 真實 DTE／Exp 驗收已於 2026-12-28 暫緩，TC-27 待 VS／Copilot 更新後回歸。TC-19 一般回應取消暫緩，TC-20 工具執行失敗因工具失敗不等同回合失敗而跳過，均不列入 P4 gate。P5 仍受完整 P4 與 P3 驗收 gate 限制。
 
 - 僅在已驗證的 Harness／MEF 契約與版本上，以預設關閉的 feature flag／內部設定接入 adapter；Brokered Service／Hook 不作為內建 Chat 的 P4 來源。
 - Adapter 必須唯讀，處理 backend／session source 探索、dehydrated session 同 key 替換、重新訂閱、null progress、取消／Dispose、健康狀態與 generation；不得呼叫 `Respond(...)` 等會改變 Copilot 行為的 API。
 - Shadow 狀態只產生去識別差異診斷；與 Primary 不一致時保留證據，不自動「投票」或覆寫正式狀態，不寫入正式 Store，也不觸發 Overlay、Flash 或 Toast。
+- **取消狀態已知限制（2026-12-24，暫緩）：** 一般 Stop／取消主要由使用者觸發，產品優先度較低。`c.log`／`cn.log` 顯示 CLI Backend 已有 `Send cancellation observed`／`AbortEvent`，Primary 正確進入 `Cancelled`；MEF Shadow 僅觀察到 responding start／activity／stop，沒有 abort observation，可能停留 Busy 後才收斂 Idle，且沒有 `ShadowTerminal`。P4 暫不要求 Shadow 重現 `Cancelled`，也不把 `RespondingStopped` 推測為取消；若未來確認 MEF 無穩定取消訊號，將評估自 Shadow 能力與差異比較移除此狀態。Primary 的 `Cancelled` 行為不變。
+- **工具失敗語意排除（2026-12-24，TC-20 跳過）：** Agent 的單一工具呼叫失敗通常是可恢復的局部事件，可能重試、改用其他工具或繼續回答，最後仍成功；因此不要求 Shadow 以工具失敗進入 `Failed`，也不新增使用者通知。觀察層仍保留工具完成／失敗事件以結束等待與診斷，但不得誤判為回合失敗；只有整個回應明確失敗時，才由 response-level 訊號判定 `Failed`。P4 不獨立實測此案例。
+- **歷史 hydration replay 邊界（2026-12-24 修正；2026-12-28 TC-23 複測通過）：** 開啟歷史 Chat 時，新的 `CopilotSdkSession` 會非同步重播 persisted events；原本只包住同步 `ChatEvents.Connect` snapshot 的 `_isInitialReplay` 無法涵蓋這段 replay，造成舊 responding／工具／權限被誤判為 live。非 transcript session 現先等待公開 `IBackendSessionHistoryReadiness.EnsureHistoryReadyAsync`，就緒後才建立 `IsResponding`、`LastActivity` 與 `ChatEvents` 訂閱；`IBackendChatToolCall.IsReplayed` 工具呼叫整段略過，confirmation／user-input 初始狀態只接受 `Pending`。`IsTranscript` 的 dehydrated legacy session 不等待啟用，避免永久輪詢。最新 `ms1.log`／`ms2.log` 顯示 history gate `waiting`／`ready` 後重播 76 個 persisted events，期間無 `ShadowDiff`；真實送出仍正常，最終回到 `Idle/0/False`。resume 時的 permission observation 未建立 active turn、未改變 Shadow 狀態，列為非 gating 註記。
+- **P3／P4 驗證範圍決策（2026-12-28）：** P3 真實 DTE／Exp 驗收、TC-24 登入／登出、TC-25 停用／卸載與 TC-26 soak 本階段跳過。TC-24 明確不驗證未登入狀態，logout→login round-trip 亦未執行；TC-25 不宣稱真實 VS 停用／卸載清理解；TC-26 不作長時間記憶體、控制代碼或訂閱累積結論。這些項目均未通過，P5 不得因此進入。
+- **Copilot 18.13 編譯參考邊界：** VSIX 專案參考 Copilot 擴充根目錄的 `Microsoft.VisualStudio.Copilot.Core.dll`（`net472`），不可參考 `Conversations.Service` 底下供 .NET 10 ServiceHub 使用的同名組件，否則 .NET Framework VSIX 會出現 CS1705。兩者 assembly identity 同為 `Microsoft.VisualStudio.Copilot.Core, Version=18.13.0.0.0`，根目錄組件包含所需公開 Harness 契約。
 - 正式診斷不得保存 prompt、回答、工具參數、inline answer content 或原始 Output；Probe journal 僅限 Exp 測試，不得直接搬入正式 adapter。
-- 以 fake Harness 契約測試覆蓋 session 替換、重複／亂序事件、null progress、generation 與資源釋放，再逐案例驗證多 session、等待狀態、取消、錯誤、歷史 snapshot、登出、VS 升級及 listener 生命週期。
+- 以 fake Harness 契約測試覆蓋 session 替換、重複／亂序事件、null progress、generation 與資源釋放，再逐案例驗證多 session、等待狀態、錯誤、歷史 snapshot、登出、VS 升級及 listener 生命週期；一般回應取消（TC-19）暫緩，工具失敗（TC-20）不列為獨立案例。
 - 保留 Output Primary 與 fallback；Harness／MEF 契約或訂閱失效時只降級 Shadow 健康狀態，不影響正式通知。
 
 **實作與自動驗證：**
 
 - `CopilotHarnessObservation` 定義去識別觀察契約；`CopilotHarnessEventMapper` 將回應、工具、權限、inline request 與 session 生命週期轉成標準事件，並處理 `ask_question` 的 tool／inline 關聯、synthetic input wait、session 替換與終態清理。
-- `CopilotHarnessMefObservationSource` 以唯讀方式探索 `ICopilotBackend`／`ISessionSource`，處理同 key session 替換、歷史 replay、null progress、inline request `State` 與逐來源 `SessionsReady` 聚合／恢復；不訂閱會改變 Copilot 行為的 API。
+- `CopilotHarnessMefObservationSource` 以唯讀方式探索 `ICopilotBackend`／`ISessionSource`，處理同 key session 替換、歷史 replay、null progress、inline request `State` 與逐來源 `SessionsReady` 聚合／恢復；非 transcript session 經 `HarnessHistoryReadinessGate` 等待歷史就緒後才訂閱，並以 `HarnessObservationPolicy` 過濾 replayed tool 與非 `Pending` 初始 confirmation／user-input；不訂閱會改變 Copilot 行為的 API。
 - `CopilotHarnessShadowAdapter` 提供 generation 隔離、健康狀態與資源釋放；`CopilotHarnessShadowFeature` 以 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW` 控制，僅接受 `1`、`true`、`yes`、`on`（不分大小寫），預設關閉。
 - `CopilotShadowDiagnostics` 使用獨立 Shadow State Core 產生去識別差異診斷；session ID 僅保留截斷雜湊，不保存 prompt、回答、工具名稱／參數、request ID、inline answer 或原始 Output。Shadow 事件只經 `ShadowEventsReceived` 暴露，不進入正式 State Core，也不觸發 Overlay、Flash 或 Toast。
 - Controller 將 Shadow 工作排入 UI thread，並隔離 dispatch、診斷、比較與終態確認例外，避免 Shadow 失敗形成未觀察工作或影響 Primary timer／pipeline。
-- 自動測試涵蓋 mapper 生命週期與關聯、adapter generation／健康／dispose、feature flag、診斷隱私與 reducer 行為、Coordinator Shadow 隔離；MEF source 因相依 Copilot／Harness 組件，仍須以 Exp 實機補足驗證。
+- 自動測試涵蓋 mapper 生命週期與關聯、adapter generation／健康／dispose、feature flag、診斷隱私與 reducer 行為、Coordinator Shadow 隔離，以及 history gate 重試／取消／永久失敗、replayed tool 過濾與初始 `Pending` 政策；MEF source 因相依 Copilot／Harness 組件，仍須以 Exp 實機補足驗證。
 
-**完成條件：** 能力覆蓋、漏失／誤報、失效恢復及效能風險達到專案明確設定門檻，且監測不改變 Copilot 行為。若無法達成，維持 Shadow 或不採用；P4 通過前不得進入 P5。
+**完成條件：** 能力覆蓋、漏失／誤報、失效恢復及效能風險達到專案明確設定門檻，且監測不改變 Copilot 行為。核心 Exp 範圍以 TC-21～TC-23 收斂；TC-19、TC-20 依上述決策暫緩／跳過，TC-24～TC-26 於 2026-12-28 暫緩，均不阻塞本階段核心 P4 收尾，但也不得視為通過。TC-27 仍待更新後補測；P3 真實 DTE／Exp 驗收同樣暫緩。若未來恢復完整 gate，須補齊上述項目；P5 目前仍不得進入。
 
 ### Phase 5：受控 Primary 切換（選擇性）
 

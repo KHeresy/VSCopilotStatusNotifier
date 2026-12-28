@@ -5,6 +5,29 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [0.4.0] - 2026-12-24
+
+### 新增
+
+- 新增預設關閉、唯讀的內建 Copilot Chat Harness／MEF Shadow 監控，透過 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW=1`（亦接受 `true`、`yes`、`on`）啟用；僅記錄去識別生命週期診斷，不影響 Output Primary、Store、Overlay、Flash 或 Toast。
+- 新增來源就緒／恢復、session 替換、回應／工具／權限／使用者輸入生命週期與 Primary／Shadow 差異診斷；session ID 僅保留雜湊，不保存 prompt、回答、工具參數或 inline answer 內容。
+
+### 變更
+
+- 強化 Shadow dispatch 與診斷例外隔離，Harness／MEF callback、映射、比較或終態確認失敗均不影響 Primary 監控管線。
+- 自動測試擴充至 284 項，涵蓋 mapper 關聯、adapter generation／健康／dispose、feature flag、診斷隱私、Coordinator Shadow 隔離與歷史 replay gate／過濾。
+- 釐清 agent 單一工具失敗不等同回合失敗；TC-20 不列為 P4 獨立驗收案例，工具生命週期仍僅供觀察診斷，且不得誤判為回合 `Failed`。
+- 回填核心 Experimental Instance 驗證：TC-21 並行 sessions、TC-22 Chat reopen／session 替換、TC-23 冷啟動／歷史 replay／真實送出已通過；TC-24～TC-26 與 P3 真實 DTE 驗收明確暫緩，不視為通過。
+
+### 修正
+
+- 修正歷史 Chat hydration／replay 被誤判為 live Shadow 活動：非 transcript session 先等待公開 history-readiness 邊界再訂閱、整段略過 replayed tool call，confirmation／user-input 初始狀態僅接受 `Pending`。
+- 修正 Copilot 18.13 VSIX 建置：改參考擴充根目錄的 .NET Framework Harness 契約，不再參考 .NET 10 ServiceHub 同名組件。
+
+### 已知限制
+
+- Shadow 暫不支援一般回應取消（TC-19）：MEF 觀察來源未提供可用的 abort 訊號，因此 Shadow 可能無法產生 `Cancelled` 終態。此限制不影響 Output Primary 的取消狀態與通知；P4 暫緩處理，未來可評估自 Shadow 移除此狀態。
+
 ## [0.3.1] - 2026-12-24
 
 ### 變更

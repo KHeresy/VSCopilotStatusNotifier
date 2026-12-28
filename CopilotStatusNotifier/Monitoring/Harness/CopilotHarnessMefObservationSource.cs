@@ -2,6 +2,7 @@ using DynamicData;
 using Microsoft.VisualStudio.ComponentModelHost;
 using Microsoft.VisualStudio.Copilot;
 using Microsoft.VisualStudio.Copilot.Harness;
+using Microsoft.VisualStudio.Threading;
 
 namespace CopilotStatusNotifier;
 
@@ -11,6 +12,7 @@ namespace CopilotStatusNotifier;
 internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObservationSource
 {
     private readonly IComponentModel _componentModel;
+    private readonly JoinableTaskFactory _joinableTaskFactory;
     private readonly ICopilotClock _clock;
     private readonly Action<string, string> _diagnostic;
     private readonly object _gate = new();
@@ -26,10 +28,12 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
 
     public CopilotHarnessMefObservationSource(
         IComponentModel componentModel,
+        JoinableTaskFactory joinableTaskFactory,
         ICopilotClock clock = null,
         Action<string, string> diagnostic = null)
     {
         _componentModel = componentModel ?? throw new ArgumentNullException(nameof(componentModel));
+        _joinableTaskFactory = joinableTaskFactory ?? throw new ArgumentNullException(nameof(joinableTaskFactory));
         _clock = clock ?? SystemCopilotClock.Instance;
         _diagnostic = diagnostic;
     }
@@ -399,6 +403,33 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
         }
     }
 
+    private void RunOnUi(Action action)
+    {
+        if (_joinableTaskFactory.Context.IsOnMainThread)
+        {
+            TryRunOnUi(action);
+            return;
+        }
+
+        _joinableTaskFactory.RunAsync(async () =>
+        {
+            await _joinableTaskFactory.SwitchToMainThreadAsync();
+            TryRunOnUi(action);
+        }).Task.Forget();
+    }
+
+    private void TryRunOnUi(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            Diagnose("HarnessUiDispatch", ex.GetType().Name);
+        }
+    }
+
     private void Diagnose(string area, string message)
     {
         try
@@ -442,6 +473,8 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
         private readonly List<EntryTap> _entryTaps = new();
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IBackendChatEntry, EntryTap> _tappedEntries = new();
         private readonly object _gate = new();
+        private HarnessHistoryReadinessGate _historyGate;
+        private bool _startCoreStarted;
         private bool _isInitialReplay;
         private bool _lastResponding;
         private bool _hasResponding;
@@ -462,6 +495,57 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
 
         public void Start()
         {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+            }
+
+            if (!Session.IsTranscript && Session is IBackendSessionHistoryReadiness readiness)
+            {
+                var historyGate = new HarnessHistoryReadinessGate(
+                    ct => readiness.EnsureHistoryReadyAsync(ct),
+                    () => Owner.RunOnUi(StartCore),
+                    ex => Owner.RunOnUi(() =>
+                    {
+                        Owner.Diagnose("HarnessHistory", $"{Key} {ex.GetType().Name}");
+                        StartCore();
+                    }),
+                    message => Owner.Diagnose("HarnessHistory", $"{Key} {message}"),
+                    shouldRetry: ex => ex is InvalidOperationException && ex.InnerException is null);
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        historyGate.Dispose();
+                        return;
+                    }
+
+                    _historyGate = historyGate;
+                }
+
+                Owner.RunOnUi(historyGate.Start);
+                return;
+            }
+
+            Owner.Diagnose("HarnessHistory", $"{Key} skipped transcript={Session.IsTranscript}");
+            Owner.RunOnUi(StartCore);
+        }
+
+        private void StartCore()
+        {
+            lock (_gate)
+            {
+                if (_disposed || _startCoreStarted)
+                {
+                    return;
+                }
+
+                _startCoreStarted = true;
+            }
+
             Subscribe(Session.IsResponding, OnResponding);
             Subscribe(Session.LastActivity, OnLastActivity);
 
@@ -480,6 +564,7 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
         {
             List<IDisposable> subscriptions;
             List<EntryTap> entryTaps;
+            HarnessHistoryReadinessGate historyGate;
             lock (_gate)
             {
                 if (_disposed)
@@ -488,12 +573,15 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
                 }
 
                 _disposed = true;
+                historyGate = _historyGate;
+                _historyGate = null;
                 subscriptions = _subscriptions.ToList();
                 _subscriptions.Clear();
                 entryTaps = _entryTaps.ToList();
                 _entryTaps.Clear();
             }
 
+            historyGate?.Dispose();
             foreach (var entryTap in entryTaps)
             {
                 entryTap.Dispose();
@@ -728,7 +816,8 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
 
         private void StartToolCall(IBackendChatToolCall toolCall)
         {
-            if (string.IsNullOrEmpty(toolCall.ToolCallId))
+            if (string.IsNullOrEmpty(toolCall.ToolCallId) ||
+                !HarnessObservationPolicy.ShouldObserveTool(toolCall.IsReplayed))
             {
                 return;
             }
@@ -818,7 +907,7 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
                 _lastState = stateName;
                 if (!_started)
                 {
-                    if (_isInitialReplay && stateName != "Pending")
+                    if (!HarnessObservationPolicy.ShouldSurfaceInitialState(stateName))
                     {
                         return;
                     }
@@ -876,7 +965,7 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
             _lastState = state;
             if (!_started)
             {
-                if (_isInitialReplay && state != "Pending")
+                if (!HarnessObservationPolicy.ShouldSurfaceInitialState(state))
                 {
                     return;
                 }

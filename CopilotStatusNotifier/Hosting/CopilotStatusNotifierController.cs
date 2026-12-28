@@ -153,6 +153,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
 
             var source = new CopilotHarnessMefObservationSource(
                 componentModel,
+                _jtf,
                 _clock,
                 (area, message) => DispatchShadow(() => _log.ShadowDiagnostic(area, message)));
             var adapter = new CopilotHarnessShadowAdapter(

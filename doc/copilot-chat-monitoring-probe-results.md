@@ -2,7 +2,7 @@
 
 記錄 2026-12-24 以獨立 Probe VSIX 驗證「Visual Studio 內建 Copilot Chat 狀態監控」的結果，包含可行／不可行方案、已執行測試案例、事件語意與後續待測項目。
 
-> 後續 P4 已依本報告完成正式 VSIX 的預設關閉 Harness／MEF Shadow adapter 與自動測試；本報告仍是 Probe 實測紀錄，正式 Shadow 的 Exp 驗證與 P3 真實 DTE 驗收尚未完成。目前定義與完成條件請見[架構計畫](copilot-status-architecture-plan.md)。
+> 後續 P4 已依本報告完成正式 VSIX 的預設關閉 Harness／MEF Shadow adapter 與自動測試；本報告仍是 Probe 實測紀錄。正式 Shadow 核心 Exp 的 TC-21～TC-23 已通過；TC-24～TC-26 與 P3 真實 DTE／Exp 驗收已於 2026-12-28 暫緩，未驗證項目不得視為通過。目前定義與完成條件請見[架構計畫](copilot-status-architecture-plan.md)。
 
 ## 測試環境
 
@@ -104,8 +104,8 @@ Probe 透過 MEF 匯入：
 | Waiting for an answer | `IHarnessInlineRequest.State=Pending` | `ask_question` 不是 `IBackendChatUserInput`，而是 tool call＋`SdkInlineRequestEntry` |
 | Answered | inline `State=Answered`、resolution `Accepted`、有 `content` | 答案在 `CopilotInlineRequestResult.Content`，值目前為 JSON 編碼字串 |
 | Dismissed | inline `State=Dismissed`、resolution `Rejected`、無 content | 工具 outcome 可能仍是 `Succeeded`，不可視為已回答 |
-| Cancelled | inline `State=Cancelled`；工具可能 `Abandoned` | 仍可能有 `ResponseSummaryEntry`，不可單獨以 summary 判定成功 |
-| Tool succeeded／failed | `ToolCallEntry.Outcome` | 關閉問題卡時 `Succeeded` 語意不等於使用者完成回答 |
+| Cancelled | inline `State=Cancelled`；工具可能 `Abandoned` | 仍可能有 `ResponseSummaryEntry`，不可單獨以 summary 判定成功；一般 Stop 在正式 MEF Shadow 尚無可用 abort 訊號，`IsResponding=false` 不可單獨視為取消 |
+| Tool succeeded／failed | `ToolCallEntry.Outcome` | 關閉問題卡時 `Succeeded` 語意不等於使用者完成回答；工具 `Failed` 也不等同回合 `Failed`，agent 可能恢復或最終成功 |
 | Response completed | `IsResponding=false`＋response summary＋無 pending confirmation／inline request | 需搭配其他訊號排除取消與等待狀態 |
 
 ## 已知問題與風險
@@ -118,6 +118,8 @@ Probe 透過 MEF 匯入：
 6. **UI 對應尚未完成**：目前能監控 backend session，但尚未建立「哪個 Chat 視窗／分頁正在顯示」的完整對應。
 7. **Tools 選單缺失**：Probe 的 `Tools → Copilot API Probe` 選單仍未出現，原因未明；不影響 journal 與 Harness 監控，列為低優先度問題。
 8. **Journal 敏感性**：journal 含 prompt／工具參數／結果預覽，僅供本機診斷，不應直接外傳。
+9. **一般回應取消缺少 Shadow 訊號（暫緩）**：`c.log`／`cn.log` 交叉驗證顯示 CLI Backend 已有 `Send cancellation observed`／`AbortEvent`，Primary 正確進入 `Cancelled`；正式 MEF Shadow 僅收到 responding start／activity／stop，沒有 abort observation，可能停留 Busy 後才收斂 Idle，且沒有 `ShadowTerminal`。P4 暫不修正、不驗收此狀態；未來若確認 MEF 無穩定取消訊號，評估自 Shadow 能力與差異比較移除 `Cancelled`。
+10. **歷史 Chat hydration replay 誤報（已修正，TC-23 複測通過）**：TC-23 開啟舊 Chat 時，Copilot 先建立新的 `CopilotSdkSession`，再非同步重播 54 個 persisted events；原 `_isInitialReplay` 只涵蓋同步 `ChatEvents.Connect` snapshot，導致舊回應、工具與權限被當成 live，短暫產生 `Busy/1`。正式 source 現以 `IBackendSessionHistoryReadiness.EnsureHistoryReadyAsync` 作為 replay／live 邊界，就緒後才訂閱；`IsReplayed` 工具呼叫整段略過，confirmation／user-input 初始狀態只接受 `Pending`。transcript／dehydrated legacy session 不等待啟用，避免永久輪詢。2026-12-28 最新 `ms1.log`／`ms2.log` 複測確認 gate `waiting`／`ready` 後重播 76 個 persisted events，期間無 `ShadowDiff`；真實送出仍正常，最終回到 `Idle/0/False`。resume 時的 permission observation 未建立 active turn、未改變 Shadow 狀態，列為非 gating 註記。
 
 ## 建置與安裝
 
@@ -139,20 +141,20 @@ Probe 透過 MEF 匯入：
 
 | ID | 案例 | 目的 | 目前結果 |
 | --- | --- | --- | --- |
-| TC-19 | 一般回應按 Stop／取消 | 建立非 `ask_question` 的取消狀態與終止事件序列 | Probe 已有 `IsResponding=true→false` 且無 `ResponseSummaryEntry` 的中斷序列；`ask_question` 取消則為 inline `Cancelled`、工具 `Abandoned`，仍可能出現 summary。正式 Shadow 待驗。 |
-| TC-20 | 工具執行失敗 | 確認 `Failed`、錯誤內容與 `IsResponding` 收尾 | 權限拒絕造成工具 `Failed` 已驗證；非權限因素的工具執行失敗尚待補測。 |
-| TC-21 | 並行 sessions | 驗證 session／interaction／toolCall 關聯不互相污染 | 尚未驗證；目前 journals 只有一個 active UI session，歷史 session 列舉不等同並行監控。 |
-| TC-22 | 關閉／重開 Chat 視窗 | 驗證訂閱釋放、重建與 session 替換 | 同 key session 替換已由 TC-08 驗證；視窗關閉／重開的訂閱釋放與重建尚待補測。 |
-| TC-23 | 冷啟動、尚未開啟 Chat | 確認無 Chat 時不誤判、不持續報錯 | Probe 冷啟動可列舉 327 個歷史 sessions 且無 Chat 事件；正式 Shadow 的冷啟動行為仍待驗。 |
-| TC-24 | 登入／登出 | 確認 backend／session 失效與恢復策略 | 尚未驗證。 |
-| TC-25 | 停用／卸載 Probe | 確認訂閱與 hook 註冊清理 | 尚未驗證。 |
-| TC-26 | 長時間／多回合 soak test | 檢查漏事件、重複事件、記憶體與訂閱累積 | 尚未驗證；正式 adapter 需特別檢查 entry tap 的強參考保留與訂閱累積。 |
-| TC-27 | VS／Copilot 更新後回歸 | 驗證內部契約與事件語意未漂移 | 尚未驗證。 |
+| TC-19 | 一般回應按 Stop／取消 | 建立非 `ask_question` 的取消狀態與終止事件序列 | **已知限制，P4 暫緩。** Probe 已有 `IsResponding=true→false` 且無 `ResponseSummaryEntry` 的中斷序列；`ask_question` 取消則為 inline `Cancelled`、工具 `Abandoned`，仍可能出現 summary。正式 Shadow 交叉驗證確認 MEF source 沒有 abort observation，僅最終收斂 Idle；Primary 仍正確 `Cancelled`。 |
+| TC-20 | 工具執行失敗 | 確認工具失敗不會被誤判為回合失敗 | **跳過（語意排除）。** 權限拒絕造成工具 `Failed` 已驗證，但 agent 的一般工具失敗可能重試、改用其他工具或繼續回答，最終仍成功；工具 outcome 不等同回合終態。P4 不獨立補測，僅保留觀察與防誤報原則。 |
+| TC-21 | 並行 sessions | 驗證 session／interaction／toolCall 關聯不互相污染 | **正式 Shadow 通過。** 兩組實際重疊的 CLI／Shadow session：`f5167b76`／`0a7fdad8`（8 次工具，6 成功、2 次 `ask_question` 失敗）與 `205e7d7c`／`85c9cd13`（11 次工具皆成功）均正確 `Succeeded`，工具與狀態關聯未跨 session 污染。最終 `Busy/1` 來自較早取消的 `37721e79`／`e38c22db`（TC-19），不是並行 session。 |
+| TC-22 | 關閉／重開 Chat 視窗 | 驗證訂閱釋放、重建與 session 替換 | **正式 Shadow 通過（reopen／session 替換）；訂閱釋放／重建未觸發。** `ChatHelpWindow opened` 後建立新 CLI `efc31d47`，Shadow 立即發現 `fe783787`；舊 `a6b632f1` 在 reopen 後無殘留事件，兩輪皆 `Succeeded`，最終 `Idle/0/False`。reopen 時沒有 `HarnessShadowStatus Reset`，source 維持 `Available`，故未覆蓋釋放後重新訂閱分支。 |
+| TC-23 | 冷啟動、尚未開啟 Chat、歷史 hydration replay | 確認無 Chat 時不誤判，且舊事件不被視為 live | **通過（2026-12-28 複測）。** 冷啟動／未開 Chat 期間無 `ShadowDiff`、responding／terminal 或持續錯誤。舊版曾因 54 個 persisted events 於 `ms2.log:361` 誤報 `Busy/1`；加入 history-readiness gate、`IsReplayed` 工具過濾與 `Pending`-only 初始狀態後，最新 `ms1.log`／`ms2.log` 顯示 76 個 persisted events replay 期間無 `ShadowDiff`，真實送出仍正常，最終 `Idle/0/False`。resume permission observation 不影響狀態，列為非 gating 註記。 |
+| TC-24 | 登入／登出 | 確認 backend／session 失效與恢復策略 | **本階段跳過／未驗證。** 明確不驗證未登入狀態；logout→login round-trip 亦未執行。 |
+| TC-25 | 停用／卸載 Probe | 確認訂閱與 hook 註冊清理 | **本階段跳過／未驗證。** 自動 dispose／generation 測試不宣稱真實 VS 停用／卸載清理已通過。 |
+| TC-26 | 長時間／多回合 soak test | 檢查漏事件、重複事件、記憶體與訂閱累積 | **本階段跳過／未驗證。** 未執行完整或 shortened soak，不作長時間資源累積結論；正式 adapter 未來仍需檢查 entry tap 的強參考保留與訂閱累積。 |
+| TC-27 | VS／Copilot 更新後回歸 | 驗證內部契約與事件語意未漂移 | 尚未驗證；待 VS／Copilot 更新後執行。 |
 
 ## 後續建議
 
-1. 先重啟 Exp 載入 `0.1.10`，確認 null progress guard，完成剩餘 TC-19～TC-27，並將結果回填 P4 的能力覆蓋、漏失／誤報、失效恢復與效能門檻。
-2. 以 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW=1` 啟動正式 VSIX，重複相同案例並比對 Shadow 診斷與 Output Primary；Probe 結果不得直接視為正式 adapter 驗收。
+1. 核心 P4 Exp 驗證已依 TC-21～TC-23 收斂；TC-24～TC-26 與 P3 真實 DTE／Exp 驗收於 2026-12-28 暫緩，TC-27 待 VS／Copilot 更新後回歸。P4 能力覆蓋、漏失／誤報、失效恢復與效能門檻已依此範圍回填，未驗證項目不得視為通過，P5 維持不進入。
+2. 若未來恢復驗證，以 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW=1` 啟動正式 VSIX，重複相同案例並比對 Shadow 診斷與 Output Primary；Probe 結果不得直接視為正式 adapter 驗收。
 3. 依「重要事件語意」定義正式狀態機，所有終態都需明確的進入條件與逾時 fallback。
 4. P4 正式實作放在獨立、唯讀的 Harness／MEF adapter 後面，僅接 Shadow；保留 Output Primary／fallback，偵測 MEF 契約或訂閱失效時只降級 Shadow 健康狀態。
 5. 補上 session 與可見 Chat 視窗的對應，再決定多 session 聚合與通知策略。
