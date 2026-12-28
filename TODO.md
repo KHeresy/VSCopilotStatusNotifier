@@ -1,5 +1,6 @@
 # TODO
 
+- [ ] 在切回 Visual Studio 後，應該把系統通知清除
 - [x] 評估個別工作列預覽顯示 Copilot 狀態文字的可行性（**不適用**）
   - 目前評估 `SetThumbnailTooltip` 沒有明確的視覺變化，因此不採用此方案。
 
