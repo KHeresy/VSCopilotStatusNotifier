@@ -64,6 +64,15 @@ Each table has one row per configurable Copilot state (Working, Waiting for an a
 
 Rows cannot be added, removed, or renamed. Changes take effect without restarting Visual Studio. The defaults match the table in [Default notifications](#default-notifications).
 
+### Status source (experimental)
+
+In **Tools > Options > Copilot Status Notifier**, **Primary source (experimental)** selects the authoritative Copilot status source:
+
+- **Output window** (default): Monitors the **GitHub Copilot** Output pane.
+- **Harness/MEF (experimental)**: Subscribes to read-only Copilot Harness/MEF backend events. Changes take effect without restarting Visual Studio, and the extension automatically falls back to **Output window** if the Harness/MEF source fails to start or becomes unavailable.
+
+> This mode is experimental and has not yet completed full Visual Studio Experimental Instance verification.
+
 ### Diagnostics
 
 The extension writes diagnostics to the **Copilot Status Notifier** Output pane. To enable detailed logging, turn on **Debug information** in the extension options. See [DEVELOPMENT.md](doc/DEVELOPMENT.md#debugging-and-diagnostics) for details.
@@ -80,7 +89,7 @@ The extension writes diagnostics to the **Copilot Status Notifier** Output pane.
 2. It recognizes observed Copilot lifecycle and wait events and tracks sessions and related tool calls.
 3. It updates the Visual Studio taskbar overlay and, when appropriate, requests taskbar-button and title-bar flashing through the Windows API.
 
-The Copilot Output event format is not a documented, stable public API. Event parsing may need to be updated if Visual Studio or GitHub Copilot changes the format. When the source is unavailable or reset, the extension clears its tracked state rather than inferring success from silence.
+The Copilot Output event format is not a documented, stable public API. Event parsing may need to be updated if Visual Studio or GitHub Copilot changes the format. When using the experimental **Harness/MEF** primary source, the extension subscribes to read-only backend events instead of polling Output; if that source fails to start or becomes unavailable, it falls back to the Output source. When the active source is unavailable or reset, the extension clears its tracked state rather than inferring success from silence.
 
 ## Install
 
@@ -103,6 +112,7 @@ Build, test, debugging, and Experimental Instance instructions are in [DEVELOPME
 
 ## Privacy and limitations
 
-- The extension monitors local Visual Studio Output and does not intentionally store or log prompts, answers, tool arguments, or raw Output lines, including when **Debug information** is enabled. Detailed diagnostics record event types, shortened correlation identifiers, settings and notification decisions, taskbar requests, process/window identifiers, and errors.
-- State detection relies solely on lines emitted in the GitHub Copilot Output pane. If Visual Studio or GitHub Copilot changes the output format, the extension may fail to recognize states correctly.
+- The extension monitors local Visual Studio Output (or, when explicitly enabled, read-only Harness/MEF backend events) and does not intentionally store or log prompts, answers, tool arguments, or raw Output lines, including when **Debug information** is enabled. Detailed diagnostics record event types, shortened correlation identifiers, settings and notification decisions, taskbar requests, process/window identifiers, and errors.
+- Default state detection relies on lines emitted in the GitHub Copilot Output pane. If Visual Studio or GitHub Copilot changes the output format, the extension may fail to recognize states correctly.
+- The optional **Harness/MEF (experimental)** primary source depends on undocumented, internal, experimental Visual Studio Copilot APIs (`Microsoft.VisualStudio.Copilot.Core.dll` and `Microsoft.VisualStudio.Copilot.dll`, assembly version `18.13.0.0` / VS `18.13.1112.25693`, marked `VSCOPILOT_API` / `VSCOPILOT_BACKEND`) and has not yet completed full Experimental Instance verification. It may break or change in VS/Copilot updates and currently lacks a reliable cancellation (`Cancelled`) signal in some scenarios; when it fails to start or becomes unavailable, the extension falls back to Output.
 - Taskbar overlays and flashing are subject to Windows taskbar behavior; their display may be less predictable when multiple Visual Studio windows are grouped.

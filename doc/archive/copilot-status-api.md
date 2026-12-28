@@ -1,12 +1,12 @@
 # Copilot 狀態監測替代 API：Brokered Service 訂閱與 Hook
 
-記錄 Visual Studio 18 內建 GitHub Copilot 提供的 Brokered Service 與 Hook 結構化 API 原始分析。2026-12-24 實測後，內建 Copilot Chat 的可行替代來源改為 MEF／Harness backend；正式擴充套件尚未接入任何替代來源。現行做法與狀態定義請參閱 [CopilotStatusNotifier.md](../CopilotStatusNotifier/CopilotStatusNotifier.md)。
+記錄 Visual Studio 18 內建 GitHub Copilot 提供的 Brokered Service 與 Hook 結構化 API 原始分析。2026-12-24 實測後，內建 Copilot Chat 的可行替代來源改為 MEF／Harness backend。正式擴充套件目前以 Output 為預設 Primary，並提供預設關閉的 Harness／MEF Shadow 與實驗性 Harness Primary；現行做法與狀態定義請參閱 [CopilotStatusNotifier.md](../../CopilotStatusNotifier/CopilotStatusNotifier.md)。
 
-> 2026-12-24 已完成獨立 Probe VSIX 實測：內建 Copilot Chat 對 `ICopilotService` 與 hooks 皆不可見，改以 MEF／Harness backend 訂閱可行。實測案例、事件語意與待測項目請見 [Copilot Chat 監控先期測試結果](copilot-chat-monitoring-probe-results.md)。
+> 2026-12-24 已完成獨立 Probe VSIX 實測：內建 Copilot Chat 對 `ICopilotService` 與 hooks 皆不可見，改以 MEF／Harness backend 訂閱可行。**`CopilotDescriptors.CopilotService` 與 `Microsoft.VisualStudio.Copilot.Interactions`（`CopilotDescriptors.InteractionService`／`ICopilotInteractionService`）在正式擴充套件中均未使用**，目前僅保留於 `probes/CopilotApiProbe/ProbeRuntime.cs` 作為先期探針紀錄。實測結論、事件語意與目前完成邊界請見[架構文件](../copilot-status-architecture.md)。
 
 - 分析基準：Visual Studio 18 Community 18.13.1112.25693，Contracts 組件 `Microsoft.VisualStudio.Copilot.dll` 18.13.0.0（PublicKeyToken `b03f5f7f11d50a3a`）。
-- 兩個方案都只適用於 **in-proc VSIX**（本擴充套件已是），且都是版本 0.3 的實驗性／內部介面，升級 VS 時必須重新驗證。
-- 文中「需實測」為原始分析標記；2026-12-24 後的最新結論以[先期測試結果](copilot-chat-monitoring-probe-results.md)為準。
+- 本文兩個方案都只適用於 **in-proc VSIX**（本擴充套件已是），且對應的 Brokered Service moniker 版本為 `0.3`；現行實驗性 Harness／MEF 主要來源則直接使用 `Microsoft.VisualStudio.Copilot.Core.dll` 與 `Microsoft.VisualStudio.Copilot.dll`（組件版本 `18.13.0.0`，標記為 `VSCOPILOT_API`／`VSCOPILOT_BACKEND`），並非使用 `0.3` moniker。
+- 文中「需實測」為原始分析標記；2026-12-24 後的最新結論以[架構文件](../copilot-status-architecture.md)為準。
 
 ## 方案一：Brokered Service 訂閱（ICopilotService / ICopilotSession）
 

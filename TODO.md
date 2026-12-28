@@ -1,6 +1,9 @@
 # TODO
 
 - [ ] 在切回 Visual Studio 後，應該把系統通知清除
+- [ ] 評估使用 `WM_SETICON` 修改 Visual Studio 圖示
+- [ ] 加入聲音通知設定
+  - 提供開啟或關閉 Copilot 狀態聲音通知的選項。
 - [x] 評估個別工作列預覽顯示 Copilot 狀態文字的可行性（**不適用**）
   - 目前評估 `SetThumbnailTooltip` 沒有明確的視覺變化，因此不採用此方案。
 
@@ -62,9 +65,6 @@
   - 回歸測試：補上「`PermissionRequested` 與 `PermissionCompleted` 同 poll 成對出現」、`[confirmation]`／`[broker-confirm]` 等待窗口（`source=LocalUser`）及 allow all（`source=Auto` 不觸發等待）的 parser／狀態機測試；現有 `PermissionRequest_ShowsWaitingOnlyAfterGracePeriod` 等測試只涵蓋兩者相隔 ≥1 秒／4 個 poll 的情況。
   - 驗證素材：`log_pattern/`（`completion-01-normal-completion.log`、`permission-01-allow-all-auto-approved.log`、`permission-02-manual-permission-pending.log`、`permission-03-manual-permission-approved.log`；其餘同情境的重複檔案已於 2026-12-22 依狀態切換驗證需求移除，見該資料夾 README）。
 
-- [ ] 評估使用 `WM_SETICON` 修改 Visual Studio 圖示
-- [ ] 加入聲音通知設定
-  - 提供開啟或關閉 Copilot 狀態聲音通知的選項。
 - [x] 在 Visual Studio instance 關閉時清除其未處理的系統通知，避免誤觸後開啟新的 Visual Studio。
   - [x] 為每次啟動的 instance 指定唯一通知群組，關閉時只清除該群組，不影響其他 instance；處理通知發送與清除的競態，以及既有未分組通知。
   - [x] 考慮當機或強制結束後的殘留通知：點擊時確認原 instance 是否仍存在，避免啟動新 instance，並評估後續清理方式。
@@ -77,7 +77,19 @@
 - [ ] 判斷 `chatMode`、`conversationMode`、`agentMode` 是否足以區分 Chat 與 Agent。
 - [ ] 清理暫存檢查腳本與截圖。
 - [x] 確認實際 `GitHub Copilot` Output pane 的提問等待訊號；`ask_question` 與 `ask_user` 是不同情境而非新舊版差異。前者為 `ToolExecutionStart name=ask_question` 搭配 `[Conversations Information] [ask_question] Questions asked for session <guid>`，後者為 `ToolExecutionStart name=ask_user` 搭配 `UserInputRequestedEvent (type=user_input.requested)`（`q.log` 未輸出 `Questions asked`）。Parser 已同時支援兩者，並以 envelope parent chain 歸屬 session；`log_pattern` 的 `question-02`～`question-05` 分別涵蓋兩種情境的等待與回答。
-- [ ] 在 Visual Studio Experimental Instance 驗證實際 `debugger_wait`／`WaitUI`、同類及不同類等待重疊與解除後的通知行為；已實作範圍和限制見[架構計畫](doc/copilot-status-architecture-plan.md#p2-後續同類事件與通知的擴充性已實作實機驗收待完成)。
+- [ ] 在 Visual Studio Experimental Instance 驗證實際 `debugger_wait`／`WaitUI`、同類及不同類等待重疊與解除後的通知行為；已實作範圍和限制見[架構文件](doc/copilot-status-architecture.md#p2-後續同類事件與通知的擴充性已實作實機驗收待完成)。
+
+## 命名與過渡痕跡清理（設計債）
+
+- [ ] **將共用的 `CopilotHarnessShadowAdapter` 重新命名並區分 Primary／Shadow 診斷邊界。**
+  - 檔案與類別：`CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessShadowAdapter.cs` 改名為 `CopilotHarnessSourceAdapter.cs`（類別改為 `CopilotHarnessSourceAdapter`，與 `CopilotOutputSourceAdapter` 對齊）；測試檔 `tests\CopilotStatusNotifier.Tests\CopilotHarnessShadowAdapterTests.cs` 同步改名為 `CopilotHarnessSourceAdapterTests.cs`。
+  - 專案檔同步：因 `EnableDefaultItems` 為 `false`，須同步更新 `CopilotStatusNotifier.csproj` 與 `CopilotStatusNotifier.Tests.csproj` 的 `<Compile Include>` 項目。
+  - 診斷與派發命名：將 adapter 內寫死的 `"Harness shadow observation mapping"`、`"Harness shadow event dispatch"`、`"Harness shadow status dispatch"` 改為依角色或中性前綴（例如由建構子傳入診斷名稱或統一使用 `"Harness source ..."`）；並檢視 `CopilotStatusNotifierController.CreateHarnessAdapterAsync` 中由 Primary／Shadow 共用的 `DispatchShadow` 與 `_log.ShadowDiagnostic(...)`，避免 Harness Primary 的診斷與例外仍被歸類為 Shadow。
+  - 保留範圍：專屬於 Shadow 模式的 `CopilotHarnessShadowFeature`（`COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW`）與 `CopilotShadowDiagnostics` 維持原名。
+- [ ] **將 `CopilotObjectArraySettingsPrototype.cs` 正式化命名。**
+  - 檔案與類別：`CopilotStatusNotifier\Hosting\CopilotObjectArraySettingsPrototype.cs` 改名為 `CopilotUnifiedSettings.cs`（或 `CopilotSettingsDefinitions.cs`），同步更新 `CopilotStatusNotifier.csproj`；`CopilotObjectArraySettingDefinitions` 改名為 `CopilotSettingDefinitions`（目前除 ObjectArray 外亦包含 `DebugInformation` 與 `PrimarySource`），同步更新 `CopilotStatusNotifierController.cs` 中的引用。
+  - 相容性邊界：只調整 C# 檔案與類別名稱，**不可變更** Unified Settings 的 category／setting IDs（`copilotStatus`、`notificationsForeground`、`notificationsBackground`、`debugInformation`、`primarySource`）或 `.vsextension` 字串資源鍵，確保既有使用者設定與 schema 遷移不受影響。
+- [ ] **清理執行與驗證方式：** 上述更名以純重構 commit 獨立進行（不混入行為變更）；完成後執行 Release 方案建置（確認無新警告與 `VSTHRD010`）及完整 CLI 單元測試，並於下次 Experimental Instance 測試時確認設定頁面與日誌輸出正常。
 
 ## 驗證注意事項
 

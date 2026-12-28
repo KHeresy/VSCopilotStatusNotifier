@@ -64,6 +64,15 @@ Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背
 
 列不可新增、移除或重新命名。變更後不需重新啟動 Visual Studio 即可生效。預設值與上方[預設通知設定](#預設通知設定)表格相同。
 
+### 狀態來源（實驗性）
+
+在 **工具 > 選項 > Copilot 狀態通知** 中，**主要來源（實驗性）** 可選擇 Copilot 狀態的權威來源：
+
+- **輸出視窗**（預設）：監看 **GitHub Copilot** Output 類別。
+- **Harness/MEF（實驗性）**：以唯讀方式訂閱 Copilot Harness/MEF 後端事件。變更後不需重新啟動 Visual Studio 即可生效；若啟動失敗或來源不可用，會自動回退到**輸出視窗**。
+
+> 此模式仍屬實驗性，尚未完成完整的 Visual Studio 實驗環境實機驗證。
+
 ### 診斷
 
 擴充套件會將診斷資訊寫入 **Copilot Status Notifier** Output 類別。若要啟用詳細記錄，請在擴充套件選項中開啟 **Debug information**。詳細說明請參閱 [DEVELOPMENT_TW.md](doc/DEVELOPMENT_TW.md#偵錯與診斷)。
@@ -80,7 +89,7 @@ Visual Studio 在前景時，終止狀態會短暫顯示（約一秒）；在背
 2. 辨識已觀察到的 Copilot 工作生命週期與等待事件，並追蹤工作階段及相關工具呼叫。
 3. 更新 Visual Studio 工作列 Overlay，並在適當情況下透過 Windows API 要求工作列按鈕與標題列閃爍。
 
-Copilot Output 事件格式並非文件化且穩定的公開 API。若 Visual Studio 或 GitHub Copilot 改變輸出格式，事件解析器可能需要更新。當來源不可用或被重設時，擴充套件會清除追蹤狀態，不會因為一段時間沒有新輸出就推定工作成功。
+Copilot Output 事件格式並非文件化且穩定的公開 API。若 Visual Studio 或 GitHub Copilot 改變輸出格式，事件解析器可能需要更新。若改用實驗性的 **Harness/MEF** 主要來源，擴充套件會以唯讀方式訂閱後端事件而不輪詢 Output；若該來源啟動失敗或不可用，會自動回退到 Output 來源。當作用中的來源不可用或被重設時，擴充套件會清除追蹤狀態，不會因為一段時間沒有新輸出就推定工作成功。
 
 ## 安裝
 
@@ -103,6 +112,7 @@ CopilotStatusNotifier\bin\Release\vs18_12\CopilotStatusNotifier.vsix
 
 ## 隱私與限制
 
-- 擴充套件會監看本機 Visual Studio Output；即使啟用 **Debug information**，也不會刻意保存或記錄提示詞、回答、工具參數或原始 Output 行。詳細診斷會記錄事件類型、縮短的關聯識別碼、設定與通知決策、工作列請求、處理程序／視窗識別碼及錯誤。
-- 由於狀態判斷僅依靠 GitHub Copilot Output 的輸出行，若 Visual Studio 或 GitHub Copilot 改變輸出格式，擴充套件可能無法正確辨識狀態。
+- 擴充套件會監看本機 Visual Studio Output（或在明確切換時以唯讀方式訂閱 Harness/MEF 後端事件）；即使啟用 **Debug information**，也不會刻意保存或記錄提示詞、回答、工具參數或原始 Output 行。詳細診斷會記錄事件類型、縮短的關聯識別碼、設定與通知決策、工作列請求、處理程序／視窗識別碼及錯誤。
+- 預設的狀態判斷依靠 GitHub Copilot Output 的輸出行；若 Visual Studio 或 GitHub Copilot 改變輸出格式，擴充套件可能無法正確辨識狀態。
+- 可選的 **Harness/MEF（實驗性）** 主要來源依賴沒有公開文件的 Visual Studio Copilot 內部實驗性 API（`Microsoft.VisualStudio.Copilot.Core.dll` 與 `Microsoft.VisualStudio.Copilot.dll`，組件版本 `18.13.0.0`／VS `18.13.1112.25693`，標記為 `VSCOPILOT_API`／`VSCOPILOT_BACKEND`），尚未完成完整的實驗環境實機驗證。它可能隨 VS／Copilot 更新而變更或失效，且目前在部分情境下缺少穩定的取消（`Cancelled`）訊號；啟動失敗或不可用時會自動回退到 Output。
 - 工作列 Overlay 與閃爍效果會受 Windows 工作列行為影響；多個 Visual Studio 視窗群組在一起時，顯示位置可能較難預測。
