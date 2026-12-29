@@ -13,12 +13,11 @@ internal static class CopilotPrimarySourceFeature
 
     internal static CopilotPrimarySourceKind Parse(string value)
     {
-        if (string.Equals(value, HarnessSettingValue, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(value, "mef", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(value, OutputSettingValue, StringComparison.OrdinalIgnoreCase))
         {
-            return CopilotPrimarySourceKind.Harness;
+            return CopilotPrimarySourceKind.Output;
         }
 
-        return CopilotPrimarySourceKind.Output;
+        return CopilotPrimarySourceKind.Harness;
     }
 }

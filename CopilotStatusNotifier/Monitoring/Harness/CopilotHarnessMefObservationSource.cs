@@ -6,7 +6,7 @@ using Microsoft.VisualStudio.Threading;
 
 namespace CopilotStatusNotifier;
 
-// Read-only MEF/Harness observation source. It deliberately reads only
+// Read-only Copilot.Harness observation source. It deliberately reads only
 // identifiers, type names, timestamps, and lifecycle enums; it never reads
 // prompt, answer, tool argument, confirmation, or inline-result content.
 internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObservationSource
@@ -650,17 +650,54 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
             {
                 if (change.Type == ChangeType.Item)
                 {
-                    if (change.Reason is ListChangeReason.Add or ListChangeReason.Replace or ListChangeReason.Refresh)
+                    if (change.Reason == ListChangeReason.Remove)
+                    {
+                        UntapEntry(change.Item.Current);
+                    }
+                    else if (change.Reason == ListChangeReason.Replace)
+                    {
+                        if (change.Item.Previous.HasValue &&
+                            !ReferenceEquals(change.Item.Previous.Value, change.Item.Current))
+                        {
+                            UntapEntry(change.Item.Previous.Value);
+                        }
+
+                        TapEntry(change.Item.Current, _isInitialReplay);
+                    }
+                    else if (change.Reason is ListChangeReason.Add or ListChangeReason.Refresh)
                     {
                         TapEntry(change.Item.Current, _isInitialReplay);
                     }
                 }
-                else if (change.Type == ChangeType.Range &&
-                    change.Reason is ListChangeReason.Add or ListChangeReason.AddRange or ListChangeReason.Replace or ListChangeReason.Refresh)
+                else if (change.Type == ChangeType.Range)
                 {
-                    foreach (var entry in change.Range)
+                    if (change.Reason == ListChangeReason.RemoveRange)
                     {
-                        TapEntry(entry, _isInitialReplay);
+                        foreach (var entry in change.Range)
+                        {
+                            UntapEntry(entry);
+                        }
+                    }
+                    else if (change.Reason == ListChangeReason.Clear)
+                    {
+                        if (change.Range.Count > 0)
+                        {
+                            foreach (var entry in change.Range)
+                            {
+                                UntapEntry(entry);
+                            }
+                        }
+                        else
+                        {
+                            UntapAllEntries();
+                        }
+                    }
+                    else if (change.Reason is ListChangeReason.Add or ListChangeReason.AddRange or ListChangeReason.Replace or ListChangeReason.Refresh)
+                    {
+                        foreach (var entry in change.Range)
+                        {
+                            TapEntry(entry, _isInitialReplay);
+                        }
                     }
                 }
             }
@@ -692,6 +729,52 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
             }
 
             tap.Start();
+        }
+
+        private void UntapEntry(IBackendChatEntry entry)
+        {
+            if (entry == null)
+            {
+                return;
+            }
+
+            EntryTap tap;
+            lock (_gate)
+            {
+                if (_disposed || !_tappedEntries.TryGetValue(entry, out tap))
+                {
+                    return;
+                }
+
+                _tappedEntries.Remove(entry);
+                _entryTaps.Remove(tap);
+            }
+
+            tap.CompleteOnRemoved();
+        }
+
+        private void UntapAllEntries()
+        {
+            List<EntryTap> entryTaps;
+            lock (_gate)
+            {
+                if (_disposed || _entryTaps.Count == 0)
+                {
+                    return;
+                }
+
+                entryTaps = _entryTaps.ToList();
+                _entryTaps.Clear();
+                foreach (var tap in entryTaps)
+                {
+                    _tappedEntries.Remove(tap.Entry);
+                }
+            }
+
+            foreach (var tap in entryTaps)
+            {
+                tap.CompleteOnRemoved();
+            }
         }
 
         private void Subscribe<T>(IObservable<T> source, Action<T> onNext)
@@ -743,6 +826,8 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
             _entry = entry;
             _isInitialReplay = isInitialReplay;
         }
+
+        public IBackendChatEntry Entry => _entry;
 
         public void Start()
         {
@@ -814,6 +899,24 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
             }
         }
 
+        public void CompleteOnRemoved()
+        {
+            switch (_entry)
+            {
+                case IHarnessInlineRequest inlineRequest when !string.IsNullOrEmpty(inlineRequest.RequestId):
+                    CompletePendingUserInput(inlineRequest.RequestId);
+                    break;
+                case IBackendChatUserInput userInput when !string.IsNullOrEmpty(userInput.RequestId):
+                    CompletePendingUserInput(userInput.RequestId);
+                    break;
+                case IBackendChatConfirmation confirmation when !string.IsNullOrEmpty(confirmation.RequestId):
+                    CompletePendingConfirmation(confirmation.RequestId, confirmation.ToolCallId);
+                    break;
+            }
+
+            Dispose();
+        }
+
         private void StartToolCall(IBackendChatToolCall toolCall)
         {
             if (string.IsNullOrEmpty(toolCall.ToolCallId) ||
@@ -824,43 +927,60 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
 
             if (!_isInitialReplay)
             {
-                _started = true;
+                lock (_gate)
+                {
+                    _started = true;
+                }
+
                 EmitToolStarted(toolCall);
             }
 
             Subscribe(toolCall.Outcome, outcome =>
             {
                 var state = outcome.ToString();
-                if (_lastState == state)
+                bool emitStart = false;
+                bool emitComplete = false;
+                lock (_gate)
                 {
-                    return;
-                }
-
-                _lastState = state;
-                if (!_started)
-                {
-                    if (_isInitialReplay && state != "Pending")
+                    if (_lastState == state)
                     {
                         return;
                     }
 
-                    _started = true;
+                    _lastState = state;
+                    if (!_started)
+                    {
+                        if (_isInitialReplay && state != "Pending")
+                        {
+                            return;
+                        }
+
+                        _started = true;
+                        emitStart = true;
+                    }
+
+                    if (state != "Pending" && !_completed)
+                    {
+                        _completed = true;
+                        emitComplete = true;
+                    }
+                }
+
+                if (emitStart)
+                {
                     EmitToolStarted(toolCall);
                 }
 
-                if (state == "Pending" || _completed)
+                if (emitComplete)
                 {
-                    return;
+                    Emit(CopilotHarnessObservationKind.ToolCompleted, observation =>
+                    {
+                        observation.ToolCallId = toolCall.ToolCallId;
+                        observation.ToolName = toolCall.ToolName;
+                        observation.Result = state;
+                        observation.Success = state == "Succeeded";
+                    });
                 }
-
-                _completed = true;
-                Emit(CopilotHarnessObservationKind.ToolCompleted, observation =>
-                {
-                    observation.ToolCallId = toolCall.ToolCallId;
-                    observation.ToolName = toolCall.ToolName;
-                    observation.Result = state;
-                    observation.Success = state == "Succeeded";
-                });
             });
 
             Subscribe(toolCall.Progress, progress =>
@@ -896,43 +1016,59 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
                 return;
             }
 
-            Subscribe(confirmation.State, state =>
-            {
-                var stateName = state.ToString();
-                if (_lastState == stateName)
+            Subscribe(
+                confirmation.State,
+                state =>
                 {
-                    return;
-                }
-
-                _lastState = stateName;
-                if (!_started)
-                {
-                    if (!HarnessObservationPolicy.ShouldSurfaceInitialState(stateName))
+                    var stateName = state.ToString();
+                    bool emitRequested = false;
+                    bool emitCompleted = false;
+                    lock (_gate)
                     {
-                        return;
+                        if (_lastState == stateName)
+                        {
+                            return;
+                        }
+
+                        _lastState = stateName;
+                        if (!_started)
+                        {
+                            if (!HarnessObservationPolicy.ShouldSurfaceInitialState(stateName))
+                            {
+                                return;
+                            }
+
+                            _started = true;
+                            emitRequested = true;
+                        }
+
+                        if (stateName != "Pending" && !_completed)
+                        {
+                            _completed = true;
+                            emitCompleted = true;
+                        }
                     }
 
-                    _started = true;
-                    Emit(CopilotHarnessObservationKind.PermissionRequested, observation =>
+                    if (emitRequested)
                     {
-                        observation.RequestId = confirmation.RequestId;
-                        observation.ToolCallId = confirmation.ToolCallId;
-                    });
-                }
+                        Emit(CopilotHarnessObservationKind.PermissionRequested, observation =>
+                        {
+                            observation.RequestId = confirmation.RequestId;
+                            observation.ToolCallId = confirmation.ToolCallId;
+                        });
+                    }
 
-                if (stateName == "Pending" || _completed)
-                {
-                    return;
-                }
-
-                _completed = true;
-                Emit(CopilotHarnessObservationKind.PermissionCompleted, observation =>
-                {
-                    observation.RequestId = confirmation.RequestId;
-                    observation.ToolCallId = confirmation.ToolCallId;
-                    observation.Result = stateName;
-                });
-            });
+                    if (emitCompleted)
+                    {
+                        Emit(CopilotHarnessObservationKind.PermissionCompleted, observation =>
+                        {
+                            observation.RequestId = confirmation.RequestId;
+                            observation.ToolCallId = confirmation.ToolCallId;
+                            observation.Result = stateName;
+                        });
+                    }
+                },
+                onCompleted: () => CompletePendingConfirmation(confirmation.RequestId, confirmation.ToolCallId));
         }
 
         private void StartInlineRequest(IHarnessInlineRequest inlineRequest)
@@ -942,7 +1078,19 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
                 return;
             }
 
-            Subscribe(inlineRequest.State, state => HandleUserInputState(inlineRequest.RequestId, state.ToString()));
+            Subscribe(
+                inlineRequest.State,
+                state => HandleUserInputState(inlineRequest.RequestId, state.ToString()),
+                onCompleted: () => CompletePendingUserInput(inlineRequest.RequestId));
+            Subscribe(
+                inlineRequest.Resolution,
+                resolution =>
+                {
+                    if (resolution != null)
+                    {
+                        HandleUserInputState(inlineRequest.RequestId, resolution.State.ToString());
+                    }
+                });
         }
 
         private void StartUserInput(IBackendChatUserInput userInput)
@@ -952,41 +1100,96 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
                 return;
             }
 
-            Subscribe(userInput.State, state => HandleUserInputState(userInput.RequestId, state.ToString()));
+            Subscribe(
+                userInput.State,
+                state => HandleUserInputState(userInput.RequestId, state.ToString()),
+                onCompleted: () => CompletePendingUserInput(userInput.RequestId));
         }
 
         private void HandleUserInputState(string requestId, string state)
         {
-            if (_lastState == state)
+            bool emitRequested = false;
+            bool emitCompleted = false;
+            lock (_gate)
             {
-                return;
-            }
-
-            _lastState = state;
-            if (!_started)
-            {
-                if (!HarnessObservationPolicy.ShouldSurfaceInitialState(state))
+                if (_lastState == state)
                 {
                     return;
                 }
 
-                _started = true;
+                _lastState = state;
+                if (!_started)
+                {
+                    if (!HarnessObservationPolicy.ShouldSurfaceInitialState(state))
+                    {
+                        return;
+                    }
+
+                    _started = true;
+                    emitRequested = true;
+                }
+
+                if (state != "Pending" && !_completed)
+                {
+                    _completed = true;
+                    emitCompleted = true;
+                }
+            }
+
+            if (emitRequested)
+            {
                 Emit(CopilotHarnessObservationKind.UserInputRequested, observation =>
                 {
                     observation.RequestId = requestId;
                 });
             }
 
-            if (state == "Pending" || _completed)
+            if (emitCompleted)
             {
-                return;
+                Emit(CopilotHarnessObservationKind.UserInputCompleted, observation =>
+                {
+                    observation.RequestId = requestId;
+                    observation.Result = state;
+                });
+            }
+        }
+
+        private void CompletePendingUserInput(string requestId)
+        {
+            lock (_gate)
+            {
+                if (!_started || _completed)
+                {
+                    return;
+                }
+
+                _completed = true;
             }
 
-            _completed = true;
             Emit(CopilotHarnessObservationKind.UserInputCompleted, observation =>
             {
                 observation.RequestId = requestId;
-                observation.Result = state;
+                observation.Result = "Dismissed";
+            });
+        }
+
+        private void CompletePendingConfirmation(string requestId, string toolCallId)
+        {
+            lock (_gate)
+            {
+                if (!_started || _completed)
+                {
+                    return;
+                }
+
+                _completed = true;
+            }
+
+            Emit(CopilotHarnessObservationKind.PermissionCompleted, observation =>
+            {
+                observation.RequestId = requestId;
+                observation.ToolCallId = toolCallId;
+                observation.Result = "Dismissed";
             });
         }
 
@@ -1001,7 +1204,7 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
             _session.Emit(observation);
         }
 
-        private void Subscribe<T>(IObservable<T> source, Action<T> onNext)
+        private void Subscribe<T>(IObservable<T> source, Action<T> onNext, Action onCompleted = null)
         {
             if (source == null)
             {
@@ -1011,7 +1214,7 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
             IDisposable subscription;
             try
             {
-                subscription = source.Subscribe(new SafeObserver<T>(_session.Owner, onNext));
+                subscription = source.Subscribe(new SafeObserver<T>(_session.Owner, onNext, onCompleted));
             }
             catch (Exception ex)
             {
@@ -1036,15 +1239,33 @@ internal sealed class CopilotHarnessMefObservationSource : ICopilotHarnessObserv
     {
         private readonly CopilotHarnessMefObservationSource _owner;
         private readonly Action<T> _onNext;
+        private readonly Action _onCompleted;
 
-        public SafeObserver(CopilotHarnessMefObservationSource owner, Action<T> onNext)
+        public SafeObserver(
+            CopilotHarnessMefObservationSource owner,
+            Action<T> onNext,
+            Action onCompleted = null)
         {
             _owner = owner;
             _onNext = onNext;
+            _onCompleted = onCompleted;
         }
 
         public void OnCompleted()
         {
+            if (_onCompleted == null)
+            {
+                return;
+            }
+
+            try
+            {
+                _onCompleted();
+            }
+            catch (Exception ex)
+            {
+                _owner.Diagnose("HarnessObserver", ex.GetType().Name);
+            }
         }
 
         public void OnError(Exception error)

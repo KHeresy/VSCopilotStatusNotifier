@@ -9,29 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added a default-off, read-only Harness/MEF shadow monitor for built-in Copilot Chat, enabled with `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW=1` (also `true`, `yes`, `on`). It records de-identified lifecycle diagnostics without changing the Output-based primary status, Store, Overlay, Flash, or Toast.
-- Added shadow diagnostics for source readiness/recovery, session replacement, response/tool/permission/user-input lifecycle, and Primary/Shadow differences. Session IDs are hashed; prompts, responses, tool arguments, and inline-answer content are not persisted.
-- Added an experimental Primary source option in Visual Studio settings (`copilotStatus.primarySource`): Output remains the default; Harness/MEF can be selected for evaluation. Only one authoritative source runs, with controlled switching, state rebuild, notification suppression, and automatic Output fallback.
-- Returning to Visual Studio from the background now asynchronously dismisses unhandled system notifications for that Visual Studio instance and stops active taskbar flashing for the current state, while preserving foreground flash settings when already in the foreground.
+- Added the **Copilot.Harness** status source for built-in Copilot Chat and made it the default. You can switch back to the legacy **Copilot output log** source in **Tools > Options > Copilot Status Notifier** under **Primary source**. It monitors read-only backend events without restarting Visual Studio and automatically falls back to **Copilot output log** if startup fails or the source becomes unavailable.
+- Returning to Visual Studio from the background now automatically dismisses unhandled system notifications for that instance and stops active taskbar flashing for the current state, while preserving foreground flash settings when already in the foreground.
 
 ### Changed
 
-- Hardened shadow dispatch and diagnostics so Harness/MEF callback, mapping, comparison, and terminal-acknowledgement failures cannot affect the primary monitoring pipeline.
-- Updated foreground detection to match the foreground window's process ID (PID) against the current Visual Studio process, preventing floating windows or dialogs from triggering false background/foreground transitions.
-- Formalized transitional internal names (`CopilotHarnessShadowAdapter` to `CopilotHarnessSourceAdapter`, `CopilotObjectArraySettingsPrototype.cs`/`CopilotObjectArraySettingDefinitions` to `CopilotUnifiedSettings.cs`/`CopilotSettingDefinitions`) and separated Primary/Shadow diagnostic prefixes.
-- Expanded automated coverage to 309 tests, including foreground-return toast dismiss/flash suppression, source parsing, single-authority routing, switching/fallback, mapper correlation, adapter lifecycle, diagnostics privacy, and history-replay gating/filtering.
-- Clarified that an individual agent tool failure does not imply a failed turn. TC-20 is skipped as a standalone P4 acceptance case; tool lifecycle events remain observational and must not produce a false turn-level `Failed` state.
-- Recorded core Experimental Instance validation for TC-21 parallel sessions, TC-22 Chat reopen/session replacement, and TC-23 cold start/history replay/live send. TC-24 through TC-26 and P3 real-DTE validation are explicitly deferred, not passed.
-- Started P5 by explicit user gate override. Harness Primary is experimental; switching to Harness stops an existing Shadow pipeline, and returning to Output does not automatically restart it. The default source will not change without real usage and VS/Copilot update regression.
-
-### Fixed
-
-- Prevented historical Chat hydration/replay from being reported as live shadow activity. Non-transcript sessions now wait for the public history-readiness boundary before subscribing, replayed tool calls are ignored, and confirmation/user-input requests must initially be `Pending`.
-- Fixed the Copilot 18.13 VSIX build by referencing the extension-root .NET Framework Harness contracts instead of the .NET 10 ServiceHub assembly.
+- Foreground detection now checks whether the active window belongs to the current Visual Studio process ID (PID), preventing floating windows or dialogs from triggering false background/foreground transitions.
 
 ### Known Limitations
 
-- The shadow monitor does not currently support normal response cancellation (TC-19) because the MEF observation source exposes no usable abort signal. The shadow may therefore fail to produce a `Cancelled` terminal state. This does not affect Output-based primary cancellation or notifications; P4 defers this case, and the state may be removed from shadow scope later.
+- The **Copilot.Harness** source relies on undocumented, internal Visual Studio Copilot APIs (`Microsoft.VisualStudio.Copilot.Core.dll` and `Microsoft.VisualStudio.Copilot.dll`, assembly version `18.13.0.0`, marked `VSCOPILOT_API` / `VSCOPILOT_BACKEND`) and may be affected by VS/Copilot updates.
 
 ## [0.3.1] - 2026-12-24
 

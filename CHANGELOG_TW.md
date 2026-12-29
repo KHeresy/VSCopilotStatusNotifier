@@ -9,29 +9,16 @@
 
 ### 新增
 
-- 新增預設關閉、唯讀的內建 Copilot Chat Harness／MEF Shadow 監控，透過 `COPILOT_STATUS_NOTIFIER_HARNESS_SHADOW=1`（亦接受 `true`、`yes`、`on`）啟用；僅記錄去識別生命週期診斷，不影響 Output Primary、Store、Overlay、Flash 或 Toast。
-- 新增來源就緒／恢復、session 替換、回應／工具／權限／使用者輸入生命週期與 Primary／Shadow 差異診斷；session ID 僅保留雜湊，不保存 prompt、回答、工具參數或 inline answer 內容。
-- 新增 Visual Studio 選項中的實驗性 Primary 來源設定（`copilotStatus.primarySource`）：預設仍為 Output，可選 Harness/MEF 進行評估。同一時間只執行一個 authoritative source，並提供受控切換、狀態重建、通知抑制與自動回退 Output。
-- 從背景切回 Visual Studio 前景時，現在會非同步清除該 Visual Studio instance 尚未處理的系統通知，並停止當前狀態的工作列閃爍；原本已在前景下觸發的前景閃爍設定仍予保留。
+- 新增 **Copilot.Harness** 狀態來源並設為預設，可在 **工具 > 選項 > Copilot 狀態通知** 的 **主要來源** 中切換回舊的 **Copilot 輸出日誌**。此模式以唯讀方式訂閱內建 Copilot Chat 後端事件，變更後不需重啟 Visual Studio；啟動失敗或來源不可用時會自動回退至 **Copilot 輸出日誌**。
+- 從背景切回 Visual Studio 前景時，現在會自動清除該 instance 尚未處理的系統通知，並停止當前狀態的工作列閃爍；原本已在前景下觸發的前景閃爍設定仍予保留。
 
 ### 變更
 
-- 強化 Shadow dispatch 與診斷例外隔離，Harness／MEF callback、映射、比較或終態確認失敗均不影響 Primary 監控管線。
 - 將前景視窗偵測改為比對前景視窗的處理程序識別碼（PID）是否屬於目前 Visual Studio 行程，避免浮動視窗或對話框誤觸背景／前景轉態。
-- 整理過渡命名（`CopilotHarnessShadowAdapter` 改為 `CopilotHarnessSourceAdapter`、`CopilotObjectArraySettingsPrototype.cs`／`CopilotObjectArraySettingDefinitions` 改為 `CopilotUnifiedSettings.cs`／`CopilotSettingDefinitions`），並區分 Primary／Shadow 診斷前綴。
-- 自動測試擴充至 309 項，涵蓋切回前景清除通知與停閃、來源解析、單一權威路由、切換／回退、mapper 關聯、adapter 生命週期、診斷隱私與歷史 replay gate／過濾。
-- 釐清 agent 單一工具失敗不等同回合失敗；TC-20 不列為 P4 獨立驗收案例，工具生命週期仍僅供觀察診斷，且不得誤判為回合 `Failed`。
-- 回填核心 Experimental Instance 驗證：TC-21 並行 sessions、TC-22 Chat reopen／session 替換、TC-23 冷啟動／歷史 replay／真實送出已通過；TC-24～TC-26 與 P3 真實 DTE 驗收明確暫緩，不視為通過。
-- 依使用者明確覆寫 gate 啟動 P5。Harness Primary 屬實驗性；切換至 Harness 會停止既有 Shadow，回退 Output 不自動重啟。未經實際使用期及 VS／Copilot 更新回歸，不調整預設來源。
-
-### 修正
-
-- 修正歷史 Chat hydration／replay 被誤判為 live Shadow 活動：非 transcript session 先等待公開 history-readiness 邊界再訂閱、整段略過 replayed tool call，confirmation／user-input 初始狀態僅接受 `Pending`。
-- 修正 Copilot 18.13 VSIX 建置：改參考擴充根目錄的 .NET Framework Harness 契約，不再參考 .NET 10 ServiceHub 同名組件。
 
 ### 已知限制
 
-- Shadow 暫不支援一般回應取消（TC-19）：MEF 觀察來源未提供可用的 abort 訊號，因此 Shadow 可能無法產生 `Cancelled` 終態。此限制不影響 Output Primary 的取消狀態與通知；P4 暫緩處理，未來可評估自 Shadow 移除此狀態。
+- **Copilot.Harness** 來源依賴沒有公開文件的 Visual Studio Copilot 內部 API（`Microsoft.VisualStudio.Copilot.Core.dll` 與 `Microsoft.VisualStudio.Copilot.dll`，組件版本 `18.13.0.0`，標記為 `VSCOPILOT_API`／`VSCOPILOT_BACKEND`），可能受 VS／Copilot 更新影響。
 
 ## [0.3.1] - 2026-12-24
 

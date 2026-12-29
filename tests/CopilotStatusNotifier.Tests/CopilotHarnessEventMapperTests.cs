@@ -241,6 +241,169 @@ public sealed class CopilotHarnessEventMapperTests
         Assert.AreEqual(0, events.Count);
     }
 
+    [TestMethod]
+    public void SyntheticUserInput_DuringActiveTool_CompletesWhenOwningToolCompletesWithoutUserInputCompleted()
+    {
+        var mapper = new CopilotHarnessEventMapper();
+        mapper.Map(Observation(
+            CopilotHarnessObservationKind.ToolStarted,
+            toolCallId: "call-1",
+            toolName: "debugger_continue"));
+        mapper.Map(Observation(
+            CopilotHarnessObservationKind.UserInputRequested,
+            requestId: "req-1"));
+
+        var completed = mapper.Map(Observation(
+            CopilotHarnessObservationKind.ToolCompleted,
+            toolCallId: "call-1",
+            result: "Succeeded"));
+        var lateUserInputCompleted = mapper.Map(Observation(
+            CopilotHarnessObservationKind.UserInputCompleted,
+            requestId: "req-1",
+            result: "Dismissed"));
+
+        CollectionAssert.AreEqual(
+            new[] { CopilotEventKind.ToolCompleted, CopilotEventKind.AskQuestionCompleted, CopilotEventKind.ToolCompleted },
+            completed.Select(e => e.Kind).ToArray());
+        Assert.AreEqual("call-1", completed[0].ToolCallId);
+        Assert.AreEqual("input:req-1", completed[1].ToolCallId);
+        Assert.AreEqual("input:req-1", completed[2].ToolCallId);
+        Assert.AreEqual(true, completed[2].Success);
+        Assert.AreEqual(0, lateUserInputCompleted.Count);
+    }
+
+    [TestMethod]
+    public void SyntheticUserInput_DuringParallelTools_WaitsUntilAllOwningToolsComplete()
+    {
+        var mapper = new CopilotHarnessEventMapper();
+        mapper.Map(Observation(
+            CopilotHarnessObservationKind.ToolStarted,
+            toolCallId: "call-1",
+            toolName: "debugger_continue"));
+        mapper.Map(Observation(
+            CopilotHarnessObservationKind.ToolStarted,
+            toolCallId: "call-2",
+            toolName: "powershell"));
+        mapper.Map(Observation(
+            CopilotHarnessObservationKind.UserInputRequested,
+            requestId: "req-1"));
+
+        var firstCompleted = mapper.Map(Observation(
+            CopilotHarnessObservationKind.ToolCompleted,
+            toolCallId: "call-2",
+            result: "Succeeded"));
+        var secondCompleted = mapper.Map(Observation(
+            CopilotHarnessObservationKind.ToolCompleted,
+            toolCallId: "call-1",
+            result: "Succeeded"));
+
+        Assert.AreEqual(CopilotEventKind.ToolCompleted, firstCompleted.Single().Kind);
+        Assert.AreEqual("call-2", firstCompleted.Single().ToolCallId);
+        CollectionAssert.AreEqual(
+            new[] { CopilotEventKind.ToolCompleted, CopilotEventKind.AskQuestionCompleted, CopilotEventKind.ToolCompleted },
+            secondCompleted.Select(e => e.Kind).ToArray());
+        Assert.AreEqual("call-1", secondCompleted[0].ToolCallId);
+        Assert.AreEqual("input:req-1", secondCompleted[1].ToolCallId);
+        Assert.AreEqual("input:req-1", secondCompleted[2].ToolCallId);
+    }
+
+    [TestMethod]
+    public void SyntheticUserInput_WithoutActiveTools_NotClearedByLaterToolCompletion()
+    {
+        var mapper = new CopilotHarnessEventMapper();
+        mapper.Map(Observation(
+            CopilotHarnessObservationKind.UserInputRequested,
+            requestId: "req-1"));
+        mapper.Map(Observation(
+            CopilotHarnessObservationKind.ToolStarted,
+            toolCallId: "call-1",
+            toolName: "powershell"));
+
+        var toolCompleted = mapper.Map(Observation(
+            CopilotHarnessObservationKind.ToolCompleted,
+            toolCallId: "call-1",
+            result: "Succeeded"));
+        var userInputCompleted = mapper.Map(Observation(
+            CopilotHarnessObservationKind.UserInputCompleted,
+            requestId: "req-1",
+            result: "Answered"));
+
+        Assert.AreEqual(CopilotEventKind.ToolCompleted, toolCompleted.Single().Kind);
+        Assert.AreEqual("call-1", toolCompleted.Single().ToolCallId);
+        CollectionAssert.AreEqual(
+            new[] { CopilotEventKind.AskQuestionCompleted, CopilotEventKind.ToolCompleted },
+            userInputCompleted.Select(e => e.Kind).ToArray());
+        Assert.AreEqual("input:req-1", userInputCompleted[0].ToolCallId);
+        Assert.AreEqual("input:req-1", userInputCompleted[1].ToolCallId);
+    }
+
+    [TestMethod]
+    public void DebuggerContinueSequence_WithStateMachine_ReturnsToBusyAfterOrphanedAndCompletedInlineRequests()
+    {
+        var mapper = new CopilotHarnessEventMapper();
+        var stateMachine = new CopilotStateMachine();
+
+        void Apply(CopilotHarnessObservation observation)
+        {
+            foreach (var copilotEvent in mapper.Map(observation))
+            {
+                stateMachine.Process(copilotEvent, isForeground: true);
+            }
+        }
+
+        Apply(Observation(CopilotHarnessObservationKind.RespondingStarted));
+        Assert.AreEqual(CopilotActivity.Busy, stateMachine.GetSnapshot(Now).Activity);
+
+        // Orphaned inline request during first debugger_continue
+        Apply(Observation(
+            CopilotHarnessObservationKind.ToolStarted,
+            toolCallId: "call-1",
+            toolName: "debugger_continue"));
+        Apply(Observation(
+            CopilotHarnessObservationKind.UserInputRequested,
+            requestId: "req-1"));
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, stateMachine.GetSnapshot(Now).Activity);
+
+        Apply(Observation(
+            CopilotHarnessObservationKind.ToolCompleted,
+            toolCallId: "call-1",
+            result: "Succeeded"));
+        Assert.AreEqual(CopilotActivity.Busy, stateMachine.GetSnapshot(Now).Activity);
+
+        // Second debugger_continue with cancelled inline request
+        Apply(Observation(
+            CopilotHarnessObservationKind.ToolStarted,
+            toolCallId: "call-2",
+            toolName: "debugger_continue"));
+        Apply(Observation(
+            CopilotHarnessObservationKind.UserInputRequested,
+            requestId: "req-2"));
+        Assert.AreEqual(CopilotActivity.WaitingForAnswer, stateMachine.GetSnapshot(Now).Activity);
+
+        Apply(Observation(
+            CopilotHarnessObservationKind.UserInputCompleted,
+            requestId: "req-2",
+            result: "Cancelled"));
+        Apply(Observation(
+            CopilotHarnessObservationKind.ToolCompleted,
+            toolCallId: "call-2",
+            result: "Succeeded"));
+        Assert.AreEqual(CopilotActivity.Busy, stateMachine.GetSnapshot(Now).Activity);
+
+        // Subsequent tool work remains Busy
+        Apply(Observation(
+            CopilotHarnessObservationKind.ToolStarted,
+            toolCallId: "call-3",
+            toolName: "debugger_get_call_stack"));
+        Assert.AreEqual(CopilotActivity.Busy, stateMachine.GetSnapshot(Now).Activity);
+
+        Apply(Observation(
+            CopilotHarnessObservationKind.ToolCompleted,
+            toolCallId: "call-3",
+            result: "Succeeded"));
+        Assert.AreEqual(CopilotActivity.Busy, stateMachine.GetSnapshot(Now).Activity);
+    }
+
     private static CopilotHarnessObservation Observation(
         CopilotHarnessObservationKind kind,
         string sessionId = Session1,

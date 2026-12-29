@@ -106,10 +106,10 @@ internal static class CopilotSettingDefinitions
         "%CopilotStatusNotifier.Settings.PrimarySource.DisplayName%",
         Category,
         [
-            new(CopilotPrimarySourceFeature.OutputSettingValue, "%CopilotStatusNotifier.Settings.PrimarySource.Output%"),
             new(CopilotPrimarySourceFeature.HarnessSettingValue, "%CopilotStatusNotifier.Settings.PrimarySource.Harness%"),
+            new(CopilotPrimarySourceFeature.OutputSettingValue, "%CopilotStatusNotifier.Settings.PrimarySource.Output%"),
         ],
-        CopilotPrimarySourceFeature.OutputSettingValue)
+        CopilotPrimarySourceFeature.HarnessSettingValue)
     {
         Description = "%CopilotStatusNotifier.Settings.PrimarySource.Description%",
         Order = 4,
@@ -181,7 +181,7 @@ internal static class CopilotDebugSettingsStore
 
 internal static class CopilotPrimarySourceSettingsStore
 {
-    private static int _current = (int)CopilotPrimarySourceKind.Output;
+    private static int _current = (int)CopilotPrimarySourceKind.Harness;
 
     public static event Action<CopilotPrimarySourceKind> Changed;
 

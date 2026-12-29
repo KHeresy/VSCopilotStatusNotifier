@@ -131,6 +131,9 @@ internal sealed class CopilotHarnessEventMapper
                     observation.ToolCallId,
                     observation.Success ?? string.Equals(observation.Result, "Succeeded", StringComparison.OrdinalIgnoreCase))
                     .WithSession(observation.SessionId));
+
+                CompleteOrphanedSyntheticUserInputs(session, observation, events);
+
                 if (string.Equals(observation.Result, "Abandoned", StringComparison.OrdinalIgnoreCase))
                 {
                     session.HasActiveTurn = true;
@@ -185,6 +188,12 @@ internal sealed class CopilotHarnessEventMapper
                 if (!session.ActiveToolCalls.Contains(toolCallId))
                 {
                     session.SyntheticUserInputTools.Add(observation.RequestId);
+                    if (session.ActiveToolCalls.Count > 0)
+                    {
+                        session.SyntheticUserInputOwnerTools[observation.RequestId] =
+                            new HashSet<string>(session.ActiveToolCalls, StringComparer.OrdinalIgnoreCase);
+                    }
+
                     events.Add(CopilotEvent.ForToolStart(
                         observation.Timestamp,
                         toolCallId,
@@ -206,6 +215,7 @@ internal sealed class CopilotHarnessEventMapper
                 }
 
                 session.PendingUserInputs.Remove(observation.RequestId);
+                session.SyntheticUserInputOwnerTools.Remove(observation.RequestId);
                 events.Add(CopilotEvent.ForAskQuestionComplete(
                     observation.Timestamp,
                     completedToolCallId)
@@ -271,6 +281,53 @@ internal sealed class CopilotHarnessEventMapper
     private static bool IsAskQuestion(string toolName)
         => string.Equals(toolName, "ask_question", StringComparison.OrdinalIgnoreCase);
 
+    private static void CompleteOrphanedSyntheticUserInputs(
+        SessionCorrelation session,
+        CopilotHarnessObservation observation,
+        List<CopilotEvent> events)
+    {
+        if (session.SyntheticUserInputOwnerTools.Count == 0)
+        {
+            return;
+        }
+
+        List<string> orphanedRequestIds = null;
+        foreach (var entry in session.SyntheticUserInputOwnerTools)
+        {
+            if (entry.Value.Remove(observation.ToolCallId) && entry.Value.Count == 0)
+            {
+                orphanedRequestIds ??= new List<string>();
+                orphanedRequestIds.Add(entry.Key);
+            }
+        }
+
+        if (orphanedRequestIds == null)
+        {
+            return;
+        }
+
+        foreach (var requestId in orphanedRequestIds)
+        {
+            session.SyntheticUserInputOwnerTools.Remove(requestId);
+            session.SyntheticUserInputTools.Remove(requestId);
+            if (!session.PendingUserInputs.TryGetValue(requestId, out var completedToolCallId))
+            {
+                continue;
+            }
+
+            session.PendingUserInputs.Remove(requestId);
+            events.Add(CopilotEvent.ForAskQuestionComplete(
+                observation.Timestamp,
+                completedToolCallId)
+                .WithSession(observation.SessionId));
+            events.Add(CopilotEvent.ForToolComplete(
+                observation.Timestamp,
+                completedToolCallId,
+                true)
+                .WithSession(observation.SessionId));
+        }
+    }
+
     private sealed class SessionCorrelation
     {
         public bool HasActiveTurn { get; set; }
@@ -279,6 +336,7 @@ internal sealed class CopilotHarnessEventMapper
         public HashSet<string> PendingPermissions { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> PendingUserInputs { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> SyntheticUserInputTools { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, HashSet<string>> SyntheticUserInputOwnerTools { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public void Reset()
         {
@@ -288,6 +346,7 @@ internal sealed class CopilotHarnessEventMapper
             PendingPermissions.Clear();
             PendingUserInputs.Clear();
             SyntheticUserInputTools.Clear();
+            SyntheticUserInputOwnerTools.Clear();
         }
     }
 }
