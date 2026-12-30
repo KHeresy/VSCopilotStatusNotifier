@@ -79,6 +79,9 @@ internal static class CopilotToastNotificationProtocol
     public static string BuildClearArguments(string group)
         => $"--clear \"{group}\"";
 
+    public static string BuildDismissArguments(string group)
+        => $"--dismiss \"{group}\"";
+
     public static string BuildRepairArguments() => "--repair";
 
     public static string BuildUnregisterArguments() => "--unregister";

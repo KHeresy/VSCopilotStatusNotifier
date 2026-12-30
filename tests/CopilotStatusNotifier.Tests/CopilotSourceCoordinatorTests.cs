@@ -185,8 +185,10 @@ public sealed class CopilotSourceCoordinatorTests
         using var coordinator = new CopilotSourceCoordinator(adapter, core, CopilotSourceRole.Shadow);
         var transitionCount = 0;
         var statusCount = 0;
+        var shadowBatches = new List<CopilotSourceEventsEventArgs>();
         coordinator.TransitionReceived += (_, _) => transitionCount++;
         coordinator.StatusChanged += (_, _) => statusCount++;
+        coordinator.ShadowEventsReceived += (_, e) => shadowBatches.Add(e);
         var generation = coordinator.Start();
 
         adapter.Emit(generation, Start(Session1));
@@ -194,6 +196,10 @@ public sealed class CopilotSourceCoordinatorTests
         adapter.EmitStatus(generation, CopilotSourceStatus.Available);
 
         Assert.AreEqual(0, transitionCount);
+        Assert.AreEqual(2, shadowBatches.Count);
+        Assert.AreEqual(generation, shadowBatches[0].Generation);
+        Assert.AreEqual(CopilotEventKind.SendStarted, shadowBatches[0].Events.Single().Kind);
+        Assert.AreEqual(CopilotEventKind.SendFailed, shadowBatches[1].Events.Single().Kind);
         Assert.AreEqual(1, statusCount);
         Assert.AreEqual(CopilotSourceHealth.Healthy, coordinator.Health);
         Assert.AreEqual(CopilotActivity.Idle, core.GetSnapshot(Now).Activity);

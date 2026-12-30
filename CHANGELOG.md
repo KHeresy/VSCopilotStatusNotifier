@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-28
+
+### Added
+
+- Added the **Copilot.Harness** status source for built-in Copilot Chat and made it the default. You can switch back to the legacy **Copilot output log** source in **Tools > Options > Copilot Status Notifier** under **Primary source**. It monitors read-only backend events without restarting Visual Studio and automatically falls back to **Copilot output log** if startup fails or the source becomes unavailable.
+- Returning to Visual Studio from the background now automatically dismisses unhandled system notifications for that instance and stops active taskbar flashing for the current state, while preserving foreground flash settings when already in the foreground.
+
+### Changed
+
+- Foreground detection now checks whether the active window belongs to the current Visual Studio process ID (PID), preventing floating windows or dialogs from triggering false background/foreground transitions.
+
+### Known Limitations
+
+- The **Copilot.Harness** source relies on undocumented, internal Visual Studio Copilot APIs (`Microsoft.VisualStudio.Copilot.Core.dll` and `Microsoft.VisualStudio.Copilot.dll`, assembly version `18.13.0.0`, marked `VSCOPILOT_API` / `VSCOPILOT_BACKEND`) and may be affected by VS/Copilot updates.
+
 ## [0.3.1] - 2026-12-24
 
 ### Changed

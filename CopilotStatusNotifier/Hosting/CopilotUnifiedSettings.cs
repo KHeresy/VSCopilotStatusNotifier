@@ -15,7 +15,7 @@ internal sealed class CopilotStatusNotifierExtensibility : Extension
     };
 }
 
-internal static class CopilotObjectArraySettingDefinitions
+internal static class CopilotSettingDefinitions
 {
     [VisualStudioContribution]
     internal static SettingCategory Category { get; } = new(
@@ -100,6 +100,22 @@ internal static class CopilotObjectArraySettingDefinitions
         Order = 3,
     };
 
+    [VisualStudioContribution]
+    internal static Setting.Enum PrimarySource { get; } = new(
+        "primarySource",
+        "%CopilotStatusNotifier.Settings.PrimarySource.DisplayName%",
+        Category,
+        [
+            new(CopilotPrimarySourceFeature.HarnessSettingValue, "%CopilotStatusNotifier.Settings.PrimarySource.Harness%"),
+            new(CopilotPrimarySourceFeature.OutputSettingValue, "%CopilotStatusNotifier.Settings.PrimarySource.Output%"),
+        ],
+        CopilotPrimarySourceFeature.HarnessSettingValue)
+    {
+        Description = "%CopilotStatusNotifier.Settings.PrimarySource.Description%",
+        Order = 4,
+        RequiresRestart = false,
+    };
+
 }
 
 internal sealed class CopilotNotificationSettingItem : IArraySettingItemConvertible
@@ -160,5 +176,24 @@ internal static class CopilotDebugSettingsStore
     {
         Volatile.Write(ref _current, enabled);
         Changed?.Invoke(enabled);
+    }
+}
+
+internal static class CopilotPrimarySourceSettingsStore
+{
+    private static int _current = (int)CopilotPrimarySourceKind.Harness;
+
+    public static event Action<CopilotPrimarySourceKind> Changed;
+
+    public static CopilotPrimarySourceKind Current =>
+        (CopilotPrimarySourceKind)Volatile.Read(ref _current);
+
+    public static void Update(CopilotPrimarySourceKind source)
+    {
+        var previous = Interlocked.Exchange(ref _current, (int)source);
+        if (previous != (int)source)
+        {
+            Changed?.Invoke(source);
+        }
     }
 }

@@ -26,6 +26,7 @@ internal interface ICopilotNotificationDispatcher : IDisposable
     void SetOverlay(CopilotActivity activity);
     void SetFlash(CopilotActivity activity, bool enabled);
     void ShowToast(CopilotActivity activity, string visualStudioTitle);
+    void DismissToasts();
     void Reset();
 }
 
@@ -114,6 +115,16 @@ internal sealed class CopilotNotificationCoordinator : IDisposable
         }
 
         return decision;
+    }
+
+    public void OnReturnedToForeground(CopilotActivity currentActivity)
+    {
+        _policy.OnReturnedToForeground(currentActivity);
+        Dispatch("Flash", () => _dispatcher.SetFlash(currentActivity, false));
+        if (_dispatcher.IsToastAvailable)
+        {
+            Dispatch("ToastDismiss", _dispatcher.DismissToasts);
+        }
     }
 
     public void ApplySettings(CopilotActivity currentActivity)

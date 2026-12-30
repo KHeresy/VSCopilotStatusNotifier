@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.VisualStudio.Sdk.Build">
   <PropertyGroup>
     <TargetFrameworks>vs18_12</TargetFrameworks>
-    <Version>0.3.1</Version>
-    <InformationalVersion>0.3.1</InformationalVersion>
+    <Version>0.4.0</Version>
+    <InformationalVersion>0.4.0</InformationalVersion>
     <ExtensionType>VSSDK+VisualStudio.Extensibility</ExtensionType>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -15,6 +15,7 @@
     <CreateVsixContainer>true</CreateVsixContainer>
     <VsixDeployOnDebug>true</VsixDeployOnDebug>
     <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>$(NoWarn);VSCOPILOT_API;VSCOPILOT_BACKEND</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Content Remove="C:\Users\Heresy\.nuget\packages\microsoft.visualstudio.shell.styles\18.12.1603\contentFiles\any\net472\NativeMethods.txt" />
@@ -31,9 +32,19 @@
     <Compile Include="Notifications\CopilotNotificationDispatcher.cs" />
     <Compile Include="Notifications\CopilotNotificationPolicy.cs" />
     <Compile Include="Notifications\CopilotNotificationStateDefinitions.cs" />
-    <Compile Include="Hosting\CopilotObjectArraySettingsPrototype.cs" />
+    <Compile Include="Hosting\CopilotUnifiedSettings.cs" />
     <Compile Include="Monitoring\CopilotOutputMonitor.cs" />
     <Compile Include="Monitoring\CopilotOutputSourceAdapter.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessEventMapper.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessMefObservationSource.cs" />
+    <Compile Include="Monitoring\Harness\HarnessHistoryReadinessGate.cs" />
+    <Compile Include="Monitoring\Harness\HarnessObservationPolicy.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessObservation.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessSourceAdapter.cs" />
+    <Compile Include="Monitoring\Harness\CopilotHarnessShadowFeature.cs" />
+    <Compile Include="Monitoring\Harness\CopilotShadowDiagnostics.cs" />
+    <Compile Include="Monitoring\CopilotPrimarySourceFeature.cs" />
+    <Compile Include="Monitoring\CopilotPrimarySourceHost.cs" />
     <Compile Include="Monitoring\CopilotSourceContracts.cs" />
     <Compile Include="Monitoring\CopilotSourceCoordinator.cs" />
     <Compile Include="Monitoring\CopilotSourceHealth.cs" />
@@ -55,6 +66,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="Microsoft.VisualStudio.Copilot">
+      <HintPath>C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\Microsoft.VisualStudio.Copilot.Contracts\Microsoft.VisualStudio.Copilot.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Microsoft.VisualStudio.Copilot.Core">
+      <HintPath>C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\Extensions\Microsoft\Copilot\Microsoft.VisualStudio.Copilot.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
     <Reference Include="System.Drawing" />

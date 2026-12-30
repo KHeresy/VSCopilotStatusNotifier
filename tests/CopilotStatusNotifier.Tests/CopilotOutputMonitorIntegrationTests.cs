@@ -899,6 +899,10 @@ public sealed class CopilotOutputMonitorIntegrationTests
         public void ShowToast(CopilotActivity activity, string visualStudioTitle)
             => ToastActivities.Add(activity);
 
+        public void DismissToasts()
+        {
+        }
+
         public void Reset()
         {
         }
@@ -922,6 +926,10 @@ public sealed class CopilotOutputMonitorIntegrationTests
 
         public void ShowToast(CopilotActivity activity, string visualStudioTitle)
             => throw new COMException("Toast failed.");
+
+        public void DismissToasts()
+        {
+        }
 
         public void Reset()
         {

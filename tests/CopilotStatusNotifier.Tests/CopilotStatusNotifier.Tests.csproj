@@ -11,16 +11,23 @@
 	<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
 	<PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
 	<PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
-	<PackageReference Include="System.Text.Json" Version="10.0.10" />
+	<PackageReference Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
 	<Compile Include="CopilotEventParserTests.cs" />
+	<Compile Include="CopilotHarnessEventMapperTests.cs" />
+	<Compile Include="CopilotHarnessReplayPolicyTests.cs" />
+	<Compile Include="CopilotHarnessSourceAdapterTests.cs" />
+	<Compile Include="CopilotHarnessShadowFeatureTests.cs" />
+	<Compile Include="CopilotShadowDiagnosticsTests.cs" />
 	<Compile Include="CopilotMultiSessionTests.cs" />
 	<Compile Include="CopilotNotificationCoordinatorTests.cs" />
 	<Compile Include="CopilotNotificationPolicyTests.cs" />
 	<Compile Include="CopilotOutputMonitorIntegrationTests.cs" />
 	<Compile Include="CopilotP0ContractTests.cs" />
+	<Compile Include="CopilotPrimarySourceFeatureTests.cs" />
+	<Compile Include="CopilotPrimarySourceHostTests.cs" />
 	<Compile Include="CopilotSourceCoordinatorTests.cs" />
 	<Compile Include="CopilotStateCoreParityTests.cs" />
 	<Compile Include="CopilotToastNotificationProtocolTests.cs" />
@@ -43,6 +50,15 @@
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotHistoryImporter.cs" Link="CopilotHistoryImporter.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotOutputMonitor.cs" Link="CopilotOutputMonitor.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotOutputSourceAdapter.cs" Link="CopilotOutputSourceAdapter.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessEventMapper.cs" Link="CopilotHarnessEventMapper.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\HarnessHistoryReadinessGate.cs" Link="HarnessHistoryReadinessGate.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\HarnessObservationPolicy.cs" Link="HarnessObservationPolicy.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessObservation.cs" Link="CopilotHarnessObservation.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessSourceAdapter.cs" Link="CopilotHarnessSourceAdapter.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotHarnessShadowFeature.cs" Link="CopilotHarnessShadowFeature.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\Harness\CopilotShadowDiagnostics.cs" Link="CopilotShadowDiagnostics.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotPrimarySourceFeature.cs" Link="CopilotPrimarySourceFeature.cs" />
+	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotPrimarySourceHost.cs" Link="CopilotPrimarySourceHost.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceContracts.cs" Link="CopilotSourceContracts.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Monitoring\CopilotSourceCoordinator.cs" Link="CopilotSourceCoordinator.cs" />
 	<Compile Include="..\..\CopilotStatusNotifier\Notifications\CopilotNotificationCoordinator.cs" Link="CopilotNotificationCoordinator.cs" />

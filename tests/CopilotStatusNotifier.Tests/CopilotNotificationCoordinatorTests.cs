@@ -252,6 +252,106 @@ public sealed class CopilotNotificationCoordinatorTests
         CollectionAssert.AreEqual(new[] { CopilotActivity.WaitingForAction, CopilotActivity.Busy }, dispatcher.ToastActivities);
     }
 
+    [TestMethod]
+    public void OnReturnedToForeground_StopsFlashDismissesToastsAndSuppressesSameActivityUntilBackgroundOrChange()
+    {
+        var settings = CreateSettings(
+            _ => (true, true, false),
+            _ => (true, true, true));
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+
+        var backgroundPlan = coordinator.DispatchSnapshot(CopilotActivity.WaitingForPermission, false, settings, "VS");
+        Assert.IsTrue(backgroundPlan.FlashEnabled);
+        dispatcher.Calls.Clear();
+
+        coordinator.OnReturnedToForeground(CopilotActivity.WaitingForPermission);
+        var foregroundSame = coordinator.DispatchSnapshot(CopilotActivity.WaitingForPermission, true, settings, "VS");
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Flash:WaitingForPermission:False",
+                "ToastDismiss",
+                "Overlay:WaitingForPermission",
+                "Flash:WaitingForPermission:False",
+            },
+            dispatcher.Calls);
+        Assert.IsFalse(foregroundSame.FlashEnabled);
+        Assert.AreEqual(1, dispatcher.DismissToastCount);
+
+        var backgroundAgain = coordinator.DispatchSnapshot(CopilotActivity.WaitingForPermission, false, settings, "VS");
+        Assert.IsTrue(backgroundAgain.FlashEnabled);
+    }
+
+    [TestMethod]
+    public void OnReturnedToForeground_AllowsForegroundFlashWhenActivityChanges()
+    {
+        var settings = CreateSettings(
+            _ => (true, true, false),
+            _ => (true, true, true));
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+
+        coordinator.DispatchSnapshot(CopilotActivity.WaitingForPermission, false, settings, "VS");
+        coordinator.OnReturnedToForeground(CopilotActivity.WaitingForPermission);
+        var suppressed = coordinator.DispatchSnapshot(CopilotActivity.WaitingForPermission, true, settings, "VS");
+        Assert.IsFalse(suppressed.FlashEnabled);
+
+        var changedToAnswer = coordinator.DispatchSnapshot(CopilotActivity.WaitingForAnswer, true, settings, "VS");
+        Assert.IsTrue(changedToAnswer.FlashEnabled);
+
+        coordinator.DispatchSnapshot(CopilotActivity.Busy, true, settings, "VS");
+        var permissionAgain = coordinator.DispatchSnapshot(CopilotActivity.WaitingForPermission, true, settings, "VS");
+        Assert.IsTrue(permissionAgain.FlashEnabled);
+    }
+
+    [TestMethod]
+    public void OnReturnedToForeground_IsolatesFailuresAndSkipsUnavailableToast()
+    {
+        var failingDispatcher = new FakeNotificationDispatcher();
+        failingDispatcher.Failures.Add("Flash");
+        failingDispatcher.Failures.Add("ToastDismiss");
+        using var failingCoordinator = new CopilotNotificationCoordinator(failingDispatcher);
+        var failedChannels = new List<string>();
+        failingCoordinator.DispatchFailed += (_, e) => failedChannels.Add(e.Channel);
+
+        failingCoordinator.OnReturnedToForeground(CopilotActivity.WaitingForPermission);
+
+        CollectionAssert.AreEqual(
+            new[] { "Flash:WaitingForPermission:False", "ToastDismiss" },
+            failingDispatcher.Calls);
+        CollectionAssert.AreEqual(new[] { "Flash", "ToastDismiss" }, failedChannels);
+
+        var unavailableDispatcher = new FakeNotificationDispatcher { IsToastAvailable = false };
+        using var unavailableCoordinator = new CopilotNotificationCoordinator(unavailableDispatcher);
+
+        unavailableCoordinator.OnReturnedToForeground(CopilotActivity.WaitingForPermission);
+
+        CollectionAssert.AreEqual(
+            new[] { "Flash:WaitingForPermission:False" },
+            unavailableDispatcher.Calls);
+        Assert.AreEqual(0, unavailableDispatcher.DismissToastCount);
+    }
+
+    [TestMethod]
+    public void Reset_ClearsForegroundFlashSuppression()
+    {
+        var settings = CreateSettings(
+            _ => (true, true, false),
+            _ => (true, true, true));
+        var dispatcher = new FakeNotificationDispatcher();
+        using var coordinator = new CopilotNotificationCoordinator(dispatcher);
+
+        coordinator.DispatchSnapshot(CopilotActivity.WaitingForPermission, false, settings, "VS");
+        coordinator.OnReturnedToForeground(CopilotActivity.WaitingForPermission);
+        Assert.IsFalse(coordinator.DispatchSnapshot(CopilotActivity.WaitingForPermission, true, settings, "VS").FlashEnabled);
+
+        coordinator.Reset();
+
+        Assert.IsTrue(coordinator.DispatchSnapshot(CopilotActivity.WaitingForPermission, true, settings, "VS").FlashEnabled);
+    }
+
     private static CopilotNotificationSettings CreateSettings(
         Func<CopilotActivity, (bool Overlay, bool Flash, bool Toast)> foreground,
         Func<CopilotActivity, (bool Overlay, bool Flash, bool Toast)> background)
@@ -301,6 +401,7 @@ public sealed class CopilotNotificationCoordinatorTests
         public List<CopilotActivity> ToastActivities { get; } = new();
         public List<string> ToastTitles { get; } = new();
         public HashSet<string> Failures { get; } = new(StringComparer.Ordinal);
+        public int DismissToastCount { get; private set; }
         public int ResetCount { get; private set; }
 
         public void SetOverlay(CopilotActivity activity)
@@ -323,6 +424,13 @@ public sealed class CopilotNotificationCoordinatorTests
             ToastActivities.Add(activity);
             ToastTitles.Add(visualStudioTitle);
             ThrowIfFailed("Toast");
+        }
+
+        public void DismissToasts()
+        {
+            Calls.Add("ToastDismiss");
+            DismissToastCount++;
+            ThrowIfFailed("ToastDismiss");
         }
 
         public void Reset()

@@ -5,6 +5,21 @@
 格式依據 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本編號遵循 [語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [0.4.0] - 2026-12-28
+
+### 新增
+
+- 新增 **Copilot.Harness** 狀態來源並設為預設，可在 **工具 > 選項 > Copilot 狀態通知** 的 **主要來源** 中切換回舊的 **Copilot 輸出日誌**。此模式以唯讀方式訂閱內建 Copilot Chat 後端事件，變更後不需重啟 Visual Studio；啟動失敗或來源不可用時會自動回退至 **Copilot 輸出日誌**。
+- 從背景切回 Visual Studio 前景時，現在會自動清除該 instance 尚未處理的系統通知，並停止當前狀態的工作列閃爍；原本已在前景下觸發的前景閃爍設定仍予保留。
+
+### 變更
+
+- 將前景視窗偵測改為比對前景視窗的處理程序識別碼（PID）是否屬於目前 Visual Studio 行程，避免浮動視窗或對話框誤觸背景／前景轉態。
+
+### 已知限制
+
+- **Copilot.Harness** 來源依賴沒有公開文件的 Visual Studio Copilot 內部 API（`Microsoft.VisualStudio.Copilot.Core.dll` 與 `Microsoft.VisualStudio.Copilot.dll`，組件版本 `18.13.0.0`，標記為 `VSCOPILOT_API`／`VSCOPILOT_BACKEND`），可能受 VS／Copilot 更新影響。
+
 ## [0.3.1] - 2026-12-24
 
 ### 變更
