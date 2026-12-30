@@ -679,7 +679,7 @@ internal sealed class CopilotStatusNotifierController : IDisposable
                     _pendingPrimarySource = null;
                     try
                     {
-                        await ApplyPrimarySourceAsync(next);
+                        await ApplyPrimarySourceAsync(joinableTaskFactory, next);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -694,8 +694,9 @@ internal sealed class CopilotStatusNotifierController : IDisposable
         }).Task.Forget();
     }
 
-    private async Task ApplyPrimarySourceAsync(CopilotPrimarySourceKind requested)
+    private async Task ApplyPrimarySourceAsync(JoinableTaskFactory joinableTaskFactory, CopilotPrimarySourceKind requested)
     {
+        await joinableTaskFactory.SwitchToMainThreadAsync();
         var host = _primaryHost;
         if (_disposed || host == null)
         {
